@@ -135,6 +135,17 @@ oidc:
     - "https://git.itlusions.com"
 
 forgejo:
+  # Pinned explicitly: the forgejo-helm chart's own appVersion still tracks
+  # Forgejo's 15.x line even at the chart's latest release (17.3.3 ->
+  # appVersion 15.0.12, confirmed via `helm show chart`) - the chart's own
+  # major version number does not track Forgejo's application version at
+  # all. 17.0.2 is Forgejo's own latest stable app release, confirmed to
+  # exist as code.forgejo.org/forgejo/forgejo:17.0.2 via `docker manifest
+  # inspect`. This is not the chart's tested/supported combination, so
+  # watch the upgrade carefully (migrations, Actions, package registry).
+  image:
+    tag: "17.0.2"
+
   ingress:
     enabled: true
     # NOT "traefik" - the actual IngressClass in this cluster is named
