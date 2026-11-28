@@ -134,6 +134,45 @@ oidc:
   webOrigins:
     - "https://git.itlusions.com"
 
+# Scoped Keycloak service account for the keycloak-ci-serviceaccount-job below, used instead
+# of the realm's master admin account. Granted only realm-management's "manage-clients" role
+# (via serviceAccountRoles) - enough to create/inspect/update other clients in this realm, not
+# full admin. Same declarative KeycloakOIDCClient + pre-seeded-secret pattern as `oidc:` above.
+keycloakAdminServiceAccount:
+  enabled: false
+  clientId: forgejo-ci-admin
+  keycloakCRName: itl-keycloak
+  keycloakNamespace: itl-keycloak
+  realm: itlusions
+  # Verify after first apply: `kubectl get keycloakoidcclient forgejo-ci-admin -n itl-keycloak
+  # -o jsonpath='{.status.conditions}'` and check the service account's actual role mappings in
+  # Keycloak - the exact string format this Operator expects for a client role (as opposed to a
+  # realm role) is not confirmed from upstream docs/examples.
+  serviceAccountRoles:
+    - manage-clients
+
+# Service account the CI package-publish client is created under - see
+# keycloak-ci-serviceaccount-job.yaml. Disabled by default; set audienceClaimValue only after
+# creating the matching Forgejo Authorized Integration (its generated `aud` value), and never
+# default force/rotate to true - both are deliberate, operator-set actions.
+#
+# rotate: true uses Keycloak's own client secret rotation (26.8+, enabled by default here -
+# confirmed running 26.8.2), not a hand-rolled scheme. It writes BOTH `client-secret` (new,
+# primary) and `client-secret-previous` (the old one, still valid for Keycloak's grace period)
+# into secretName below, so GitHub Actions can be updated to the new value without a hard
+# cutover, then have the old one dropped once Keycloak's own grace period ends.
+keycloakServiceAccount:
+  enabled: false
+  clientId: spotinfo-ci
+  description: "SpotINFO CI - publishes packages to the SPOTinfo Forgejo org via a short-lived OIDC token (Authorized Integration)"
+  keycloakUrl: "https://sts.itlusions.com"
+  realm: itlusions
+  audienceClaimValue: ""
+  force: false
+  rotate: false
+  secretName: spotinfo-ci-keycloak-secret
+  secretNamespace: itl-keycloak
+
 forgejo:
   # Pinned explicitly: the forgejo-helm chart's own appVersion still tracks
   # Forgejo's 15.x line even at the chart's latest release (17.3.3 ->
