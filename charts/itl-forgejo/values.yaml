@@ -134,44 +134,44 @@ oidc:
   webOrigins:
     - "https://git.itlusions.com"
 
-# Scoped Keycloak service account for the keycloak-ci-serviceaccount-job below, used instead
-# of the realm's master admin account. Granted only realm-management's "manage-clients" role
-# (via serviceAccountRoles) - enough to create/inspect/update other clients in this realm, not
-# full admin. Same declarative KeycloakOIDCClient + pre-seeded-secret pattern as `oidc:` above.
-keycloakAdminServiceAccount:
+# Keycloak service account GitHub Actions uses to authenticate to Forgejo for CI package
+# publishing (Forgejo Authorized Integration, 17.0.0+ - external OIDC issuer trust, short-lived
+# tokens instead of a static PAT). No serviceAccountRoles here on purpose: an earlier attempt at
+# a *different* client (a scoped Keycloak-admin-automation account, since abandoned) hit an
+# unexplained 401 from the Keycloak Operator specifically when serviceAccountRoles was set; this
+# client only ever does client_credentials to get a token for Forgejo, so it needs no Keycloak
+# role at all, and skipping the field avoids relying on an Operator behaviour that's already
+# shown to be broken (or at least unconfirmed) for that field.
+#
+# What this does NOT do (both are separate, manual, one-time steps):
+#   - The audience protocol mapper Forgejo's Authorized Integration requires: this CRD version
+#     has no protocolMappers field. Set it once via the Keycloak Admin API after creating the
+#     Authorized Integration and learning its generated `aud` value.
+#   - The Forgejo Authorized Integration itself (`forgejo admin user create-authorized-integration`
+#     in the forgejo pod) - that's Forgejo-side config, not Keycloak.
+spotinfoCiServiceAccount:
   enabled: false
-  clientId: forgejo-ci-admin
+  clientId: spotinfo-ci
   keycloakCRName: itl-keycloak
   keycloakNamespace: itl-keycloak
   realm: itlusions
-  # Verify after first apply: `kubectl get keycloakoidcclient forgejo-ci-admin -n itl-keycloak
-  # -o jsonpath='{.status.conditions}'` and check the service account's actual role mappings in
-  # Keycloak - the exact string format this Operator expects for a client role (as opposed to a
-  # realm role) is not confirmed from upstream docs/examples.
-  serviceAccountRoles:
-    - manage-clients
-
-# Service account the CI package-publish client is created under - see
-# keycloak-ci-serviceaccount-job.yaml. Disabled by default; set audienceClaimValue only after
-# creating the matching Forgejo Authorized Integration (its generated `aud` value), and never
-# default force/rotate to true - both are deliberate, operator-set actions.
-#
-# rotate: true uses Keycloak's own client secret rotation (26.8+, enabled by default here -
-# confirmed running 26.8.2), not a hand-rolled scheme. It writes BOTH `client-secret` (new,
-# primary) and `client-secret-previous` (the old one, still valid for Keycloak's grace period)
-# into secretName below, so GitHub Actions can be updated to the new value without a hard
-# cutover, then have the old one dropped once Keycloak's own grace period ends.
-keycloakServiceAccount:
-  enabled: false
-  clientId: spotinfo-ci
-  description: "SpotINFO CI - publishes packages to the SPOTinfo Forgejo org via a short-lived OIDC token (Authorized Integration)"
   keycloakUrl: "https://sts.itlusions.com"
-  realm: itlusions
+  # Empty until the authorized-integration Job below has run once and you've read its generated
+  # `audience` value from its logs - the audience-mapper Job stays disabled (see its own
+  # template's `and` guard) until this is set, since there's nothing correct to put in the
+  # mapper before then.
   audienceClaimValue: ""
-  force: false
-  rotate: false
-  secretName: spotinfo-ci-keycloak-secret
-  secretNamespace: itl-keycloak
+
+# Creates the Forgejo Authorized Integration trusting spotinfoCiServiceAccount as an external
+# OIDC issuer - see forgejo-authorized-integration-job.yaml. username must be an existing
+# Forgejo account (in the SPOTinfo org with package-write) that owns this integration; scope
+# write:package is the minimum this is for.
+authorizedIntegration:
+  enabled: false
+  username: ""
+  name: "SpotINFO CI via Keycloak"
+  issuer: "https://sts.itlusions.com/realms/itlusions"
+  scope: "write:package"
 
 forgejo:
   # Pinned explicitly: the forgejo-helm chart's own appVersion still tracks

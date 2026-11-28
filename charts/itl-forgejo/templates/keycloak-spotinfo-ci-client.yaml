@@ -1,28 +1,26 @@
-{{- if .Values.keycloakAdminServiceAccount.enabled }}
+{{- if .Values.spotinfoCiServiceAccount.enabled }}
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakOIDCClient
 metadata:
-  name: {{ .Values.keycloakAdminServiceAccount.clientId }}
-  namespace: {{ .Values.keycloakAdminServiceAccount.keycloakNamespace }}
+  name: {{ .Values.spotinfoCiServiceAccount.clientId }}
+  namespace: {{ .Values.spotinfoCiServiceAccount.keycloakNamespace }}
   labels:
     app.kubernetes.io/name: forgejo
 spec:
-  keycloakCRName: {{ .Values.keycloakAdminServiceAccount.keycloakCRName }}
-  realm: {{ .Values.keycloakAdminServiceAccount.realm }}
+  keycloakCRName: {{ .Values.spotinfoCiServiceAccount.keycloakCRName }}
+  realm: {{ .Values.spotinfoCiServiceAccount.realm }}
   client:
-    displayName: "Forgejo CI admin automation"
-    description: "Scoped service account for keycloak-ci-serviceaccount-job - manage-clients only, not the realm's master admin"
+    displayName: "SpotINFO CI package publish"
+    description: "client_credentials service account - GitHub Actions uses this to get a short-lived token for Forgejo's Authorized Integration"
     enabled: true
     loginFlows: ["SERVICE_ACCOUNT"]
-    serviceAccountRoles:
-      {{- toYaml .Values.keycloakAdminServiceAccount.serviceAccountRoles | nindent 6 }}
     auth:
       method: client-secret
       secretRef:
-        name: forgejo-ci-admin-secret
+        name: spotinfo-ci-client-secret
         key: client-secret
 ---
-{{- $existing := lookup "v1" "Secret" .Values.keycloakAdminServiceAccount.keycloakNamespace "forgejo-ci-admin-secret" }}
+{{- $existing := lookup "v1" "Secret" .Values.spotinfoCiServiceAccount.keycloakNamespace "spotinfo-ci-client-secret" }}
 {{- $clientSecret := "" }}
 {{- if $existing }}
 {{- $clientSecret = index $existing.data "client-secret" }}
@@ -32,8 +30,8 @@ spec:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: forgejo-ci-admin-secret
-  namespace: {{ .Values.keycloakAdminServiceAccount.keycloakNamespace }}
+  name: spotinfo-ci-client-secret
+  namespace: {{ .Values.spotinfoCiServiceAccount.keycloakNamespace }}
   labels:
     app.kubernetes.io/name: forgejo
     app.kubernetes.io/managed-by: {{ .Release.Service }}

@@ -1,0 +1,107 @@
+"""Set the hardcoded-audience protocol mapper on a Keycloak client.
+
+One-time step: Forgejo's Authorized Integration model auto-generates an `aud` value and
+requires the external issuer's token to carry it exactly (see
+forgejo-authorized-integration-job.yaml). The KeycloakOIDCClient CRD this chart otherwise uses
+has no protocolMappers field, so this has to go through Keycloak's Admin REST API directly.
+
+Authenticates as the SAME client_credentials admin account the Keycloak Operator itself already
+uses daily (the `<keycloak-cr-name>-admin` Secret, realm "master") - not a new credential, and
+not the scoped automation account that hit an unexplained 401 from the Operator when it tried to
+use `serviceAccountRoles` (see values.yaml's note on spotinfoCiServiceAccount). Only used for
+this one-time setup call, never for anything recurring.
+"""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+KEYCLOAK_URL = os.environ["KEYCLOAK_URL"].rstrip("/")
+REALM = os.environ["KEYCLOAK_REALM"]
+ADMIN_CLIENT_ID = os.environ["ADMIN_CLIENT_ID"]
+ADMIN_CLIENT_SECRET = os.environ["ADMIN_CLIENT_SECRET"]
+TARGET_CLIENT_ID = os.environ["TARGET_CLIENT_ID"]
+AUDIENCE_CLAIM_VALUE = os.environ["AUDIENCE_CLAIM_VALUE"]
+
+MAPPER_NAME = "forgejo-audience"
+
+
+def http(method, url, token=None, body=None, form=False):
+    data, headers = None, {}
+    if body is not None:
+        if form:
+            data = "&".join(f"{k}={urllib.request.quote(str(v))}" for k, v in body.items()).encode()
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        else:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            raw = resp.read()
+            return resp.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{method} {url} -> HTTP {e.code}: {e.read().decode(errors='replace')}") from None
+
+
+def get_admin_token():
+    # Same realm ("master"), grant type and credential source as the Keycloak Operator's own
+    # getAdminClient() - see services/auth/method/oauth2.go research notes.
+    _, body = http(
+        "POST", f"{KEYCLOAK_URL}/realms/master/protocol/openid-connect/token",
+        body={"grant_type": "client_credentials", "client_id": ADMIN_CLIENT_ID, "client_secret": ADMIN_CLIENT_SECRET},
+        form=True,
+    )
+    return body["access_token"]
+
+
+def admin(method, path, token, body=None):
+    return http(method, f"{KEYCLOAK_URL}/admin/realms/{REALM}{path}", token=token, body=body)
+
+
+def main():
+    token = get_admin_token()
+
+    _, clients = admin("GET", f"/clients?clientId={TARGET_CLIENT_ID}", token)
+    if not clients:
+        print(f"FAILED: client {TARGET_CLIENT_ID!r} does not exist in realm {REALM!r}", file=sys.stderr)
+        sys.exit(1)
+    client_uuid = clients[0]["id"]
+
+    _, mappers = admin("GET", f"/clients/{client_uuid}/protocol-mappers/models", token)
+    existing = next((m for m in mappers if m["name"] == MAPPER_NAME), None)
+
+    payload = {
+        "name": MAPPER_NAME,
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "config": {
+            "included.client.audience": "",
+            "included.custom.audience": AUDIENCE_CLAIM_VALUE,
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+        },
+    }
+
+    if existing is None:
+        admin("POST", f"/clients/{client_uuid}/protocol-mappers/models", token, body=payload)
+        print(f"Created audience mapper on {TARGET_CLIENT_ID!r} -> aud={AUDIENCE_CLAIM_VALUE!r}")
+    elif existing["config"].get("included.custom.audience") != AUDIENCE_CLAIM_VALUE:
+        payload["id"] = existing["id"]
+        admin("PUT", f"/clients/{client_uuid}/protocol-mappers/models/{existing['id']}", token, body=payload)
+        print(f"Updated audience mapper on {TARGET_CLIENT_ID!r} -> aud={AUDIENCE_CLAIM_VALUE!r}")
+    else:
+        print("Audience mapper already correct")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001 - top-level job entrypoint, surface any failure clearly
+        print(f"FAILED: {e}", file=sys.stderr)
+        sys.exit(1)

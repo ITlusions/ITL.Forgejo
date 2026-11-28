@@ -1,0 +1,67 @@
+{{- if and .Values.spotinfoCiServiceAccount.enabled .Values.spotinfoCiServiceAccount.audienceClaimValue }}
+# One-time step: sets the audience protocol mapper the Forgejo Authorized Integration requires
+# on the spotinfo-ci client (see keycloak-spotinfo-ci-client.yaml and
+# forgejo-authorized-integration-job.yaml for the two steps this depends on). Only runs once
+# audienceClaimValue is set - leave it empty until the authorized-integration Job's logs have
+# given you that value.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-set-audience-mapper
+  namespace: {{ .Values.spotinfoCiServiceAccount.keycloakNamespace }}
+data:
+  set_audience_mapper.py: |
+{{ .Files.Get "files/set_audience_mapper.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # Re-run whenever audienceClaimValue changes, so a later correction isn't silently skipped as
+  # "already ran" (Jobs are immutable) - a plain re-upgrade with the same value is a no-op retry
+  # of an idempotent script, which is fine.
+  name: {{ .Release.Name }}-audience-mapper-{{ .Values.spotinfoCiServiceAccount.audienceClaimValue | sha256sum | trunc 8 }}
+  namespace: {{ .Values.spotinfoCiServiceAccount.keycloakNamespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "8"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak-audience-mapper-job
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: set-audience-mapper
+          image: python:3.12-slim
+          command: ["python", "/scripts/set_audience_mapper.py"]
+          env:
+            - name: KEYCLOAK_URL
+              value: {{ .Values.spotinfoCiServiceAccount.keycloakUrl | quote }}
+            - name: KEYCLOAK_REALM
+              value: {{ .Values.spotinfoCiServiceAccount.realm | quote }}
+            - name: ADMIN_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.spotinfoCiServiceAccount.keycloakCRName }}-admin
+                  key: client-id
+            - name: ADMIN_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.spotinfoCiServiceAccount.keycloakCRName }}-admin
+                  key: client-secret
+            - name: TARGET_CLIENT_ID
+              value: {{ .Values.spotinfoCiServiceAccount.clientId | quote }}
+            - name: AUDIENCE_CLAIM_VALUE
+              value: {{ .Values.spotinfoCiServiceAccount.audienceClaimValue | quote }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-set-audience-mapper
+{{- end }}

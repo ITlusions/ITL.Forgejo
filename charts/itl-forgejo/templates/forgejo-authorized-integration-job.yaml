@@ -1,0 +1,87 @@
+{{- if .Values.authorizedIntegration.enabled }}
+# Creates the Forgejo Authorized Integration that trusts Keycloak (the spotinfoCiServiceAccount
+# client above) as an external OIDC issuer for the package API - see
+# https://forgejo.org (Forgejo 17.0.0+) for the feature. Runs `forgejo admin
+# user create-authorized-integration` *inside* the running Forgejo pod via `kubectl exec`,
+# because that command needs direct DB access (the same binary as the server), not just the
+# REST API.
+#
+# After this Job runs, read its generated `audience` value from the logs:
+#   kubectl logs -n {{ .Release.Namespace }} job/{{ .Release.Name }}-authorized-integration
+# and set spotinfoCiServiceAccount.audienceClaimValue to it (see keycloak-audience-mapper-job.yaml),
+# then `helm upgrade` again so that Job can set the matching mapper on the Keycloak client.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-authorized-integration-job
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-authorized-integration-job
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-authorized-integration-job
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-authorized-integration-job
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-authorized-integration-job
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # Re-run on every helm upgrade while enabled - idempotent is not possible here (the switch
+  # only creates), so delete-before-create avoids piling up completed Jobs; re-running when
+  # nothing changed just fails cleanly with Forgejo's own "already exists"-style error, visible
+  # in the logs.
+  name: {{ .Release.Name }}-authorized-integration
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "7"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-authorized-integration-job
+    spec:
+      serviceAccountName: {{ .Release.Name }}-authorized-integration-job
+      restartPolicy: Never
+      containers:
+        - name: create-authorized-integration
+          image: bitnami/kubectl:1.34
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
+                forgejo admin user create-authorized-integration \
+                  --username "{{ .Values.authorizedIntegration.username }}" \
+                  --name "{{ .Values.authorizedIntegration.name }}" \
+                  --issuer "{{ .Values.authorizedIntegration.issuer }}" \
+                  --claim-eq "azp={{ .Values.spotinfoCiServiceAccount.clientId }}" \
+                  --scope "{{ .Values.authorizedIntegration.scope }}"
+              echo ""
+              echo "Read the 'audience' field above, set spotinfoCiServiceAccount.audienceClaimValue to it, then helm upgrade again."
+{{- end }}
