@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "itl-forgejo",
+  "description": "Values schema for this chart's own keys. `forgejo:` is the forgejo-helm subchart passthrough and is deliberately left open (type object, no required/properties) - it has its own extensive upstream schema, and duplicating or narrowing it here would fight that chart on every upgrade instead of just forwarding values to it.",
+  "type": "object",
+  "properties": {
+    "customHomepage": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "style": { "type": "string", "enum": ["current", "fluent"] }
+      }
+    },
+
+    "organizations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "fullName": { "type": "string" },
+          "visibility": { "type": "string", "enum": ["public", "limited", "private"] }
+        }
+      }
+    },
+
+    "ciIntegrations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["clientId", "forgejoUsername", "org"],
+        "properties": {
+          "clientId": { "type": "string" },
+          "forgejoUsername": { "type": "string" },
+          "org": { "type": "string" },
+          "teamName": { "type": "string", "default": "ci-publishers" },
+          "scope": { "type": "string", "default": "write:package" }
+        }
+      }
+    },
+
+    "ciIntegrationDefaults": {
+      "type": "object",
+      "required": ["keycloakCRName", "keycloakNamespace", "realm", "keycloakUrl", "adminSecretName"],
+      "properties": {
+        "keycloakCRName": { "type": "string" },
+        "keycloakNamespace": { "type": "string" },
+        "realm": { "type": "string" },
+        "keycloakUrl": { "type": "string", "format": "uri" },
+        "adminSecretName": { "type": "string" },
+        "githubTokenSecretName": { "type": "string" }
+      }
+    },
+
+    "ciIntegrationController": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "schedule": { "type": "string", "description": "Cron expression." }
+      }
+    },
+
+    "ciIntegrationInstances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "clientId", "forgejoUsername", "org", "repoProvider", "repoOrg", "repoName"],
+        "properties": {
+          "name": { "type": "string" },
+          "clientId": { "type": "string" },
+          "forgejoUsername": { "type": "string" },
+          "org": { "type": "string" },
+          "teamName": { "type": "string", "default": "ci-publishers" },
+          "scope": { "type": "string", "default": "write:package" },
+          "repoProvider": { "type": "string", "enum": ["github", "forgejo", "gitlab"] },
+          "repoOrg": { "type": "string" },
+          "repoName": { "type": "string" },
+          "configureGithub": { "type": "boolean", "default": false }
+        }
+      }
+    },
+
+    "ciIntegrationAdmins": { "$ref": "#/definitions/rbacSubjectList" },
+    "ciIntegrationViewers": { "$ref": "#/definitions/rbacSubjectList" },
+
+    "orgRbacController": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "schedule": { "type": "string", "description": "Cron expression." }
+      }
+    },
+
+    "orgRbacInstances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "org"],
+        "properties": {
+          "name": { "type": "string" },
+          "org": { "type": "string" },
+          "profile": { "type": "string", "enum": ["simple", "advanced"], "default": "simple" },
+          "configureGithub": { "type": "boolean", "default": false },
+          "githubOrg": { "type": "string" },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "forgejoTeam", "permission"],
+              "properties": {
+                "name": { "type": "string" },
+                "forgejoTeam": { "type": "string" },
+                "permission": { "type": "string", "enum": ["owner", "write", "read"] },
+                "keycloakGroup": { "type": "string" },
+                "githubTeam": { "type": "string" },
+                "members": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
+          "scopedTeams": {
+            "type": "array",
+            "description": "Only reconciled when profile is \"advanced\".",
+            "items": {
+              "type": "object",
+              "required": ["name", "permission", "repos"],
+              "properties": {
+                "name": { "type": "string" },
+                "permission": { "type": "string", "enum": ["owner", "write", "read"] },
+                "repos": { "type": "array", "items": { "type": "string" } },
+                "keycloakGroup": { "type": "string" },
+                "members": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "actionsRunner": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "namespace": { "type": "string" },
+        "replicas": { "type": "integer", "minimum": 1 },
+        "capacityPerPod": { "type": "integer", "minimum": 1 },
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": { "type": "string" },
+            "tag": { "type": "string" }
+          }
+        },
+        "dindImage": { "type": "string" },
+        "labels": { "type": "array", "items": { "type": "string" } },
+        "resources": { "type": "object" }
+      }
+    },
+
+    "redirectToCanonical": {
+      "type": "object",
+      "required": ["enabled", "canonicalHost"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "canonicalHost": { "type": "string" },
+        "hosts": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+
+    "redis": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": { "type": "string" },
+            "tag": { "type": "string" }
+          }
+        },
+        "persistence": {
+          "type": "object",
+          "properties": {
+            "size": { "type": "string" },
+            "storageClass": { "type": "string" }
+          }
+        },
+        "resources": { "type": "object" }
+      }
+    },
+
+    "postgresql": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "instances": { "type": "integer", "minimum": 1 },
+        "database": { "type": "string" },
+        "owner": { "type": "string" },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "size": { "type": "string" },
+            "storageClass": { "type": "string" }
+          }
+        }
+      }
+    },
+
+    "adminSecret": {
+      "type": "object",
+      "required": ["create"],
+      "properties": {
+        "create": { "type": "boolean" },
+        "username": { "type": "string" },
+        "email": { "type": "string", "format": "email" }
+      }
+    },
+
+    "oidc": {
+      "type": "object",
+      "required": ["enabled", "clientId", "realm", "issuer"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "clientId": { "type": "string" },
+        "providerName": { "type": "string" },
+        "keycloakCRName": { "type": "string" },
+        "keycloakNamespace": { "type": "string" },
+        "realm": { "type": "string" },
+        "issuer": { "type": "string", "format": "uri" },
+        "displayName": { "type": "string" },
+        "redirectUris": { "type": "array", "items": { "type": "string", "format": "uri" } },
+        "webOrigins": { "type": "array", "items": { "type": "string", "format": "uri" } }
+      }
+    },
+
+    "forgejo": {
+      "type": "object",
+      "description": "Passthrough to the forgejo/forgejo subchart (Chart.yaml dependency) - see its own values.schema.json/README for what it accepts. Intentionally unvalidated here."
+    }
+  },
+
+  "definitions": {
+    "rbacSubjectList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "name"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["User", "Group", "ServiceAccount"] },
+          "name": { "type": "string" },
+          "namespace": { "type": "string", "description": "ServiceAccount only - defaults to this release's namespace." }
+        }
+      }
+    }
+  }
+}

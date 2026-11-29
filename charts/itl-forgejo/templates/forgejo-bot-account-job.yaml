@@ -39,7 +39,7 @@ spec:
                 kubectl exec -n {{ $.Release.Namespace }} deploy/{{ $.Release.Name }} -- \
                   forgejo admin user create \
                     --username "$USERNAME" \
-                    --email "$USERNAME@itlusions.io" \
+                    --email "$USERNAME@itlusions.com" \
                     --random-password --must-change-password=false
                 echo "Created Forgejo account $USERNAME (its generated password is never used - this account only ever authenticates via the Authorized Integration)"
               fi

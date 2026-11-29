@@ -237,15 +237,24 @@ postgresql:
     size: 5Gi
     storageClass: "ha-dbs-lh"
 
-# Auto-generates forgejo-admin-secret (templates/admin-secret.yaml) on first install - random
-# password, kept stable across upgrades. Set create: false + gitea.admin.existingSecret
-# yourself for a fixed password instead.
+# Fully chart-managed, no manual CLI step: admin-secret.yaml generates forgejo-admin-secret
+# (random password, stable across upgrades via `lookup`, same as every reconciler's own
+# secret below) and its post-install/post-upgrade Job creates the matching Forgejo admin
+# account if it doesn't exist yet - a full redeploy from scratch (disaster recovery) recreates
+# this account with no hand-typed password anywhere. Set create: false +
+# gitea.admin.existingSecret yourself to use a pre-existing account/secret instead.
+#
+# "-bot" suffix like every other service account here (itl-controlplane-sdk-ci-bot,
+# spotinfo-ci-bot, the two reconcilers' own accounts below) - this one replaces the original
+# "itladmin", disabled by hand on 2026-11-29. Renaming the live account for real still needs
+# forgejo admin user create (new account) + replacing this Secret's content, same as this one
+# was swapped in - `lookup` keeps an already-existing secret's username/password stable across
+# upgrades regardless of this value.
 adminSecret:
   create: true
-  # Empty = auto-generate an adjective-animal username on first install. NOT "admin" - that's
-  # reserved by Gitea/Forgejo (collides with the /admin dashboard route).
-  username: ""
-  email: admin@itlusions.com
+  # NOT "admin" - that's reserved by Gitea/Forgejo (collides with the /admin dashboard route).
+  username: "itl-forgejo-admin-bot"
+  email: itl-forgejo-admin-bot@itlusions.com
 
 # OIDC login via the shared Keycloak (itl-keycloak). templates/keycloakoidcclient.yaml creates
 # the client; templates/oidc-secret.yaml generates its secret once and mirrors it into both

@@ -109,7 +109,7 @@ def ensure_bot_account(username):
         return f"bot account {username} already exists"
     forgejo_exec(
         "forgejo", "admin", "user", "create",
-        "--username", username, "--email", f"{username}@itlusions.io",
+        "--username", username, "--email", f"{username}@itlusions.com",
         "--random-password", "--must-change-password=false",
     )
     return f"created bot account {username}"

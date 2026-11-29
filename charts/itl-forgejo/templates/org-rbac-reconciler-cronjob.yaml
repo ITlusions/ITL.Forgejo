@@ -77,12 +77,12 @@ spec:
                 - name: FORGEJO_ADMIN_USER
                   valueFrom:
                     secretKeyRef:
-                      name: forgejo-admin-secret
+                      name: forgejo-org-rbac-reconciler-secret
                       key: username
                 - name: FORGEJO_ADMIN_PASS
                   valueFrom:
                     secretKeyRef:
-                      name: forgejo-admin-secret
+                      name: forgejo-org-rbac-reconciler-secret
                       key: password
                 - name: ADMIN_SECRET_NAME
                   value: {{ .Values.ciIntegrationDefaults.adminSecretName | quote }}

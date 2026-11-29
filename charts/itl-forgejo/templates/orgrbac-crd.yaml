@@ -70,6 +70,49 @@ spec:
                 githubOrg:
                   type: string
                   description: GitHub org to create teams in when configureGithub is true. Defaults to spec.org.
+                profile:
+                  type: string
+                  enum: ["simple", "advanced"]
+                  default: "simple"
+                  description: >-
+                    "simple" (default): only tiers below, each team blanket-covering every
+                    repo in the org (includes_all_repositories: true) - what every org gets
+                    unless it opts in to more. "advanced": tiers are still applied, and
+                    scopedTeams below are also reconciled - per-repo teams for the cases a
+                    blanket tier doesn't fit (e.g. a sensitive repo that shouldn't be
+                    write-accessible to every Contributor). Switching an org from simple to
+                    advanced never removes its tiers - advanced is additive, not a
+                    replacement.
+                scopedTeams:
+                  type: array
+                  description: >-
+                    Only reconciled when profile is "advanced". Each entry is a Forgejo team
+                    scoped to an explicit repo list (includes_all_repositories: false) instead
+                    of every repo in the org - for access that needs to differ from this org's
+                    blanket tiers, not a general-purpose replacement for them.
+                  items:
+                    type: object
+                    required: ["name", "permission", "repos"]
+                    properties:
+                      name:
+                        type: string
+                        description: Forgejo team name.
+                      permission:
+                        type: string
+                        enum: ["owner", "write", "read"]
+                      repos:
+                        type: array
+                        description: Repo names within this org this team is scoped to.
+                        items:
+                          type: string
+                      keycloakGroup:
+                        type: string
+                        description: Defaults to itl-<org-lower>-forgejo-<name-lowercased-with-dashes>.
+                      members:
+                        type: array
+                        description: Same semantics as tiers[].members - full source of truth once set, omit to leave unmanaged.
+                        items:
+                          type: string
                 tiers:
                   type: array
                   description: >-
@@ -108,12 +151,12 @@ spec:
                         description: >-
                           Keycloak username or email address per entry (email looked up via
                           Keycloak's own email index - whichever a human actually has
-                          memorized) to add to this tier's group. A brand new group starts
-                          with no members otherwise, so nobody actually gets the tier until
-                          someone is added here or by hand in the Keycloak console. Idempotent;
-                          never removes a member who's no longer listed here (add only, by
-                          design - this reconciler isn't the source of truth for who should
-                          leave a group).
+                          memorized). Once set, this is the full source of truth for the
+                          group's membership: removing a line removes that person from the
+                          live Keycloak group on the next reconcile, not just a no-op - this is
+                          not an allow-list to add to by hand elsewhere. Omit the field
+                          entirely (not an empty list) to leave membership unmanaged, e.g. for
+                          a tier whose members are still added by hand in the Keycloak console.
                         items:
                           type: string
             status:

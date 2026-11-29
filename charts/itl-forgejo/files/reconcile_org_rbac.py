@@ -4,6 +4,11 @@ Same CRD-driven-on-a-schedule pattern as reconcile_ci_integrations.py, for stand
 admins/contributors/viewers RBAC per Forgejo organization instead of per-repo CI publish
 credentials - see orgrbac-crd.yaml's own comment for what this automates.
 
+Two profiles, controlled by spec.profile (default "simple"): "simple" only reconciles tiers
+(blanket org-wide teams); "advanced" also reconciles scopedTeams (per-repo teams,
+includes_all_repositories: false) for access that needs to differ from the org's blanket
+tiers. Advanced is additive - an org's tiers are always reconciled regardless of profile.
+
 Per-org steps (ensure_keycloak_group, ensure_forgejo_team) are independent and safe to retry.
 The group-team-map step is not: Forgejo has exactly one OAuth2 source for every org, so every
 CR's tiers are collected first and the merged map is applied once at the end, after every CR's
@@ -119,22 +124,45 @@ def find_keycloak_user(identifier, token):
 
 
 def ensure_group_members(group_id, group_name, usernames, token):
-    if not usernames:
+    # members: is the full source of truth for this group once set, not an allow-list to add
+    # to - a user removed from it here is removed from the live Keycloak group too, so losing
+    # access to a tier is as simple as deleting their line. But the field is optional, and
+    # omitting it entirely (None, not []) must leave membership alone - otherwise a tier that
+    # never declared members: would have anyone added by hand in the Keycloak console wiped
+    # out on the next reconcile, which is not what "optional" should mean.
+    if usernames is None:
         return None
-    added = []
+
+    desired = {}
     for username in usernames:
         user = find_keycloak_user(username, token)
         if not user:
             raise RuntimeError(f"Keycloak user {username!r} not found (listed as a member of {group_name!r})")
-        user_id = user["id"]
-        _, member_groups = keycloak_admin("GET", f"/users/{user_id}/groups", token)
-        if any(g["id"] == group_id for g in member_groups or []):
-            continue
-        keycloak_admin("PUT", f"/users/{user_id}/groups/{group_id}", token)
-        added.append(username)
-    if not added:
+        desired[user["id"]] = username
+
+    _, current_members = keycloak_admin("GET", f"/groups/{group_id}/members?max=1000", token)
+    current_ids = {m["id"] for m in current_members or []}
+
+    added = []
+    for user_id, username in desired.items():
+        if user_id not in current_ids:
+            keycloak_admin("PUT", f"/users/{user_id}/groups/{group_id}", token)
+            added.append(username)
+
+    removed = []
+    for member in current_members or []:
+        if member["id"] not in desired:
+            keycloak_admin("DELETE", f"/users/{member['id']}/groups/{group_id}", token)
+            removed.append(member.get("username", member["id"]))
+
+    if not added and not removed:
         return f"members of {group_name} already up to date"
-    return f"added {', '.join(added)} to {group_name}"
+    parts = []
+    if added:
+        parts.append(f"added {', '.join(added)}")
+    if removed:
+        parts.append(f"removed {', '.join(removed)}")
+    return f"{' | '.join(parts)} ({group_name})"
 
 
 def ensure_groups_claim_mapper(token):
@@ -206,6 +234,59 @@ def ensure_forgejo_team(org, team, permission):
     return f"created team {org}/{team} ({permission})"
 
 
+def ensure_forgejo_scoped_team(org, team, permission, repos):
+    # Same idempotent create/update as ensure_forgejo_team, but includes_all_repositories:
+    # false plus an explicit repo list instead of blanket org-wide access - for profile:
+    # advanced's per-repo scoped teams. repos: is the full source of truth for this team's
+    # repo list, same as tiers[].members is for group membership: a repo removed from it is
+    # removed from the live team too.
+    units = ["repo.code", "repo.issues", "repo.pulls", "repo.releases", "repo.wiki",
+             "repo.projects", "repo.packages", "repo.actions", "repo.ext_issues", "repo.ext_wiki"]
+    _, teams = http("GET", f"{FORGEJO_BASE}/api/v1/orgs/{org}/teams?limit=50",
+                     auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+    existing = next((t for t in teams or [] if t["name"] == team), None)
+    if existing is None:
+        _, created = http(
+            "POST", f"{FORGEJO_BASE}/api/v1/orgs/{org}/teams",
+            auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
+            body={
+                "name": team, "permission": permission, "includes_all_repositories": False,
+                "can_create_org_repo": False, "units": units,
+            },
+        )
+        team_id = created["id"]
+        step = f"created scoped team {org}/{team} ({permission})"
+        current_repos = set()
+    else:
+        team_id = existing["id"]
+        if existing["permission"] != permission:
+            http("PATCH", f"{FORGEJO_BASE}/api/v1/teams/{team_id}",
+                 auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS), body={"permission": permission})
+        step = f"scoped team {org}/{team} exists ({permission})"
+        _, team_repos = http("GET", f"{FORGEJO_BASE}/api/v1/teams/{team_id}/repos?limit=50",
+                              auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+        current_repos = {r["name"] for r in team_repos or []}
+
+    desired_repos = set(repos)
+    added = desired_repos - current_repos
+    removed = current_repos - desired_repos
+    for repo in added:
+        http("PUT", f"{FORGEJO_BASE}/api/v1/teams/{team_id}/repos/{org}/{repo}",
+             auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+    for repo in removed:
+        http("DELETE", f"{FORGEJO_BASE}/api/v1/teams/{team_id}/repos/{org}/{repo}",
+             auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+
+    if added or removed:
+        bits = []
+        if added:
+            bits.append(f"+{','.join(sorted(added))}")
+        if removed:
+            bits.append(f"-{','.join(sorted(removed))}")
+        step += f", repos {' '.join(bits)}"
+    return team_id, step
+
+
 def resolve_tier(org, tier):
     group = tier.get("keycloakGroup") or f"itl-{org.lower()}-forgejo-{tier['name']}"
     github_team = tier.get("githubTeam") or tier["forgejoTeam"]
@@ -235,6 +316,7 @@ def reconcile_org(cr, token, gh_token):
     name = cr["metadata"]["name"]
     spec = cr["spec"]
     org = spec["org"]
+    profile = spec.get("profile", "simple")
     configure_github = spec.get("configureGithub", False)
     github_org = spec.get("githubOrg") or org
     tiers = spec.get("tiers") or [
@@ -263,7 +345,20 @@ def reconcile_org(cr, token, gh_token):
         if configure_github:
             steps.append(ensure_github_team(gh_token, github_org, github_team))
 
-    print(f"[{name}] (org {org}) " + " | ".join(steps))
+    if profile == "advanced":
+        for scoped in spec.get("scopedTeams") or []:
+            team = scoped["name"]
+            group = scoped.get("keycloakGroup") or f"itl-{org.lower()}-forgejo-{team.lower().replace(' ', '-')}"
+            group_id, step = ensure_keycloak_group(group, token)
+            steps.append(step)
+            _, step = ensure_forgejo_scoped_team(org, team, scoped["permission"], scoped["repos"])
+            steps.append(step)
+            members_step = ensure_group_members(group_id, group, scoped.get("members"), token)
+            if members_step:
+                steps.append(members_step)
+            org_map[group] = {org: [team]}
+
+    print(f"[{name}] (org {org}, profile {profile}) " + " | ".join(steps))
     patch_status(name, "Ready", "; ".join(steps))
     return org_map
 

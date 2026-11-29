@@ -1,0 +1,132 @@
+# Each scheduled reconciler (ci-integration-reconciler, org-rbac-reconciler) authenticates to
+# Forgejo as its own dedicated admin account, not a shared one - if one reconciler's credential
+# ever needs rotating or revoking, it doesn't take the other down, and audit logs/activity
+# (forgejo admin user list, failed-login logs) show which reconciler did what. Both the
+# Secret (random password, generated once, stable across upgrades - same `lookup` trick as
+# admin-secret.yaml) and the Forgejo account itself (a post-install/post-upgrade hook Job,
+# same shape as forgejo-bot-account-job.yaml but with --admin and a fixed --password instead
+# of --random-password, so it matches the Secret) are declared here - a full redeploy from
+# scratch (disaster recovery) recreates both with no manual step.
+{{- if .Values.ciIntegrationController.enabled }}
+{{- $existingCi := lookup "v1" "Secret" .Release.Namespace "forgejo-ci-integration-reconciler-secret" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: forgejo-ci-integration-reconciler-secret
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+data:
+  username: {{ if $existingCi }}{{ index $existingCi.data "username" }}{{ else }}{{ "itl-ci-integration-reconciler-bot" | b64enc }}{{ end }}
+  password: {{ if $existingCi }}{{ index $existingCi.data "password" }}{{ else }}{{ randAlphaNum 24 | b64enc }}{{ end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-ci-integration-reconciler-account
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "4"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reconciler-admin-account-job
+    spec:
+      serviceAccountName: {{ .Release.Name }}-ci-integration-reconciler
+      restartPolicy: Never
+      containers:
+        - name: ensure-account
+          image: alpine/kubectl:1.37.1
+          env:
+            - name: USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-ci-integration-reconciler-secret
+                  key: username
+            - name: PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-ci-integration-reconciler-secret
+                  key: password
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              if kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
+                   forgejo admin user list | awk 'NR>1 {print $2}' | grep -qx "$USERNAME"; then
+                echo "Forgejo account $USERNAME already exists, skipping"
+              else
+                kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
+                  forgejo admin user create \
+                    --username "$USERNAME" \
+                    --email "$USERNAME@itlusions.com" \
+                    --password "$PASSWORD" --must-change-password=false --admin \
+                    --fullname "CI integration reconciler (service account)"
+                echo "Created Forgejo admin account $USERNAME"
+              fi
+{{- end }}
+---
+{{- if .Values.orgRbacController.enabled }}
+{{- $existingOrg := lookup "v1" "Secret" .Release.Namespace "forgejo-org-rbac-reconciler-secret" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: forgejo-org-rbac-reconciler-secret
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+data:
+  username: {{ if $existingOrg }}{{ index $existingOrg.data "username" }}{{ else }}{{ "itl-org-rbac-reconciler-bot" | b64enc }}{{ end }}
+  password: {{ if $existingOrg }}{{ index $existingOrg.data "password" }}{{ else }}{{ randAlphaNum 24 | b64enc }}{{ end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-org-rbac-reconciler-account
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "4"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reconciler-admin-account-job
+    spec:
+      serviceAccountName: {{ .Release.Name }}-org-rbac-reconciler
+      restartPolicy: Never
+      containers:
+        - name: ensure-account
+          image: alpine/kubectl:1.37.1
+          env:
+            - name: USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-org-rbac-reconciler-secret
+                  key: username
+            - name: PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-org-rbac-reconciler-secret
+                  key: password
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              if kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
+                   forgejo admin user list | awk 'NR>1 {print $2}' | grep -qx "$USERNAME"; then
+                echo "Forgejo account $USERNAME already exists, skipping"
+              else
+                kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
+                  forgejo admin user create \
+                    --username "$USERNAME" \
+                    --email "$USERNAME@itlusions.com" \
+                    --password "$PASSWORD" --must-change-password=false --admin \
+                    --fullname "Org RBAC reconciler (service account)"
+                echo "Created Forgejo admin account $USERNAME"
+              fi
+{{- end }}
