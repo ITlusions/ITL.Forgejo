@@ -24,6 +24,21 @@ short-lived Keycloak tokens instead of a static credential.
 - [1.8 - Operations and troubleshooting](1-ci-integrations/1.8-operations.md) - rotating
   credentials, reading logs, forcing a re-run, known rough edges.
 
+## 2 - Chart resources
+
+What every resource in `charts/itl-forgejo/templates/` actually is, where it lives, and what
+gates it - a reference, not a how-to (see topic 1 above for that).
+
+- [2.1 - Overview](2-chart-resources/2.1-overview.md) - every template file at a glance, with
+  links to the detail pages below.
+- [2.2 - Core Forgejo wiring](2-chart-resources/2.2-core-forgejo.md) - admin secret, Postgres,
+  Redis, the custom homepage, org seeding.
+- [2.3 - OIDC / Keycloak login](2-chart-resources/2.3-oidc-login.md) - Forgejo's own SSO login.
+- [2.4 - Ingress and redirects](2-chart-resources/2.4-ingress-redirects.md) - the
+  canonical-host redirect Middlewares and Ingress.
+- [2.5 - CI integrations](2-chart-resources/2.5-ci-integrations.md) - every resource behind
+  both onboarding paths.
+
 ## Other
 
 - [github-mirror-sync-plan.md](github-mirror-sync-plan.md) - plan for mirroring/syncing with
