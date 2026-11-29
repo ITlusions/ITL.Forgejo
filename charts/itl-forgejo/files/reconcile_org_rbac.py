@@ -98,10 +98,43 @@ def keycloak_admin(method, path, token, body=None):
 
 def ensure_keycloak_group(name, token):
     _, groups = keycloak_admin("GET", "/groups", token)
-    if any(g["name"] == name for g in groups or []):
-        return f"group {name} already exists"
-    keycloak_admin("POST", "/groups", token, body={"name": name})
-    return f"created group {name}"
+    existing = next((g for g in groups or [] if g["name"] == name), None)
+    if existing is not None:
+        return existing["id"], f"group {name} already exists"
+    _, created = keycloak_admin("POST", "/groups", token, body={"name": name})
+    # Keycloak's POST /groups returns 201 with no body (just a Location header) on some
+    # versions - re-GET by name rather than trust a returned id that may not be there.
+    _, groups = keycloak_admin("GET", "/groups", token)
+    group_id = next(g["id"] for g in groups if g["name"] == name)
+    return group_id, f"created group {name}"
+
+
+def find_keycloak_user(identifier, token):
+    # Accepts either a Keycloak username (e.g. "nwa0x54", often opaque for a federated/SSO
+    # account) or an email address - whichever a human actually has memorized, since members:
+    # is meant to be filled in by hand.
+    param = "email" if "@" in identifier else "username"
+    _, users = keycloak_admin("GET", f"/users?{param}={identifier}&exact=true", token)
+    return users[0] if users else None
+
+
+def ensure_group_members(group_id, group_name, usernames, token):
+    if not usernames:
+        return None
+    added = []
+    for username in usernames:
+        user = find_keycloak_user(username, token)
+        if not user:
+            raise RuntimeError(f"Keycloak user {username!r} not found (listed as a member of {group_name!r})")
+        user_id = user["id"]
+        _, member_groups = keycloak_admin("GET", f"/users/{user_id}/groups", token)
+        if any(g["id"] == group_id for g in member_groups or []):
+            continue
+        keycloak_admin("PUT", f"/users/{user_id}/groups/{group_id}", token)
+        added.append(username)
+    if not added:
+        return f"members of {group_name} already up to date"
+    return f"added {', '.join(added)} to {group_name}"
 
 
 def ensure_groups_claim_mapper(token):
@@ -220,8 +253,12 @@ def reconcile_org(cr, token, gh_token):
     org_map = {}
     for tier in tiers:
         group, team, permission, github_team = resolve_tier(org, tier)
-        steps.append(ensure_keycloak_group(group, token))
+        group_id, step = ensure_keycloak_group(group, token)
+        steps.append(step)
         steps.append(ensure_forgejo_team(org, team, permission))
+        members_step = ensure_group_members(group_id, group, tier.get("members"), token)
+        if members_step:
+            steps.append(members_step)
         org_map[group] = {org: [team]}
         if configure_github:
             steps.append(ensure_github_team(gh_token, github_org, github_team))

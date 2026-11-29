@@ -139,6 +139,8 @@ orgRbacInstances:
         forgejoTeam: Owners
         permission: owner
         keycloakGroup: itl-forgejo-admins
+        members:
+          - n.weistra@itlusions.nl
       - name: contributors
         forgejoTeam: Contributors
         permission: write

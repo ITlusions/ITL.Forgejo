@@ -103,6 +103,19 @@ spec:
                       githubTeam:
                         type: string
                         description: GitHub team name for this tier when configureGithub is true. Defaults to forgejoTeam.
+                      members:
+                        type: array
+                        description: >-
+                          Keycloak username or email address per entry (email looked up via
+                          Keycloak's own email index - whichever a human actually has
+                          memorized) to add to this tier's group. A brand new group starts
+                          with no members otherwise, so nobody actually gets the tier until
+                          someone is added here or by hand in the Keycloak console. Idempotent;
+                          never removes a member who's no longer listed here (add only, by
+                          design - this reconciler isn't the source of truth for who should
+                          leave a group).
+                        items:
+                          type: string
             status:
               type: object
               properties:
