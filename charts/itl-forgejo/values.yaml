@@ -65,7 +65,7 @@ organizations: []
 # all four run as ordered hooks in the same upgrade. No audience value to copy by hand anymore,
 # and no second upgrade round. The only thing an operator picks is this entry's fields below;
 # wiring the resulting KEYCLOAK_CI_CLIENT_ID/KEYCLOAK_CI_CLIENT_SECRET into GitHub itself stays
-# a manual step for now - see docs/1-ci-integrations/1.2-adding-a-ci-integration.md.
+# a manual step for now - see docs/1-ci-integrations/1.3-onboarding.md.
 ciIntegrations:
   - clientId: spotinfo-ci
     forgejoUsername: spotinfo-ci-bot
