@@ -1,0 +1,143 @@
+{{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}
+# The "shim" exec-hardening strategy (see docs/7-applications/7.1.3-security-hardening.md):
+# this Deployment is the ONLY thing left holding `pods/exec` + `apps/deployments:get` on the
+# Forgejo Deployment. ci-integration-reconciler and org-rbac-reconciler lose that grant
+# entirely (see their own reconciler-rbac.yaml files) and instead call this shim's two HTTP
+# endpoints - its own code is the allowlist, not a general-purpose exec grant handed to two
+# reconcilers with otherwise-unrelated jobs.
+{{- $existingToken := lookup "v1" "Secret" .Release.Namespace "forgejo-exec-shim-token" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: forgejo-exec-shim-token
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+data:
+  token: {{ if $existingToken }}{{ index $existingToken.data "token" }}{{ else }}{{ randAlphaNum 32 | b64enc }}{{ end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-exec-shim
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-exec-shim
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-exec-shim
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-exec-shim
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-exec-shim
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-exec-shim
+  namespace: {{ .Release.Namespace }}
+data:
+  exec_shim.py: |
+{{ .Files.Get "files/exec_shim.py" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-exec-shim
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: forgejo-exec-shim
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-exec-shim
+    spec:
+      serviceAccountName: {{ .Release.Name }}-exec-shim
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: kubectl-bin
+          image: alpine/kubectl:1.37.1
+          command: ["sh", "-c", "cp /usr/local/bin/kubectl /shared/kubectl"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+      containers:
+        - name: shim
+          image: python:3.12-slim
+          command: ["sh", "-c", "export PATH=/shared:$PATH && python /scripts/exec_shim.py"]
+          ports:
+            - name: http
+              containerPort: {{ .Values.execHardening.shim.port }}
+          env:
+            - name: FORGEJO_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: FORGEJO_RELEASE_NAME
+              value: {{ .Release.Name | quote }}
+            - name: EXEC_SHIM_PORT
+              value: {{ .Values.execHardening.shim.port | quote }}
+            - name: EXEC_SHIM_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-exec-shim-token
+                  key: token
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: shared
+              mountPath: /shared
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ .Release.Name }}-exec-shim
+        - name: shared
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-exec-shim
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: forgejo-exec-shim
+  ports:
+    - name: http
+      port: {{ .Values.execHardening.shim.port }}
+      targetPort: http
+{{- end }}

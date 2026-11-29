@@ -46,6 +46,13 @@ ADMIN_SECRET_NAME = os.environ["ADMIN_SECRET_NAME"]
 # scope) or fine-grained PAT with Secrets:write on the target repos. Never required just to
 # reconcile CRs that don't opt into this.
 GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
+# "exec" (default) calls `forgejo admin ...` directly via kubectl exec - this ServiceAccount's
+# own pods/exec RBAC grant. "shim" instead POSTs to the exec-shim Service (see
+# files/exec_shim.py / templates/exec-hardening/shim.yaml) - this ServiceAccount then needs no
+# K8s exec RBAC at all, see execHardening in values.yaml.
+EXEC_STRATEGY = os.environ.get("EXEC_STRATEGY", "exec")
+EXEC_SHIM_URL = os.environ.get("EXEC_SHIM_URL", "")
+EXEC_SHIM_TOKEN = os.environ.get("EXEC_SHIM_TOKEN", "")
 
 FORGEJO_BASE = f"http://{FORGEJO_RELEASE_NAME}-http.{FORGEJO_NAMESPACE}.svc.cluster.local:3000"
 MAPPER_NAME = "forgejo-audience"
@@ -60,6 +67,18 @@ def kubectl(*args, input=None):
 
 def forgejo_exec(*args):
     return kubectl("exec", "-n", FORGEJO_NAMESPACE, f"deploy/{FORGEJO_RELEASE_NAME}", "--", *args)
+
+
+def exec_shim_call(path, body):
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {EXEC_SHIM_TOKEN}"}
+    req = urllib.request.Request(
+        f"{EXEC_SHIM_URL}{path}", data=json.dumps(body).encode(), headers=headers, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"exec-shim {path} -> HTTP {e.code}: {e.read().decode(errors='replace')}") from None
 
 
 def http(method, url, token=None, body=None, form=False, auth=None):
@@ -216,18 +235,30 @@ def ensure_authorized_integration(client_id, username, scope):
                             "-o", "jsonpath={.data.audience}").strip()
         return audience, "Authorized Integration already created"
 
-    output = forgejo_exec(
-        "forgejo", "admin", "user", "create-authorized-integration",
-        "--username", username,
-        "--name", f"{client_id} via Keycloak",
-        "--issuer", f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}",
-        "--claim-eq", f"azp={client_id}",
-        "--scope", scope,
-    )
-    match = re.search(r'"audience":\s*"([^"]+)"', output)
-    if not match:
-        raise RuntimeError(f"could not parse 'audience' from create-authorized-integration output: {output!r}")
-    audience = match.group(1)
+    name = f"{client_id} via Keycloak"
+    issuer = f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}"
+    claim_eq = f"azp={client_id}"
+
+    if EXEC_STRATEGY == "shim":
+        result = exec_shim_call("/create-authorized-integration", {
+            "username": username, "name": name, "issuer": issuer,
+            "claim_eq": claim_eq, "scope": scope,
+        })
+        audience = result["audience"]
+    else:
+        output = forgejo_exec(
+            "forgejo", "admin", "user", "create-authorized-integration",
+            "--username", username,
+            "--name", name,
+            "--issuer", issuer,
+            "--claim-eq", claim_eq,
+            "--scope", scope,
+        )
+        match = re.search(r'"audience":\s*"([^"]+)"', output)
+        if not match:
+            raise RuntimeError(f"could not parse 'audience' from create-authorized-integration output: {output!r}")
+        audience = match.group(1)
+
     kubectl("create", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE, f"--from-literal=audience={audience}")
     return audience, f"created Authorized Integration, audience={audience}"
 

@@ -8,6 +8,41 @@
 # of --random-password, so it matches the Secret) are declared here - a full redeploy from
 # scratch (disaster recovery) recreates both with no manual step.
 {{- if .Values.ciIntegrationController.enabled }}
+# Unconditional on execHardening, unlike reconciler-rbac.yaml's own pods/exec grant - this
+# one-time bootstrap Job always needs to `kubectl exec` to create the account in the first
+# place, regardless of which strategy (if any) later narrows the ongoing CronJob reconciler's
+# own exec usage. Dropping it under "shim" would otherwise break this Job, since it shares the
+# same ServiceAccount.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-integration-reconciler-account
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-integration-reconciler-account
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-integration-reconciler
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-integration-reconciler-account
+  apiGroup: rbac.authorization.k8s.io
+---
 {{- $existingCi := lookup "v1" "Secret" .Release.Namespace "forgejo-ci-integration-reconciler-secret" }}
 apiVersion: v1
 kind: Secret
@@ -70,6 +105,38 @@ spec:
 {{- end }}
 ---
 {{- if .Values.orgRbacController.enabled }}
+# Same reasoning as the ci-integration-reconciler-account Role above - unconditional on
+# execHardening, needed for this one-time bootstrap Job regardless of strategy.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-org-rbac-reconciler-account
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-org-rbac-reconciler-account
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-org-rbac-reconciler
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-org-rbac-reconciler-account
+  apiGroup: rbac.authorization.k8s.io
+---
 {{- $existingOrg := lookup "v1" "Secret" .Release.Namespace "forgejo-org-rbac-reconciler-secret" }}
 apiVersion: v1
 kind: Secret

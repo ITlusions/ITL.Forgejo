@@ -127,6 +127,25 @@ orgRbacController:
   enabled: true
   schedule: "*/5 * * * *"
 
+# Narrows what ci-integration-reconciler's and org-rbac-reconciler's `pods/exec` grant can
+# actually be used for - see docs/7-applications/7.1.3-security-hardening.md for the full
+# finding and both strategies' live test results.
+#   - "shim" (default once enabled): both reconcilers lose pods/exec entirely; a single
+#     dedicated Deployment (templates/exec-hardening/shim.yaml) is the only thing that still
+#     holds it, exposing exactly two HTTP endpoints - its own code is the allowlist. No
+#     external dependency.
+#   - "kyverno": both reconcilers keep pods/exec, but a ClusterPolicy
+#     (templates/exec-hardening/kyverno-policy.yaml) restricts it at admission time to each
+#     reconciler's own allowed forgejo CLI command - needs Kyverno already installed (it is,
+#     in this cluster).
+# enabled: false reverts to the original shape (both reconcilers hold pods/exec, nothing
+# restricts how it's used) - the only state that existed before this was built.
+execHardening:
+  enabled: true
+  strategy: "shim"
+  shim:
+    port: 8081
+
 # One entry per org. keycloakGroup on a tier defaults to itl-<org-lower>-forgejo-<tier-name>
 # when omitted - ITlusions keeps its pre-existing group names (created by hand before this CRD
 # existed) via explicit keycloakGroup overrides below; SPOTinfo uses the default naming since

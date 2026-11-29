@@ -92,6 +92,17 @@ spec:
                   value: {{ .Values.ciIntegrationDefaults.adminSecretName | quote }}
                 - name: GITHUB_TOKEN_SECRET_NAME
                   value: {{ .Values.ciIntegrationDefaults.githubTokenSecretName | default "" | quote }}
+                - name: EXEC_STRATEGY
+                  value: {{ if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}"shim"{{ else }}"exec"{{ end }}
+                {{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}
+                - name: EXEC_SHIM_URL
+                  value: "http://{{ .Release.Name }}-exec-shim.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.execHardening.shim.port }}"
+                - name: EXEC_SHIM_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: forgejo-exec-shim-token
+                      key: token
+                {{- end }}
               volumeMounts:
                 - name: scripts
                   mountPath: /scripts

@@ -14,6 +14,10 @@ metadata:
   name: {{ .Release.Name }}-org-rbac-reconciler
   namespace: {{ .Release.Namespace }}
 rules:
+  {{- if not (and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim")) }}
+  # Dropped entirely under the "shim" exec-hardening strategy (values.yaml execHardening) -
+  # this ServiceAccount then calls the exec-shim's HTTP endpoint instead of needing pods/exec
+  # itself. See docs/7-applications/7.1.3-security-hardening.md.
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list"]
@@ -23,6 +27,7 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get"]
+  {{- end }}
   - apiGroups: ["ci.itl.io"]
     resources: ["orgrbacs"]
     verbs: ["get", "list", "watch"]

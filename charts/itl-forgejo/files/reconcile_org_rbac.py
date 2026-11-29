@@ -37,6 +37,12 @@ OAUTH_SOURCE_NAME = os.environ.get("OAUTH_SOURCE_NAME", "keycloak")
 # to reconcile CRs that don't ask for it (e.g. SPOTinfo, where this reconciler's own GitHub
 # token has no admin rights on that org).
 GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
+# "exec" (default) calls `forgejo admin ...` directly via kubectl exec. "shim" instead POSTs to
+# the exec-shim Service (files/exec_shim.py / templates/exec-hardening/shim.yaml) - see
+# reconcile_ci_integrations.py's identical comment and execHardening in values.yaml.
+EXEC_STRATEGY = os.environ.get("EXEC_STRATEGY", "exec")
+EXEC_SHIM_URL = os.environ.get("EXEC_SHIM_URL", "")
+EXEC_SHIM_TOKEN = os.environ.get("EXEC_SHIM_TOKEN", "")
 
 FORGEJO_BASE = f"http://{FORGEJO_RELEASE_NAME}-http.{FORGEJO_NAMESPACE}.svc.cluster.local:3000"
 GROUPS_CLAIM_NAME = "groups"
@@ -52,6 +58,21 @@ def kubectl(*args, input=None):
 
 def forgejo_exec(*args):
     return kubectl("exec", "-n", FORGEJO_NAMESPACE, f"deploy/{FORGEJO_RELEASE_NAME}", "--", *args)
+
+
+def exec_shim_call(path, body):
+    import urllib.error
+    import urllib.request
+
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {EXEC_SHIM_TOKEN}"}
+    req = urllib.request.Request(
+        f"{EXEC_SHIM_URL}{path}", data=json.dumps(body).encode(), headers=headers, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"exec-shim {path} -> HTTP {e.code}: {e.read().decode(errors='replace')}") from None
 
 
 def http(method, url, token=None, body=None, form=False, auth=None):
@@ -364,7 +385,16 @@ def reconcile_org(cr, token, gh_token):
 
 
 def apply_group_team_map(merged_map):
-    _, sources = (0, None)
+    if EXEC_STRATEGY == "shim":
+        result = exec_shim_call("/auth-update-oauth", {
+            "oauth_source_name": OAUTH_SOURCE_NAME,
+            "group_claim_name": GROUPS_CLAIM_NAME,
+            "group_team_map": merged_map,
+            "group_team_map_removal": True,
+        })
+        source_id = result["source_id"]
+        return f"applied merged group-team-map ({len(merged_map)} groups) to auth source {OAUTH_SOURCE_NAME} (id {source_id}) via exec-shim"
+
     listing = forgejo_exec("forgejo", "admin", "auth", "list")
     source_id = None
     for line in listing.splitlines()[1:]:
