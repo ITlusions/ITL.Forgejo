@@ -1,7 +1,7 @@
 """Reconciles every CIIntegration custom resource in CR_NAMESPACE.
 
 Runs on a schedule (ci-integration-reconciler-cronjob.yaml), not on a live watch - see
-docs/1-ci-integrations/1.5-crd-driven.md for why that tradeoff was made. Each CR gets the same
+docs/1-ci-integrations/1.4-onboarding-crd.md for why that tradeoff was made. Each CR gets the same
 five idempotent steps the ciIntegrations values.yaml list drives via Helm hooks (see
 forgejo-bot-account-job.yaml, keycloak-ci-client.yaml, seed-ci-bot-membership-job.yaml,
 forgejo-authorized-integration-job.yaml, keycloak-audience-mapper-job.yaml) - this script is

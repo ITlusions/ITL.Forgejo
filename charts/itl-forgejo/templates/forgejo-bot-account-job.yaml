@@ -3,7 +3,7 @@
 # `forgejo admin user list` first rather than relying on `admin user create` to fail cleanly on
 # a duplicate, since the generated password on a real duplicate attempt would be thrown away
 # anyway and there is no point generating one. The only thing left to do by hand for a new
-# integration is choosing its name - see docs/1-ci-integrations/1.3-onboarding.md.
+# integration is choosing its name - see docs/1-ci-integrations/1.3-onboarding-values.md.
 {{- range .Values.ciIntegrations }}
 ---
 apiVersion: batch/v1

@@ -2,7 +2,7 @@
 # CRD-driven alternative to the ciIntegrations list in values.yaml - exists alongside it, not
 # instead of it. A CIIntegration resource gets reconciled by
 # ci-integration-reconciler-cronjob.yaml on a schedule, running the exact same idempotent steps
-# the values.yaml list drives via Helm hooks. See docs/1-ci-integrations/1.5-crd-driven.md.
+# the values.yaml list drives via Helm hooks. See docs/1-ci-integrations/1.4-onboarding-crd.md.
 #
 # Deliberately in templates/, not the chart's special crds/ directory - that directory is
 # install-only in Helm (never updated by `helm upgrade`), and this schema is expected to evolve.
@@ -84,7 +84,7 @@ spec:
                   description: >-
                     Where the CI pipeline that publishes under this integration actually runs.
                     Informational/for the manual GitHub-side wiring step today (see
-                    docs/1-ci-integrations/1.3-onboarding.md) - not yet used to automate that
+                    docs/1-ci-integrations/1.3-onboarding-values.md) - not yet used to automate that
                     step for any provider.
                 repoOrg:
                   type: string
@@ -101,7 +101,7 @@ spec:
                     gh CLI, using ciIntegrationDefaults.githubTokenSecretName. Defaults to
                     false - this writes to a GitHub repo outside this cluster, so it's opt-in
                     per integration, never implied by repoProvider alone. See
-                    docs/1-ci-integrations/1.5-crd-driven.md.
+                    docs/1-ci-integrations/1.4-onboarding-crd.md.
             status:
               type: object
               properties:

@@ -4,7 +4,7 @@
 # fields, and ciintegration-crd.yaml for the schema they're validated against. Applied by
 # `helm upgrade` like any other templated resource; ci-integration-reconciler-cronjob.yaml then
 # reconciles it on its own schedule, independent of any later helm upgrade - see
-# docs/1-ci-integrations/1.5-crd-driven.md.
+# docs/1-ci-integrations/1.4-onboarding-crd.md.
 apiVersion: ci.itl.io/v1alpha1
 kind: CIIntegration
 metadata:

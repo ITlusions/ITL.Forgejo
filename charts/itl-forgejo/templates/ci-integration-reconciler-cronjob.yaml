@@ -1,7 +1,7 @@
 {{- if .Values.ciIntegrationController.enabled }}
 # Scheduled reconciler for CIIntegration custom resources (ciintegration-crd.yaml) - the
 # CRD-driven alternative to the ciIntegrations list in values.yaml, see
-# docs/1-ci-integrations/1.5-crd-driven.md. Reuses an alpine/kubectl initContainer to put a
+# docs/1-ci-integrations/1.4-onboarding-crd.md. Reuses an alpine/kubectl initContainer to put a
 # real kubectl binary on PATH for the python:3.12-slim main container (no custom image to
 # build) - same trick as keycloak-audience-mapper-job.yaml's ConfigMap-volume approach, just
 # for a binary instead of a value. A second initContainer does the same for the gh CLI
