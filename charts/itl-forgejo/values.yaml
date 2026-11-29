@@ -1,36 +1,22 @@
 # Values for the itl-forgejo wrapper chart.
-# Everything here nests under `forgejo:` because forgejo/forgejo is a
-# dependency (sub-chart) of this chart — see Chart.yaml.
+# Everything here nests under `forgejo:` since forgejo/forgejo is a dependency (sub-chart) -
+# see Chart.yaml.
 #
 # Upstream reference values (all settings):
 # https://code.forgejo.org/forgejo-helm/forgejo-helm/raw/tag/v17.1.5/values.yaml
 #
-# Unlike the gitlab/gitlab chart, this one does NOT hard-require external
-# Postgres/Redis — it falls back to SQLite + in-memory cache/session/queue
-# if unset. That's fine for a quick try-out, but upstream explicitly calls
-# it "not recommended for production use". We wire Postgres to an external
-# CNPG cluster (same pattern as ITL.Gitlab) but use an in-cluster Redis —
-# see `redis:` below and templates/redis.yaml. Forgejo's redis load is
-# light (cache/session/queue for a single instance), so a single-replica
-# in-cluster Redis is plenty; no need for a managed/external one here.
+# Unlike gitlab/gitlab, this chart doesn't hard-require external Postgres/Redis (falls back to
+# SQLite + in-memory, which upstream calls "not recommended for production"). We wire an
+# external CNPG Postgres (`postgresql:` below) but keep Redis in-cluster (`redis:` below) -
+# Forgejo's Redis load for one instance doesn't need HA.
 
-# Idempotently seeded via the Forgejo REST API by a post-install/
-# post-upgrade Helm hook Job (templates/seed-organizations-job.yaml) -
-# there's no CLI or CRD for this, confirmed via `forgejo admin --help`
-# (only user/auth/sendmail/etc, no org subcommand). Safe to add orgs
-# here at any time; existing ones are left untouched (checked via a
-# GET first, only POSTs on 404).
-# Overrides the anonymous-visitor landing page with a custom
-# templates/custom-home-configmap.yaml - only the hero/content area
-# changes, the real top nav and footer are untouched. Only ever seen
-# signed out - Forgejo redirects signed-in users to their dashboard
-# before home.tmpl is reached.
-#
-# style picks which source file to deploy, files/home-<style>.tmpl:
-#   current - terminal panel, forge/ember palette (the original redesign)
-#   fluent  - Windows 11 Fluent PowerShell window, ITlusions brand
-#             (gold accent, Raleway/Poppins)
-# Switching is a one-line values change + helm upgrade, no code edit.
+# Idempotently seeded via the Forgejo REST API (templates/seed-organizations-job.yaml) - no
+# CLI/CRD for this (`forgejo admin --help` has no org subcommand). Existing orgs are left
+# untouched (GET first, only POSTs on 404).
+# customHomepage overrides the signed-out landing page only (templates/custom-home-configmap.yaml) -
+# signed-in users never reach it (Forgejo redirects to their dashboard first).
+# style picks files/home-<style>.tmpl: "current" (terminal panel) or "fluent" (Windows 11
+# Fluent, ITlusions brand) - one-line change + helm upgrade, no code edit.
 customHomepage:
   enabled: true
   style: current
@@ -148,9 +134,8 @@ ciIntegrationViewers: []
 #   - kind: Group
 #     name: itlusions:developers
 
-# Redirects every non-canonical ingress host to canonicalHost instead
-# of each one independently serving the same content - see
-# templates/redirect.yaml. hosts here must stay in sync with
+# Redirects every non-canonical ingress host to canonicalHost (templates/redirect.yaml) instead
+# of each independently serving the same content. hosts must stay in sync with
 # forgejo.ingress.hosts/tls (minus the canonical host itself).
 redirectToCanonical:
   enabled: true
@@ -160,11 +145,10 @@ redirectToCanonical:
     - git.itlusions.nl
     - git.dev.itlusions.nl
 
-# In-cluster Redis for Forgejo's cache/session/queue — plain
-# Deployment+PVC+Service (templates/redis.yaml), not a chart dependency
-# (avoids the Bitnami images-behind-a-subscription issue). Single replica,
-# no HA — fine for this workload. Disable and point forgejo.gitea.config.*
-# at a real external Redis instead if you'd rather not run this in-chart.
+# In-cluster Redis for cache/session/queue - plain Deployment+PVC+Service
+# (templates/redis.yaml), not a chart dependency (avoids Bitnami's subscription-gated images).
+# Single replica is enough for this workload. Disable and point forgejo.gitea.config.* at an
+# external Redis instead if preferred.
 redis:
   enabled: true
   image:
@@ -175,14 +159,9 @@ redis:
     storageClass: ""
   resources: {}
 
-# In-cluster CNPG Postgres cluster (templates/cnpg-cluster.yaml), requires
-# the CNPG operator already installed cluster-wide (see itl.cnpg/operator).
-# No ingress/IngressRouteTCP - in-cluster only by design, reachable only
-# via the ClusterIP service CNPG generates (<release>-db-rw).
-# CNPG auto-creates the app user/database and a Secret named
-# "<release>-db-app" (keys: username, password, dbname, host, port,
-# uri, jdbc-uri) - no manual secret to create, unlike the old
-# "forgejo-postgresql-password" placeholder this replaces.
+# In-cluster CNPG Postgres cluster (templates/cnpg-cluster.yaml) - needs the CNPG operator
+# already installed cluster-wide. In-cluster only by design (no ingress/IngressRouteTCP).
+# CNPG auto-creates the app user/db and a "<release>-db-app" Secret - nothing to create by hand.
 postgresql:
   enabled: true
   instances: 2
@@ -192,86 +171,59 @@ postgresql:
     size: 5Gi
     storageClass: "ha-dbs-lh"
 
-# Auto-generates the forgejo-admin-secret Secret (templates/admin-secret.yaml)
-# on first install instead of requiring a manual `kubectl create secret`
-# step - password is random, generated once, then kept stable across
-# upgrades. Set create: false and manage gitea.admin.existingSecret
-# yourself if you'd rather provide a specific password.
+# Auto-generates forgejo-admin-secret (templates/admin-secret.yaml) on first install - random
+# password, kept stable across upgrades. Set create: false + gitea.admin.existingSecret
+# yourself for a fixed password instead.
 adminSecret:
   create: true
-  # Empty = auto-generate a fantasy adjective-animal username
-  # (admin-rubberduck style) on first install - see
-  # templates/admin-secret.yaml. Set a value here to use a fixed one
-  # instead. Either way, NOT "admin" - that's a reserved Gitea/Forgejo
-  # username (collides with the /admin dashboard route), confirmed live:
-  # "CreateUser: name is reserved [name: admin]".
+  # Empty = auto-generate an adjective-animal username on first install. NOT "admin" - that's
+  # reserved by Gitea/Forgejo (collides with the /admin dashboard route).
   username: ""
   email: admin@itlusions.com
 
-# OIDC login via the shared Keycloak (itl-keycloak), same instance
-# Headscale/Headplane/the website use. templates/keycloakoidcclient.yaml
-# creates the client, templates/oidc-secret.yaml generates its secret
-# once (stable across upgrades, same lookup idiom as adminSecret above)
-# and mirrors it into BOTH namespaces that need it: itl-keycloak (so the
-# Keycloak Operator uses it as the client's actual secret - it reads an
-# existing secretRef rather than overwriting it) and forgejo (so Gitea's
-# own oauth.existingSecret below can read it). This avoids the
-# chicken-and-egg problem of the Operator creating its own secret
-# asynchronously after this Helm install already finished - we decide
-# the value synchronously instead, and the Operator just adopts it.
+# OIDC login via the shared Keycloak (itl-keycloak). templates/keycloakoidcclient.yaml creates
+# the client; templates/oidc-secret.yaml generates its secret once and mirrors it into both
+# itl-keycloak (so the Operator adopts it) and forgejo (so gitea.oauth.existingSecret below can
+# read it) - avoids the chicken-and-egg problem of the Operator creating its own secret async
+# after this install already finished.
 oidc:
   enabled: true
   clientId: forgejo
-  # The provider "name" Gitea uses in its callback path
-  # (/user/oauth2/<name>/callback) - kept lowercase, separate from
-  # clientId in case they ever need to differ.
+  # Gitea's callback-path name (/user/oauth2/<name>/callback) - kept separate from clientId in
+  # case they ever need to differ.
   providerName: keycloak
   keycloakCRName: itl-keycloak
   keycloakNamespace: itl-keycloak
   realm: itlusions
   issuer: "https://sts.itlusions.com/realms/itlusions"
   displayName: "Forgejo"
-  # Canonical host only - the other 3 (git.dev.itlusions.com,
-  # git.itlusions.nl, git.dev.itlusions.nl) now redirect to this one
-  # before ever reaching Forgejo (see templates/redirect.yaml), so a
-  # login flow never actually originates from them anymore. Fewer
-  # registered redirect URIs is also a smaller attack surface.
+  # Canonical host only - the other 3 hosts redirect here before reaching Forgejo
+  # (templates/redirect.yaml), so a login flow never originates from them. Smaller attack
+  # surface than registering all 4.
   redirectUris:
     - "https://git.itlusions.com/user/oauth2/keycloak/callback"
   webOrigins:
     - "https://git.itlusions.com"
 
 forgejo:
-  # Pinned explicitly: the forgejo-helm chart's own appVersion still tracks
-  # Forgejo's 15.x line even at the chart's latest release (17.3.3 ->
-  # appVersion 15.0.12, confirmed via `helm show chart`) - the chart's own
-  # major version number does not track Forgejo's application version at
-  # all. 17.0.2 is Forgejo's own latest stable app release, confirmed to
-  # exist as code.forgejo.org/forgejo/forgejo:17.0.2 via `docker manifest
-  # inspect`. This is not the chart's tested/supported combination, so
-  # watch the upgrade carefully (migrations, Actions, package registry).
+  # Pinned explicitly: the forgejo-helm chart's own appVersion doesn't track Forgejo's app
+  # version at all (still 15.x even at the chart's latest release). 17.0.2 is Forgejo's actual
+  # latest stable - not this chart's tested/supported combo, so watch upgrades carefully.
   image:
     tag: "17.0.2"
 
   ingress:
     enabled: true
-    # NOT "traefik" - the actual IngressClass in this cluster is named
-    # itl-traefik (confirmed via `kubectl get ingressclass`; every other
-    # working ingress - Headscale, Keycloak, the website - uses it too).
-    # A plain "traefik" matches no IngressClass, so Traefik never claims
-    # this Ingress and falls back to serving its self-signed default
-    # cert - that was the SSL error.
+    # NOT "traefik" - this cluster's real IngressClass is "itl-traefik" (every other working
+    # ingress here uses it too). A plain "traefik" matches nothing and Traefik falls back to
+    # its self-signed default cert.
     className: itl-traefik
     annotations:
       cert-manager.io/cluster-issuer: "letsencrypt-issuer"
       traefik.ingress.kubernetes.io/router.entrypoints: web, websecure
       traefik.ingress.kubernetes.io/router.middlewares: forgejo-redirect-https@kubernetescrd
-    # git.itlusions.com only - the real app. The other 3 hosts
-    # (git.dev.itlusions.com, git.itlusions.nl, git.dev.itlusions.nl)
-    # used to independently serve the same content (bad for SEO -
-    # duplicate content across hosts - and inconsistent with
-    # gitea.config.server.ROOT_URL already being pinned to this host).
-    # They now redirect here instead - see templates/redirect.yaml.
+    # git.itlusions.com only - the other 3 hosts redirect here instead of independently
+    # serving the same content (see redirectToCanonical above).
     hosts:
       - host: git.itlusions.com
         paths:
@@ -287,9 +239,8 @@ forgejo:
     admin:
       existingSecret: forgejo-admin-secret
 
-    # Declarative OIDC login via Keycloak - see `oidc:` above /
-    # templates/keycloakoidcclient.yaml + templates/oidc-secret.yaml for
-    # where forgejo-oauth-secret (key/secret) comes from.
+    # Declarative OIDC login via Keycloak - see `oidc:` above for where forgejo-oauth-secret
+    # comes from.
     oauth:
       - name: keycloak
         provider: openidConnect
@@ -297,100 +248,58 @@ forgejo:
         autoDiscoverUrl: "https://sts.itlusions.com/realms/itlusions/.well-known/openid-configuration"
 
     config:
-      # ----------------------------------------------------------------
-      # Local self-registration (plain username/password, no Keycloak
-      # involved) defaults to OPEN in Forgejo - confirmed via the config
-      # cheat sheet, DISABLE_REGISTRATION defaults to false. Anyone could
-      # otherwise visit the site and click "Register" to create their
-      # own account, completely bypassing the Keycloak OIDC login above.
-      # SHOW_REGISTRATION_BUTTON isn't set separately - it defaults to
-      # the inverse of DISABLE_REGISTRATION, so the button disappears on
-      # its own.
-      # ----------------------------------------------------------------
       service:
+        # Local self-registration defaults to OPEN in Forgejo - would let anyone bypass
+        # Keycloak OIDC login entirely. SHOW_REGISTRATION_BUTTON follows this automatically.
         DISABLE_REGISTRATION: true
-        # This is a company-internal git server, not a public-facing
-        # one - defaults to false (anyone can browse repos/code/issues
-        # with no account at all). Requires login for everything.
+        # Company-internal server, not public - defaults to false (browsable with no account).
         REQUIRE_SIGNIN_VIEW: true
 
       server:
-        # git.itlusions.com is the primary/canonical host (repo clone
-        # URLs, SSH) - git.dev.itlusions.com above is just a second
-        # ingress host routing to the same instance.
+        # git.itlusions.com is canonical (clone URLs, SSH); the other ingress hosts just
+        # redirect here.
         DOMAIN: git.itlusions.com
         ROOT_URL: "https://git.itlusions.com"
         SSH_DOMAIN: git.itlusions.com
 
-      # ----------------------------------------------------------------
-      # Already true by default (confirmed via the config cheat sheet -
-      # no [actions] section exists at all in app.ini until something
-      # overrides it), pinned explicitly for the same reason as the
-      # other settings here. This only turns on the Actions feature
-      # itself (the tab, workflow YAML support) - without a registered
-      # runner, workflows just queue and never execute. No runner is
-      # wired up yet.
-      # ----------------------------------------------------------------
+      # Already the default (no [actions] section exists until overridden) - pinned explicitly.
+      # Just enables the feature/tab; no runner is wired up, so workflows queue but don't run.
       actions:
         ENABLED: true
 
-      # ----------------------------------------------------------------
-      # Anyone with a valid Keycloak account can auto-provision a
-      # Forgejo account on first SSO login - Keycloak is the actual
-      # gate (it decides who's a known user), not Forgejo itself.
-      # What must stay closed is anonymous local registration with no
-      # identity check at all - that's service.DISABLE_REGISTRATION
-      # above, not this setting.
-      # ----------------------------------------------------------------
+      # Lets anyone with a valid Keycloak account auto-provision a Forgejo account on first SSO
+      # login - Keycloak is the real gate, not Forgejo. Unrelated to service.DISABLE_REGISTRATION
+      # above, which blocks the *local*, no-identity-check registration path.
       oauth2_client:
         ENABLE_AUTO_REGISTRATION: true
 
-      # ----------------------------------------------------------------
-      # In-cluster CNPG Postgres (see `postgresql:` above /
-      # templates/cnpg-cluster.yaml). HOST is CNPG's deterministic
-      # read-write service name, <release>-db-rw — assumes this chart is
-      # installed as `forgejo` in the `forgejo` namespace, per this
-      # repo's README install command; adjust if installed differently.
-      # ----------------------------------------------------------------
+      # In-cluster CNPG Postgres (see `postgresql:` above). HOST assumes release name "forgejo"
+      # in namespace "forgejo" (this repo's README install command) - adjust if different.
       database:
         DB_TYPE: postgres
         HOST: "forgejo-db-rw.forgejo.svc.cluster.local:5432"
         NAME: forgejo
         USER: forgejo
         SSL_MODE: disable
-        # PASSWD is intentionally not set here — see
-        # gitea.additionalConfigFromEnvs below, which injects it from
-        # CNPG's auto-generated app Secret instead of plaintext in values.
+        # PASSWD intentionally not set here - see additionalConfigFromEnvs below.
 
-      # ----------------------------------------------------------------
-      # In-cluster Redis (see `redis:` above / templates/redis.yaml) for
-      # cache/session/queue, instead of the in-memory defaults. Hostname
-      # assumes the release is installed as `forgejo` in the `forgejo`
-      # namespace, per this repo's README install command — adjust if
-      # you install it differently.
-      # ----------------------------------------------------------------
+      # In-cluster Redis (see `redis:` above) instead of the in-memory defaults. Same
+      # release-name/namespace assumption as database.HOST above.
       cache:
         ADAPTER: redis
         HOST: "redis://forgejo-redis.forgejo.svc.cluster.local:6379/0"
       session:
         PROVIDER: redis
         PROVIDER_CONFIG: "redis://forgejo-redis.forgejo.svc.cluster.local:6379/1"
-        # Gitea's internal listener is plain HTTP (PROTOCOL=http below
-        # is correct - TLS terminates at Traefik, not here), so Gitea
-        # has no way to know the browser's hop is actually HTTPS and
-        # doesn't mark session cookies Secure by default. Pinned
-        # explicitly since the browser always sees HTTPS via ingress.
+        # Gitea's internal listener is plain HTTP (TLS terminates at Traefik) so it can't infer
+        # the browser's hop was HTTPS - pinned explicitly since it always is, via ingress.
         COOKIE_SECURE: true
       queue:
         TYPE: redis
         CONN_STR: "redis://forgejo-redis.forgejo.svc.cluster.local:6379/2"
 
-    # Injects the DB password from CNPG's auto-generated app Secret as a
-    # GITEA__DATABASE__PASSWD env var, instead of embedding plaintext in
-    # this values file or hand-creating a Secret — CNPG creates
-    # "<release>-db-app" itself from templates/cnpg-cluster.yaml's
-    # bootstrap.initdb. (The in-cluster Redis above has no auth, so
-    # nothing needed for it.)
+    # Injects the DB password from CNPG's auto-generated "<release>-db-app" Secret, instead of
+    # plaintext in values or a hand-created Secret.
     additionalConfigFromEnvs:
       - name: GITEA__DATABASE__PASSWD
         valueFrom:
@@ -404,9 +313,8 @@ forgejo:
     # TODO: confirm this matches an actual StorageClass in the cluster
     storageClass: ""
 
-  # Mounts the custom home.tmpl (see customHomepage above /
-  # templates/custom-home-configmap.yaml) at the exact path Forgejo
-  # checks before falling back to its built-in template.
+  # Mounts the custom home.tmpl (see customHomepage above) at the exact path Forgejo checks
+  # before falling back to its built-in template.
   extraVolumes:
     - name: custom-home-template
       configMap:
