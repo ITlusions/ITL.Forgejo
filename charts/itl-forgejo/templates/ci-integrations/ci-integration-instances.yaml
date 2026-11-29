@@ -1,0 +1,24 @@
+{{- range .Values.ciIntegrationInstances }}
+---
+# Rendered CIIntegration CR for this entry - see ciIntegrationInstances in values.yaml for the
+# fields, and ciintegration-crd.yaml for the schema they're validated against. Applied by
+# `helm upgrade` like any other templated resource; ci-integration-reconciler-cronjob.yaml then
+# reconciles it on its own schedule, independent of any later helm upgrade - see
+# docs/1-ci-integrations/1.5-crd-driven.md.
+apiVersion: ci.itl.io/v1alpha1
+kind: CIIntegration
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  clientId: {{ .clientId }}
+  forgejoUsername: {{ .forgejoUsername }}
+  org: {{ .org }}
+  teamName: {{ .teamName | default "ci-publishers" }}
+  scope: {{ .scope | default "write:package" }}
+  repoProvider: {{ .repoProvider }}
+  repoOrg: {{ .repoOrg }}
+  repoName: {{ .repoName }}
+{{- end }}

@@ -107,6 +107,88 @@ ciIntegrationDefaults:
   # named adminSecretName with keys "client-id"/"client-secret" in keycloakNamespace.
   adminSecretName: ci-bootstrap-admin-secret
 
+  # Only needed when some CIIntegration/ciIntegrationInstances entry sets
+  # configureGithub: true (default false - see ciIntegrationInstances below). A Secret in this
+  # chart's own namespace (forgejo), key "token": a GitHub PAT (classic, "repo" scope) or
+  # fine-grained PAT with Secrets:write on the target repos - reaches outside the cluster to
+  # write KEYCLOAK_CI_CLIENT_ID/SECRET onto a GitHub repo via the gh CLI, so treat it with the
+  # same care as any credential that can modify another repo's CI config. Empty/unset is fine
+  # as long as no entry opts in - the reconciler only reads this when it needs to.
+  githubTokenSecretName: ""
+
+# CRD-driven alternative to the ciIntegrations list above - exists *alongside* it, not instead
+# of it. Onboarding a repo here is one entry in ciIntegrationInstances below + `helm upgrade` -
+# no static per-repo manifest to write (templates/ci-integrations/ci-integration-instances.yaml
+# renders one CIIntegration CR per entry). A CR can also be applied completely outside this
+# chart (kubectl apply -f -, any namespace/name) when that's more convenient - the schema is
+# ciintegration-crd.yaml either way.
+#
+# ci-integration-reconciler-cronjob.yaml reconciles every CIIntegration resource in this
+# namespace on `schedule` below - the exact same five idempotent steps the ciIntegrations list
+# drives via Helm hooks (bot account, Keycloak client, org/team membership, Authorized
+# Integration, audience mapper), just driven by the CRD instead of by `helm upgrade`. This is
+# scheduled reconciliation, not a live watch - see docs/1-ci-integrations/1.5-crd-driven.md for
+# why, and for how to trigger one run immediately instead of waiting for `schedule`.
+ciIntegrationController:
+  enabled: true
+  schedule: "*/5 * * * *"
+
+# The actual CIIntegration instances - one list entry per CI consumer, rendered into a real
+# CIIntegration CR each by templates/ci-integrations/ci-integration-instances.yaml. This is
+# what replaces hand-writing a static CR manifest per repo: migrating a new repo onto the CRD
+# path is just one entry here + `helm upgrade` (which applies the resulting CRs - the scheduled
+# reconciler above then does the actual work, independent of any later helm upgrade).
+ciIntegrationInstances:
+  - name: itl-controlplane-sdk-ci
+    clientId: itl-controlplane-sdk-ci
+    forgejoUsername: itl-controlplane-sdk-ci-bot
+    org: ITlusions
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: ITL.ControlPlane.SDK
+  - name: itl-network-provider-ci
+    clientId: itl-network-provider-ci
+    forgejoUsername: itl-network-provider-ci-bot
+    org: ITlusions
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: ITL.ControlPlane.ResourceProvider.Network
+  - name: itl-analytics-provider-ci
+    clientId: itl-analytics-provider-ci
+    forgejoUsername: itl-analytics-provider-ci-bot
+    org: ITlusions
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: ITL.ControlPlane.ResourceProvider.Analytics
+  - name: itl-accelerator-provider-ci
+    clientId: itl-accelerator-provider-ci
+    forgejoUsername: itl-accelerator-provider-ci-bot
+    org: ITlusions
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: ITL.ControlPlane.ResourceProvider.Accelerator
+# - name: another-project-ci
+#   clientId: another-project-ci
+#   forgejoUsername: another-project-ci-bot
+#   org: AnotherOrg
+#   teamName: ci-publishers
+#   scope: write:package
+#   repoProvider: github
+#   repoOrg: AnotherOrg
+#   repoName: another-project
+#   configureGithub: false   # true also sets KEYCLOAK_CI_CLIENT_ID/SECRET on repoOrg/repoName
+#                             # via gh - needs ciIntegrationDefaults.githubTokenSecretName set.
+#                             # Off by default: this is the one step that writes outside this
+#                             # cluster, to a repo this chart doesn't own.
+
 # Redirects every non-canonical ingress host to canonicalHost instead
 # of each one independently serving the same content - see
 # templates/redirect.yaml. hosts here must stay in sync with

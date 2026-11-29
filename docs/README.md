@@ -15,6 +15,8 @@ short-lived Keycloak tokens instead of a static credential.
   adding another GitHub repo/pipeline as a CI publisher.
 - [1.4 - Operations and troubleshooting](1-ci-integrations/1.4-operations.md) - rotating
   credentials, reading the Jobs' logs, known rough edges.
+- [1.5 - CRD-driven CI integrations](1-ci-integrations/1.5-crd-driven.md) - the alternative,
+  zero-`helm-upgrade` path via a `CIIntegration` custom resource and a scheduled reconciler.
 
 ## Other
 
