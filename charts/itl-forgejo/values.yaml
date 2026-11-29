@@ -13,6 +13,21 @@
 # orgs left untouched (GET first, POST only on 404).
 # customHomepage: overrides the signed-out landing page only - signed-in users never reach it.
 # style picks files/home-<style>.tmpl: "current" (terminal) or "fluent" (ITlusions brand).
+#
+# uiDensity: scales the whole UI via CSS zoom, every page - requested to match GitHub's more
+# compact density (Forgejo's default feels notably larger). scale is a percentage (100 = no
+# change).
+uiDensity:
+  enabled: true
+  scale: 80
+
+# githubTheme: vendors a GitHub-look theme (github-light/dark/auto/soft-dark) from
+# github.com/whereareiam/forgejo-github-theme - adds the files and the THEMES entries below;
+# each user still picks it themselves under their own Appearance settings, or set
+# forgejo.gitea.config.ui.DEFAULT_THEME to make one the default for new/anonymous sessions.
+githubTheme:
+  enabled: true
+
 customHomepage:
   enabled: true
   style: current
@@ -321,6 +336,14 @@ forgejo:
       actions:
         ENABLED: true
 
+      # Adds the vendored GitHub-look themes (githubTheme above) to the picker - each name is
+      # the CSS filename without its "theme-" prefix. Gitea defaults to every theme if THEMES
+      # is unset, so this list is itself opt-in once set: keep the stock gitea-* names too.
+      ui:
+        THEMES: gitea-auto, gitea-light, gitea-dark, github-auto, github-light, github-dark, github-soft-dark
+        # Default for anonymous/new sessions - an existing user's own saved choice still wins.
+        DEFAULT_THEME: github-auto
+
       # Lets anyone with a valid Keycloak account auto-provision a Forgejo account on first SSO
       # login - Keycloak is the real gate, not Forgejo. Unrelated to service.DISABLE_REGISTRATION
       # above, which blocks the *local*, no-identity-check registration path.
@@ -365,13 +388,27 @@ forgejo:
     # TODO: confirm this matches an actual StorageClass in the cluster
     storageClass: ""
 
-  # Mounts custom home.tmpl at the exact path Forgejo checks before its built-in template.
+  # Mounts custom home.tmpl at the exact path Forgejo checks before its built-in template,
+  # plus custom/templates/custom/header.tmpl (uiDensity above) - included in every page's <head>.
   extraVolumes:
     - name: custom-home-template
       configMap:
         name: forgejo-custom-home-template
+    - name: ui-density
+      configMap:
+        name: forgejo-ui-density
+    - name: github-theme
+      configMap:
+        name: forgejo-github-theme
   extraContainerVolumeMounts:
     - name: custom-home-template
       mountPath: /data/gitea/templates/home.tmpl
       subPath: home.tmpl
+      readOnly: true
+    - name: github-theme
+      mountPath: /data/gitea/public/assets/css
+      readOnly: true
+    - name: ui-density
+      mountPath: /data/gitea/templates/custom/header.tmpl
+      subPath: header.tmpl
       readOnly: true

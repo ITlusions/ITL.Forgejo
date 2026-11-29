@@ -1,0 +1,21 @@
+{{- if .Values.uiDensity.enabled }}
+# Scales the whole Forgejo UI down (CSS zoom, not a root font-size override, so layout stays
+# correct instead of just shrinking text inside unchanged-size boxes) - closer to GitHub's more
+# compact density. Injected via custom/templates/custom/header.tmpl, the documented Gitea/Forgejo
+# extension point included in every page's <head> (unlike templates/home.tmpl - mounted the same
+# way by customHomepage above - which only ever renders for signed-out visitors). Inlined here,
+# not a files/ asset, so .Values.uiDensity.scale actually gets Helm-interpolated.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-ui-density
+  labels:
+    app.kubernetes.io/name: forgejo
+data:
+  header.tmpl: |
+    <style>
+      html {
+        zoom: {{ .Values.uiDensity.scale }}%;
+      }
+    </style>
+{{- end }}
