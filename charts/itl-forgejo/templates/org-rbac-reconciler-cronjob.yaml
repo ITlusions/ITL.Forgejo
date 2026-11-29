@@ -1,7 +1,8 @@
 {{- if .Values.orgRbacController.enabled }}
 # Scheduled reconciler for OrgRbac custom resources (orgrbac-crd.yaml) - same
-# kubectl-binary-via-initContainer trick as ci-integration-reconciler-cronjob.yaml, no custom
-# image to build. No gh CLI needed here (nothing in this reconciler touches GitHub).
+# kubectl-binary/gh-binary-via-initContainer trick as ci-integration-reconciler-cronjob.yaml,
+# no custom image to build. The gh CLI is only actually invoked per-CR when
+# spec.configureGithub: true (off by default - see orgrbac-crd.yaml's comment on that field).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -38,6 +39,20 @@ spec:
               volumeMounts:
                 - name: shared
                   mountPath: /shared
+            - name: gh-bin
+              image: curlimages/curl:8.10.1
+              command:
+                - "sh"
+                - "-c"
+                - |
+                  set -eu
+                  curl -sL "https://github.com/cli/cli/releases/download/v2.63.0/gh_2.63.0_linux_amd64.tar.gz" \
+                    | tar xz -C /tmp
+                  cp /tmp/gh_2.63.0_linux_amd64/bin/gh /shared/gh
+                  chmod +x /shared/gh
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
           containers:
             - name: reconcile
               image: python:3.12-slim
@@ -71,6 +86,8 @@ spec:
                       key: password
                 - name: ADMIN_SECRET_NAME
                   value: {{ .Values.ciIntegrationDefaults.adminSecretName | quote }}
+                - name: GITHUB_TOKEN_SECRET_NAME
+                  value: {{ .Values.ciIntegrationDefaults.githubTokenSecretName | default "" | quote }}
               volumeMounts:
                 - name: scripts
                   mountPath: /scripts

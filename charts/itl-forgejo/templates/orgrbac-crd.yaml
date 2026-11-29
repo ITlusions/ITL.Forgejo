@@ -57,6 +57,19 @@ spec:
                 org:
                   type: string
                   description: Forgejo organization name this RBAC applies to.
+                configureGithub:
+                  type: boolean
+                  default: false
+                  description: >-
+                    When true, also ensures a GitHub Team per tier in githubOrg (name only -
+                    GitHub has no equivalent of Forgejo's includes_all_repositories, so a
+                    team's access still needs wiring to each repo separately, not done here).
+                    Off by default: this reaches outside the cluster, into an org this
+                    reconciler's own GitHub token may not have admin rights on (e.g. SPOTinfo)
+                    - enable per-CR only where that's actually true.
+                githubOrg:
+                  type: string
+                  description: GitHub org to create teams in when configureGithub is true. Defaults to spec.org.
                 tiers:
                   type: array
                   description: >-
@@ -87,6 +100,9 @@ spec:
                         enum: ["owner", "write", "read"]
                       keycloakGroup:
                         type: string
+                      githubTeam:
+                        type: string
+                        description: GitHub team name for this tier when configureGithub is true. Defaults to forgejoTeam.
             status:
               type: object
               properties:

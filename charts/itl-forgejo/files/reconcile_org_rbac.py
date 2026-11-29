@@ -27,6 +27,11 @@ FORGEJO_ADMIN_PASS = os.environ["FORGEJO_ADMIN_PASS"]
 ADMIN_SECRET_NAME = os.environ["ADMIN_SECRET_NAME"]
 OIDC_CLIENT_ID = os.environ.get("OIDC_CLIENT_ID", "forgejo")
 OAUTH_SOURCE_NAME = os.environ.get("OAUTH_SOURCE_NAME", "keycloak")
+# Only read if some CR actually has spec.configureGithub: true - same opt-in secret as
+# reconcile_ci_integrations.py's GITHUB_TOKEN_SECRET_NAME, same reasoning: never required just
+# to reconcile CRs that don't ask for it (e.g. SPOTinfo, where this reconciler's own GitHub
+# token has no admin rights on that org).
+GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
 
 FORGEJO_BASE = f"http://{FORGEJO_RELEASE_NAME}-http.{FORGEJO_NAMESPACE}.svc.cluster.local:3000"
 GROUPS_CLAIM_NAME = "groups"
@@ -170,26 +175,56 @@ def ensure_forgejo_team(org, team, permission):
 
 def resolve_tier(org, tier):
     group = tier.get("keycloakGroup") or f"itl-{org.lower()}-forgejo-{tier['name']}"
-    return group, tier["forgejoTeam"], tier["permission"]
+    github_team = tier.get("githubTeam") or tier["forgejoTeam"]
+    return group, tier["forgejoTeam"], tier["permission"], github_team
 
 
-def reconcile_org(cr, token):
+def ensure_github_team(gh_token, github_org, team):
+    env = {**os.environ, "GH_TOKEN": gh_token}
+    result = subprocess.run(
+        ["gh", "api", f"orgs/{github_org}/teams/{team}"],
+        capture_output=True, text=True, env=env,
+    )
+    if result.returncode == 0:
+        return f"GitHub team {github_org}/{team} already exists"
+
+    result = subprocess.run(
+        ["gh", "api", f"orgs/{github_org}/teams", "-X", "POST",
+         "-f", f"name={team}", "-f", "privacy=closed"],
+        capture_output=True, text=True, env=env,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"gh api orgs/{github_org}/teams (create {team}) failed: {result.stderr.strip()}")
+    return f"created GitHub team {github_org}/{team}"
+
+
+def reconcile_org(cr, token, gh_token):
     name = cr["metadata"]["name"]
     spec = cr["spec"]
     org = spec["org"]
+    configure_github = spec.get("configureGithub", False)
+    github_org = spec.get("githubOrg") or org
     tiers = spec.get("tiers") or [
         {"name": "admins", "forgejoTeam": "Owners", "permission": "owner"},
         {"name": "contributors", "forgejoTeam": "Contributors", "permission": "write"},
         {"name": "viewers", "forgejoTeam": "Viewers", "permission": "read"},
     ]
 
+    if configure_github and not gh_token:
+        raise RuntimeError(
+            "spec.configureGithub is true but GITHUB_TOKEN_SECRET_NAME is not set - see "
+            "ciIntegrationDefaults.githubTokenSecretName in values.yaml"
+        )
+
     steps = [ensure_forgejo_org(org)]
     org_map = {}
     for tier in tiers:
-        group, team, permission = resolve_tier(org, tier)
+        group, team, permission, github_team = resolve_tier(org, tier)
         steps.append(ensure_keycloak_group(group, token))
         steps.append(ensure_forgejo_team(org, team, permission))
         org_map[group] = {org: [team]}
+        if configure_github:
+            steps.append(ensure_github_team(gh_token, github_org, github_team))
 
     print(f"[{name}] (org {org}) " + " | ".join(steps))
     patch_status(name, "Ready", "; ".join(steps))
@@ -235,12 +270,21 @@ def main():
     token = get_keycloak_admin_token()
     print(ensure_groups_claim_mapper(token))
 
+    gh_token = None
+    if any(cr["spec"].get("configureGithub", False) for cr in items):
+        if not GITHUB_TOKEN_SECRET_NAME:
+            raise RuntimeError(
+                "a CR has spec.configureGithub: true but GITHUB_TOKEN_SECRET_NAME is not set "
+                "- see ciIntegrationDefaults.githubTokenSecretName in values.yaml"
+            )
+        gh_token = read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")
+
     merged_map = {}
     failures = 0
     for cr in items:
         name = cr["metadata"]["name"]
         try:
-            merged_map.update(reconcile_org(cr, token))
+            merged_map.update(reconcile_org(cr, token, gh_token))
         except Exception as e:  # noqa: BLE001 - one CR's failure must not stop the rest
             failures += 1
             print(f"[{name}] FAILED: {e}", file=sys.stderr)
