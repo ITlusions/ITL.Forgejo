@@ -39,6 +39,16 @@ gates it - a reference, not a how-to (see topic 1 above for that).
 - [2.5 - CI integrations](2-chart-resources/2.5-ci-integrations.md) - every resource behind
   both onboarding paths.
 
+## 3 - Actions runner
+
+Running a fixed, Docker-in-Docker-based pool of `forgejo-runner` instances so Forgejo's own
+Actions feature can actually execute workflows (distinct from topic 1, which is GitHub Actions
+publishing *to* this instance).
+
+- [3.1 - Overview](3-actions-runner/3.1-overview.md) - how it works, why a Kubernetes
+  per-job-pod design was tried first and found unsupported, the resulting resources, and known
+  limitations (no autoscaling, no persistent registration state).
+
 ## Other
 
 - [github-mirror-sync-plan.md](github-mirror-sync-plan.md) - plan for mirroring/syncing with

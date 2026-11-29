@@ -1,0 +1,15 @@
+{{- if .Values.actionsRunner.enabled }}
+# Separate namespace for the runner pool, not the release namespace - its `dind` sidecar
+# (actions-runner-deployment.yaml) needs a privileged SecurityContext, which the release
+# namespace's own PodSecurity "baseline" enforcement rejects outright (confirmed live:
+# "violates PodSecurity baseline:latest: privileged"). Isolates that elevated risk to only
+# this namespace - Forgejo itself, Postgres, Redis etc. all stay under baseline.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.actionsRunner.namespace }}
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/audit: privileged
+{{- end }}

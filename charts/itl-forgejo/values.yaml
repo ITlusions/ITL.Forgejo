@@ -134,6 +134,35 @@ ciIntegrationViewers: []
 #   - kind: Group
 #     name: itlusions:developers
 
+# A fixed pool of forgejo-runner instances so forgejo.gitea.config.actions.ENABLED above
+# actually executes workflows (nothing was registered to run them before this). Each pod runs
+# a privileged Docker-in-Docker sidecar + the runner itself - act_runner's native
+# kubernetes:// per-job-pod execution mode was tried first and found unsupported by Forgejo's
+# own runner build (host/docker/lxc only - see templates/actions-runner-deployment.yaml's
+# comment for how that was confirmed). No persistent registration state: every pod restart
+# re-registers as a "new" runner (old one shows offline in the admin UI) - fine for a small
+# fixed pool. The privileged dind sidecar is a materially different risk profile from the rest
+# of this chart - weigh that before enabling for real workloads.
+actionsRunner:
+  enabled: true
+  # A separate namespace, not this release's own - its privileged dind sidecar needs looser
+  # PodSecurity than the "baseline" this release's namespace enforces (confirmed live: a
+  # privileged container is flatly rejected there). actions-runner-namespace.yaml creates it
+  # with pod-security.kubernetes.io/enforce: privileged - isolating that elevated risk to only
+  # this namespace.
+  namespace: forgejo-runners
+  replicas: 2
+  capacityPerPod: 2
+  image:
+    repository: code.forgejo.org/forgejo/runner
+    tag: "13.2.2"
+  dindImage: "docker:27-dind"
+  # <name>:docker://<default-image> - a job's `runs-on: <name>` picks this label; the image
+  # here is only the default when a workflow doesn't specify its own container image.
+  labels:
+    - "ubuntu-latest:docker://node:20-bookworm"
+  resources: {}
+
 # Redirects every non-canonical ingress host to canonicalHost (templates/redirect.yaml) instead
 # of each independently serving the same content. hosts must stay in sync with
 # forgejo.ingress.hosts/tls (minus the canonical host itself).

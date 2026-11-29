@@ -1,0 +1,78 @@
+{{- if .Values.actionsRunner.enabled }}
+# One-time registration token for act_runner, fetched via Forgejo's own Admin API
+# (GET /api/v1/admin/runners/registration-token - confirmed live; the method genuinely is GET,
+# not POST, despite "generating" something). This token is reusable across any number of
+# runner registrations until an admin invalidates it - idempotent: skips the API call
+# entirely if the Secret already exists, same pattern as this chart's other bootstrap Jobs.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-actions-runner-token
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "4"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-actions-runner-token
+    spec:
+      serviceAccountName: {{ .Release.Name }}-actions-runner
+      restartPolicy: Never
+      containers:
+        - name: fetch-token
+          image: curlimages/curl:8.10.1
+          env:
+            - name: ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-admin-secret
+                  key: username
+            - name: ADMIN_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-admin-secret
+                  key: password
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              export PATH="/shared:$PATH"
+              if kubectl get secret {{ .Release.Name }}-actions-runner-token -n {{ .Values.actionsRunner.namespace }} >/dev/null 2>&1; then
+                echo "registration token Secret already exists, skipping"
+                exit 0
+              fi
+              BASE="http://{{ .Release.Name }}-http.{{ .Release.Namespace }}.svc.cluster.local:3000"
+              for i in $(seq 1 30); do
+                if curl -sf -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/user" > /dev/null; then break; fi
+                sleep 5
+              done
+              TOKEN=$(curl -sf -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/admin/runners/registration-token" \
+                | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+              if [ -z "$TOKEN" ]; then
+                echo "could not parse registration token from API response" >&2
+                exit 1
+              fi
+              kubectl create secret generic {{ .Release.Name }}-actions-runner-token \
+                -n {{ .Values.actionsRunner.namespace }} --from-literal=token="$TOKEN"
+              echo "stored registration token"
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+      # curlimages/curl has no kubectl - reuse the same initContainer-copies-a-binary trick as
+      # the CI-integration reconciler (ci-integration-reconciler-cronjob.yaml) instead of a
+      # second custom image.
+      initContainers:
+        - name: kubectl-bin
+          image: alpine/kubectl:1.37.1
+          command: ["sh", "-c", "cp /usr/local/bin/kubectl /shared/kubectl"]
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+      volumes:
+        - name: shared
+          emptyDir: {}
+{{- end }}

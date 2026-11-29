@@ -26,6 +26,8 @@ Deeper write-ups live in [`docs/`](docs/README.md), numbered by topic:
   schedule).
 - [`docs/2-chart-resources/`](docs/2-chart-resources/2.1-overview.md) - what every resource
   this chart renders actually is, where it lives, and what gates it.
+- [`docs/3-actions-runner/`](docs/3-actions-runner/3.1-overview.md) - a fixed pool of
+  `forgejo-runner` instances so Forgejo's own Actions feature can execute workflows.
 
 ## Not quite deploy-ready
 

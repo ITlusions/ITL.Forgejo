@@ -1,0 +1,123 @@
+{{- if .Values.actionsRunner.enabled }}
+# Fixed-size pool of forgejo-runner instances (Forgejo's own Actions runner binary) so
+# forgejo.gitea.config.actions.ENABLED above actually executes workflows - nothing was
+# registered to run them until this. This is unrelated to the CI *integrations* feature in
+# docs/1-ci-integrations/ (GitHub Actions publishing packages here) - this is Forgejo's own
+# Actions feature running workflows defined in repos hosted here.
+#
+# Uses Docker-in-Docker, not act_runner's native kubernetes:// execution mode - that mode was
+# tried first and found unsupported: live-testing showed forgejo-runner v13.2.2 only has
+# host/docker/lxc built in ("unknown scheme kubernetes: expected a built-in scheme (host,
+# docker, lxc) or a configured plugin") - the kubernetes:// schema exists in upstream Gitea's
+# act_runner project, not in Forgejo's own fork of it. Each pod runs two containers: `dind`
+# (privileged, runs its own Docker daemon, never the host's) and `runner` (talks to it over
+# localhost). Job containers run inside `dind`, not as separate Kubernetes Pods - no per-job
+# Kubernetes RBAC needed (see actions-runner-rbac.yaml), but `dind` requires a privileged
+# SecurityContext - a materially different risk profile from everything else in this chart,
+# worth weighing before enabling this for real workloads.
+#
+# No persistent registration state (no PVC for the `.runner` file) - every pod restart
+# re-registers as a "new" runner, leaving the old one listed offline in the admin UI. Fine for
+# a small fixed pool; revisit with a StatefulSet + PVC if that clutter becomes a problem.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-actions-runner-config
+  namespace: {{ .Values.actionsRunner.namespace }}
+data:
+  config.yaml: |
+    log:
+      level: info
+    runner:
+      file: .runner
+      capacity: {{ .Values.actionsRunner.capacityPerPod }}
+      labels:
+        {{- range .Values.actionsRunner.labels }}
+        - {{ . | quote }}
+        {{- end }}
+    cache:
+      enabled: true
+    container:
+      network: ""
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-actions-runner
+  namespace: {{ .Values.actionsRunner.namespace }}
+  labels:
+    app.kubernetes.io/name: forgejo-actions-runner
+spec:
+  replicas: {{ .Values.actionsRunner.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: forgejo-actions-runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-actions-runner
+    spec:
+      # No custom ServiceAccount here - these pods need zero Kubernetes API access (jobs run
+      # inside the dind sidecar, not as separate K8s Pods). actions-runner-rbac.yaml's
+      # ServiceAccount is only for the bootstrap token-job.
+      containers:
+        - name: dind
+          image: "{{ .Values.actionsRunner.dindImage }}"
+          securityContext:
+            privileged: true
+          env:
+            # Disables Docker's TLS setup for its own daemon socket - acceptable here since
+            # this socket is only ever reached over localhost, inside this one pod's network
+            # namespace, never exposed to anything else.
+            - name: DOCKER_TLS_CERTDIR
+              value: ""
+          volumeMounts:
+            - name: docker-lib
+              mountPath: /var/lib/docker
+        - name: runner
+          image: "{{ .Values.actionsRunner.image.repository }}:{{ .Values.actionsRunner.image.tag }}"
+          env:
+            - name: DOCKER_HOST
+              value: "tcp://localhost:2375"
+            - name: GITEA_INSTANCE_URL
+              value: "http://{{ .Release.Name }}-http.{{ .Release.Namespace }}.svc.cluster.local:3000"
+            - name: GITEA_RUNNER_REGISTRATION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-actions-runner-token
+                  key: token
+            - name: GITEA_RUNNER_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              echo "waiting for the dind sidecar..."
+              for i in $(seq 1 30); do
+                if wget -q -O /dev/null "http://localhost:2375/_ping" 2>/dev/null; then break; fi
+                sleep 2
+              done
+              for i in $(seq 1 30); do
+                if forgejo-runner register --no-interactive --instance "$GITEA_INSTANCE_URL" \
+                     --token "$GITEA_RUNNER_REGISTRATION_TOKEN" --name "$GITEA_RUNNER_NAME" \
+                     --config /config/config.yaml; then
+                  break
+                fi
+                sleep 2
+              done
+              exec forgejo-runner daemon --config /config/config.yaml
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+          resources:
+            {{- toYaml .Values.actionsRunner.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-actions-runner-config
+        - name: docker-lib
+          emptyDir: {}
+{{- end }}
