@@ -56,6 +56,8 @@ spec:
                   key: client-secret
             - name: TARGET_CLIENT_ID
               value: {{ .clientId | quote }}
+            - name: SOURCE_CREATOR
+              value: {{ printf "helm:%s/ciIntegrations/%s" $.Release.Name .clientId | quote }}
           volumeMounts:
             - name: script
               mountPath: /scripts

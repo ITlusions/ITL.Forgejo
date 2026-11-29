@@ -28,8 +28,15 @@ ADMIN_CLIENT_ID = os.environ["ADMIN_CLIENT_ID"]
 ADMIN_CLIENT_SECRET = os.environ["ADMIN_CLIENT_SECRET"]
 TARGET_CLIENT_ID = os.environ["TARGET_CLIENT_ID"]
 AUDIENCE_CLAIM_VALUE = os.environ["AUDIENCE_CLAIM_VALUE"]
+SOURCE_CREATOR = os.environ["SOURCE_CREATOR"]
 
 MAPPER_NAME = "forgejo-audience"
+# Keycloak client attributes have no schema - this records provenance (who/what provisioned
+# this client) directly on the client, visible in the admin console without cross-referencing
+# this chart's values.yaml or git history. The KeycloakOIDCClient CRD has no `attributes`
+# field at all (confirmed against its schema), so - like the audience mapper above - this has
+# to go through the Admin REST API rather than the CRD.
+SOURCE_CREATOR_ATTR = "source-creator"
 
 
 def http(method, url, token=None, body=None, form=False):
@@ -74,7 +81,15 @@ def main():
     if not clients:
         print(f"FAILED: client {TARGET_CLIENT_ID!r} does not exist in realm {REALM!r}", file=sys.stderr)
         sys.exit(1)
-    client_uuid = clients[0]["id"]
+    client = clients[0]
+    client_uuid = client["id"]
+
+    attributes = client.get("attributes") or {}
+    if attributes.get(SOURCE_CREATOR_ATTR) != SOURCE_CREATOR:
+        attributes[SOURCE_CREATOR_ATTR] = SOURCE_CREATOR
+        client["attributes"] = attributes
+        admin("PUT", f"/clients/{client_uuid}", token, body=client)
+        print(f"Set {SOURCE_CREATOR_ATTR}={SOURCE_CREATOR!r} on {TARGET_CLIENT_ID!r}")
 
     _, mappers = admin("GET", f"/clients/{client_uuid}/protocol-mappers/models", token)
     existing = next((m for m in mappers if m["name"] == MAPPER_NAME), None)

@@ -26,7 +26,7 @@ metadata:
 spec:
   schedule: {{ .Values.ciIntegrationController.schedule | quote }}
   concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 3
+  successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:

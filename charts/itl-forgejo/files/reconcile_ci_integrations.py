@@ -222,7 +222,7 @@ def wait_for_keycloak_client(client_id, token, timeout=60, interval=3):
     while True:
         _, clients = keycloak_admin("GET", f"/clients?clientId={client_id}", token)
         if clients:
-            return clients[0]["id"]
+            return clients[0]
         if time.monotonic() >= deadline:
             raise RuntimeError(
                 f"Keycloak client {client_id!r} still doesn't exist in realm {KEYCLOAK_REALM!r} "
@@ -232,9 +232,24 @@ def wait_for_keycloak_client(client_id, token, timeout=60, interval=3):
         time.sleep(interval)
 
 
-def ensure_audience_mapper(client_id, audience):
+def ensure_source_creator_attribute(client, token, source_creator):
+    # See set_audience_mapper.py's SOURCE_CREATOR_ATTR comment - same attribute, same reason
+    # (the KeycloakOIDCClient CRD has no attributes field), set here instead for CRD-driven
+    # integrations since this script already holds the richer repoProvider/repoOrg/repoName
+    # info to put in it.
+    attributes = client.get("attributes") or {}
+    if attributes.get("source-creator") == source_creator:
+        return
+    attributes["source-creator"] = source_creator
+    client["attributes"] = attributes
+    keycloak_admin("PUT", f"/clients/{client['id']}", token, body=client)
+
+
+def ensure_audience_mapper(client_id, audience, source_creator):
     token = get_keycloak_admin_token()
-    client_uuid = wait_for_keycloak_client(client_id, token)
+    client = wait_for_keycloak_client(client_id, token)
+    client_uuid = client["id"]
+    ensure_source_creator_attribute(client, token, source_creator)
 
     _, mappers = keycloak_admin("GET", f"/clients/{client_uuid}/protocol-mappers/models", token)
     existing = next((m for m in mappers if m["name"] == MAPPER_NAME), None)
@@ -322,7 +337,8 @@ def reconcile(cr):
     steps.append(ensure_team_membership(org, team, username))
     audience, step = ensure_authorized_integration(client_id, username, scope)
     steps.append(step)
-    steps.append(ensure_audience_mapper(client_id, audience))
+    source_creator = f"{repo_provider}:{repo_org}/{repo_name}"
+    steps.append(ensure_audience_mapper(client_id, audience, source_creator))
 
     if spec.get("configureGithub", False):
         if repo_provider != "github":
