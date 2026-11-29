@@ -119,6 +119,41 @@ ciIntegrationInstances:
 #   repoName: another-project
 #   configureGithub: false   # true also sets the GitHub secrets via gh - see 1.6-github-automation.md
 
+# Standard per-org RBAC (admins/contributors/viewers), reconciled on a schedule
+# (org-rbac-reconciler-cronjob.yaml) - see orgrbac-crd.yaml's comment for what this automates.
+# Because every tier's Forgejo team has includes_all_repositories: true, a new repo in an
+# already-onboarded org needs zero extra action - only a brand new org needs an entry here.
+orgRbacController:
+  enabled: true
+  schedule: "*/5 * * * *"
+
+# One entry per org. keycloakGroup on a tier defaults to itl-<org-lower>-forgejo-<tier-name>
+# when omitted - ITlusions keeps its pre-existing group names (created by hand before this CRD
+# existed) via explicit keycloakGroup overrides below; SPOTinfo uses the default naming since
+# its groups don't exist yet.
+orgRbacInstances:
+  - name: itlusions-rbac
+    org: ITlusions
+    tiers:
+      - name: admins
+        forgejoTeam: Owners
+        permission: owner
+        keycloakGroup: itl-forgejo-admins
+      - name: contributors
+        forgejoTeam: Contributors
+        permission: write
+        keycloakGroup: itl-forgejo-contributors
+      - name: viewers
+        forgejoTeam: Viewers
+        permission: read
+        keycloakGroup: itl-forgejo-viewers
+  - name: spotinfo-rbac
+    org: SPOTinfo
+    # No tiers: - uses the CRD's own default (admins/contributors/viewers), with
+    # itl-spotinfo-forgejo-<tier> Keycloak group names.
+# - name: another-org-rbac
+#   org: AnotherOrg
+
 # Who, beyond cluster-admins, may create/edit/delete CIIntegration resources - a dedicated
 # ClusterRole (ci-integration-admin-rbac.yaml), not aggregated into edit/admin, so this always
 # needs an explicit grant here. Empty by default. kind: User | Group | ServiceAccount

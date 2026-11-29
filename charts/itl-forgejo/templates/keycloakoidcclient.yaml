@@ -13,14 +13,23 @@ spec:
     displayName: {{ .Values.oidc.displayName | quote }}
     description: "Forgejo - self-hosted git"
     enabled: true
-    loginFlows: ["STANDARD"]
+    # DIRECT_GRANT (resource-owner-password-credentials) and DEVICE (RFC 8628 device
+    # authorization grant, for headless/no-browser systems) added alongside the browser
+    # STANDARD flow, so a human can mint a short-lived access token for git-over-HTTPS (no
+    # stored Personal Access Token) via an Authorized Integration scoped to write:repository -
+    # see docs/1-ci-integrations/1.2-security.md for the Authorized Integration mechanism
+    # itself (built for CI, reused here for interactive human git access). Neither is used by
+    # Forgejo's own SSO login flow (that's STANDARD) - safe to add without touching how login
+    # works.
+    loginFlows: ["STANDARD", "DIRECT_GRANT", "DEVICE"]
     redirectUris:
       {{- toYaml .Values.oidc.redirectUris | nindent 6 }}
     webOrigins:
       {{- toYaml .Values.oidc.webOrigins | nindent 6 }}
-    auth:
-      method: client-secret
-      secretRef:
-        name: forgejo-oidc-secret
-        key: client-secret
+    # Public (no auth block/secret) - DIRECT_GRANT and DEVICE are used by itlc's CLI login,
+    # distributed to every developer, so there is no secret that could stay confidential;
+    # STANDARD (Forgejo's own SSO login) moves to PKCE instead of a client secret, which a
+    # confidential client's token/device endpoints would otherwise reject with
+    # "unauthorized_client" for any request that doesn't present the secret - confirmed live
+    # against itlc login --scope git --device.
 {{- end }}

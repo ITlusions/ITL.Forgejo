@@ -1,0 +1,100 @@
+{{- if .Values.orgRbacController.enabled }}
+# Standard per-organization RBAC, reconciled on a schedule - same CRD/CronJob pattern as
+# CIIntegration (ciintegration-crd.yaml), but for the admins/contributors/viewers tiers every
+# Forgejo org should have, instead of per-repo CI publish credentials.
+#
+# What this automates per org, so a new org never needs this wired by hand again:
+#   - a Keycloak group per tier (default name: itl-<org-lower>-forgejo-<tier>)
+#   - a Forgejo team per tier, with includes_all_repositories: true - so every repo created in
+#     the org inherits the tier's access automatically, with zero per-repo action (Forgejo
+#     teams already work this way; the only thing missing was creating them consistently)
+#   - a "groups" group-membership protocol mapper on the shared "forgejo" Keycloak client
+#     (idempotent - added once, reused by every org)
+#   - this org's tiers merged into Forgejo's single, shared OAuth2 source group-team-map
+#     (forgejo admin auth update-oauth --group-team-map) - Forgejo has exactly one OAuth2
+#     source for all orgs, so every OrgRbac CR's tiers are merged into one JSON map together,
+#     not applied independently per CR
+#
+# Deliberately in templates/, not the chart's special crds/ directory - same reasoning as
+# ciintegration-crd.yaml (that directory is install-only for `helm upgrade`).
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: orgrbacs.ci.itl.io
+spec:
+  group: ci.itl.io
+  scope: Namespaced
+  names:
+    kind: OrgRbac
+    plural: orgrbacs
+    singular: orgrbac
+    shortNames: ["orbac"]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Org
+          type: string
+          jsonPath: .spec.org
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: ["spec"]
+          properties:
+            spec:
+              type: object
+              required: ["org"]
+              properties:
+                org:
+                  type: string
+                  description: Forgejo organization name this RBAC applies to.
+                tiers:
+                  type: array
+                  description: >-
+                    One entry per access tier. keycloakGroup defaults to
+                    itl-<org-lower>-forgejo-<name> when omitted - set it explicitly to reuse an
+                    already-existing group name (e.g. ITlusions's pre-existing
+                    itl-forgejo-admins/contributors/viewers, created before this CRD existed).
+                  default:
+                    - name: admins
+                      forgejoTeam: Owners
+                      permission: owner
+                    - name: contributors
+                      forgejoTeam: Contributors
+                      permission: write
+                    - name: viewers
+                      forgejoTeam: Viewers
+                      permission: read
+                  items:
+                    type: object
+                    required: ["name", "forgejoTeam", "permission"]
+                    properties:
+                      name:
+                        type: string
+                      forgejoTeam:
+                        type: string
+                      permission:
+                        type: string
+                        enum: ["owner", "write", "read"]
+                      keycloakGroup:
+                        type: string
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum: ["Pending", "Ready", "Failed"]
+                message:
+                  type: string
+                lastReconcileTime:
+                  type: string
+{{- end }}

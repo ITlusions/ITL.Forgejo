@@ -1,0 +1,260 @@
+"""Reconciles every OrgRbac custom resource in CR_NAMESPACE.
+
+Same CRD-driven-on-a-schedule pattern as reconcile_ci_integrations.py, for standard
+admins/contributors/viewers RBAC per Forgejo organization instead of per-repo CI publish
+credentials - see orgrbac-crd.yaml's own comment for what this automates.
+
+Per-org steps (ensure_keycloak_group, ensure_forgejo_team) are independent and safe to retry.
+The group-team-map step is not: Forgejo has exactly one OAuth2 source for every org, so every
+CR's tiers are collected first and the merged map is applied once at the end, after every CR's
+independent steps succeeded - a single CR's failure must not push a partial/wrong map live.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+CR_NAMESPACE = os.environ["CR_NAMESPACE"]
+FORGEJO_NAMESPACE = os.environ["FORGEJO_NAMESPACE"]
+FORGEJO_RELEASE_NAME = os.environ["FORGEJO_RELEASE_NAME"]
+KEYCLOAK_NAMESPACE = os.environ["KEYCLOAK_NAMESPACE"]
+KEYCLOAK_REALM = os.environ["KEYCLOAK_REALM"]
+KEYCLOAK_URL = os.environ["KEYCLOAK_URL"].rstrip("/")
+FORGEJO_ADMIN_USER = os.environ["FORGEJO_ADMIN_USER"]
+FORGEJO_ADMIN_PASS = os.environ["FORGEJO_ADMIN_PASS"]
+ADMIN_SECRET_NAME = os.environ["ADMIN_SECRET_NAME"]
+OIDC_CLIENT_ID = os.environ.get("OIDC_CLIENT_ID", "forgejo")
+OAUTH_SOURCE_NAME = os.environ.get("OAUTH_SOURCE_NAME", "keycloak")
+
+FORGEJO_BASE = f"http://{FORGEJO_RELEASE_NAME}-http.{FORGEJO_NAMESPACE}.svc.cluster.local:3000"
+GROUPS_CLAIM_NAME = "groups"
+GROUPS_MAPPER_NAME = "groups"
+
+
+def kubectl(*args, input=None):
+    result = subprocess.run(["kubectl", *args], input=input, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"kubectl {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def forgejo_exec(*args):
+    return kubectl("exec", "-n", FORGEJO_NAMESPACE, f"deploy/{FORGEJO_RELEASE_NAME}", "--", *args)
+
+
+def http(method, url, token=None, body=None, form=False, auth=None):
+    import urllib.error
+    import urllib.request
+
+    data, headers = None, {}
+    if body is not None:
+        if form:
+            data = "&".join(f"{k}={urllib.request.quote(str(v))}" for k, v in body.items()).encode()
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        else:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    if auth:
+        import base64
+        req.add_header("Authorization", "Basic " + base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode())
+    try:
+        with urllib.request.urlopen(req) as resp:
+            raw = resp.read()
+            return resp.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{method} {url} -> HTTP {e.code}: {e.read().decode(errors='replace')}") from None
+
+
+def read_secret_key(name, namespace, key):
+    import base64
+    encoded = kubectl("get", "secret", name, "-n", namespace, "-o", f"jsonpath={{.data.{key}}}")
+    return base64.b64decode(encoded).decode()
+
+
+def get_keycloak_admin_token():
+    client_id = read_secret_key(ADMIN_SECRET_NAME, KEYCLOAK_NAMESPACE, "client-id")
+    client_secret = read_secret_key(ADMIN_SECRET_NAME, KEYCLOAK_NAMESPACE, "client-secret")
+    _, body = http(
+        "POST", f"{KEYCLOAK_URL}/realms/master/protocol/openid-connect/token",
+        body={"grant_type": "client_credentials", "client_id": client_id, "client_secret": client_secret},
+        form=True,
+    )
+    return body["access_token"]
+
+
+def keycloak_admin(method, path, token, body=None):
+    return http(method, f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}{path}", token=token, body=body)
+
+
+def ensure_keycloak_group(name, token):
+    _, groups = keycloak_admin("GET", "/groups", token)
+    if any(g["name"] == name for g in groups or []):
+        return f"group {name} already exists"
+    keycloak_admin("POST", "/groups", token, body={"name": name})
+    return f"created group {name}"
+
+
+def ensure_groups_claim_mapper(token):
+    _, clients = keycloak_admin("GET", f"/clients?clientId={OIDC_CLIENT_ID}", token)
+    if not clients:
+        raise RuntimeError(f"Keycloak client {OIDC_CLIENT_ID!r} not found in realm {KEYCLOAK_REALM!r}")
+    client_uuid = clients[0]["id"]
+    _, mappers = keycloak_admin("GET", f"/clients/{client_uuid}/protocol-mappers/models", token)
+    if any(m["name"] == GROUPS_MAPPER_NAME for m in mappers or []):
+        return f"'{GROUPS_CLAIM_NAME}' claim mapper already on client {OIDC_CLIENT_ID}"
+    keycloak_admin(
+        "POST", f"/clients/{client_uuid}/protocol-mappers/models", token,
+        body={
+            "name": GROUPS_MAPPER_NAME,
+            "protocol": "openid-connect",
+            "protocolMapper": "oidc-group-membership-mapper",
+            "config": {
+                "full.path": "false",
+                "id.token.claim": "true",
+                "access.token.claim": "true",
+                "userinfo.token.claim": "true",
+                "claim.name": GROUPS_CLAIM_NAME,
+            },
+        },
+    )
+    return f"added '{GROUPS_CLAIM_NAME}' claim mapper to client {OIDC_CLIENT_ID}"
+
+
+def ensure_forgejo_org(org):
+    # Subsumes seed-organizations-job.yaml's job for any org managed through this CRD - a
+    # brand new OrgRbac CR naming an org that doesn't exist yet creates it, same idempotent
+    # GET-then-POST-on-404 shape that job already used, instead of requiring that separate
+    # Helm-hook-driven `organizations:` list entry first.
+    try:
+        http("GET", f"{FORGEJO_BASE}/api/v1/orgs/{org}", auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+        return f"org {org} already exists"
+    except RuntimeError as e:
+        if "HTTP 404" not in str(e):
+            raise
+    http(
+        "POST", f"{FORGEJO_BASE}/api/v1/orgs",
+        auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
+        body={"username": org, "full_name": org, "visibility": "private"},
+    )
+    return f"created org {org}"
+
+
+def ensure_forgejo_team(org, team, permission):
+    _, teams = http("GET", f"{FORGEJO_BASE}/api/v1/orgs/{org}/teams?limit=50",
+                     auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+    existing = next((t for t in teams or [] if t["name"] == team), None)
+    if existing is not None:
+        if existing["permission"] == permission:
+            return f"team {org}/{team} already exists ({permission})"
+        http("PATCH", f"{FORGEJO_BASE}/api/v1/teams/{existing['id']}",
+             auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS), body={"permission": permission})
+        return f"updated team {org}/{team} -> {permission}"
+
+    units = ["repo.code", "repo.issues", "repo.pulls", "repo.releases", "repo.wiki",
+             "repo.projects", "repo.packages", "repo.actions", "repo.ext_issues", "repo.ext_wiki"]
+    http(
+        "POST", f"{FORGEJO_BASE}/api/v1/orgs/{org}/teams",
+        auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
+        body={
+            "name": team, "permission": permission, "includes_all_repositories": True,
+            "can_create_org_repo": False, "units": units,
+        },
+    )
+    return f"created team {org}/{team} ({permission})"
+
+
+def resolve_tier(org, tier):
+    group = tier.get("keycloakGroup") or f"itl-{org.lower()}-forgejo-{tier['name']}"
+    return group, tier["forgejoTeam"], tier["permission"]
+
+
+def reconcile_org(cr, token):
+    name = cr["metadata"]["name"]
+    spec = cr["spec"]
+    org = spec["org"]
+    tiers = spec.get("tiers") or [
+        {"name": "admins", "forgejoTeam": "Owners", "permission": "owner"},
+        {"name": "contributors", "forgejoTeam": "Contributors", "permission": "write"},
+        {"name": "viewers", "forgejoTeam": "Viewers", "permission": "read"},
+    ]
+
+    steps = [ensure_forgejo_org(org)]
+    org_map = {}
+    for tier in tiers:
+        group, team, permission = resolve_tier(org, tier)
+        steps.append(ensure_keycloak_group(group, token))
+        steps.append(ensure_forgejo_team(org, team, permission))
+        org_map[group] = {org: [team]}
+
+    print(f"[{name}] (org {org}) " + " | ".join(steps))
+    patch_status(name, "Ready", "; ".join(steps))
+    return org_map
+
+
+def apply_group_team_map(merged_map):
+    _, sources = (0, None)
+    listing = forgejo_exec("forgejo", "admin", "auth", "list")
+    source_id = None
+    for line in listing.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == OAUTH_SOURCE_NAME:
+            source_id = parts[0]
+            break
+    if source_id is None:
+        raise RuntimeError(f"no Forgejo auth source named {OAUTH_SOURCE_NAME!r} found: {listing!r}")
+
+    forgejo_exec(
+        "forgejo", "admin", "auth", "update-oauth", "--id", source_id,
+        "--group-claim-name", GROUPS_CLAIM_NAME,
+        "--group-team-map", json.dumps(merged_map),
+        "--group-team-map-removal",
+    )
+    return f"applied merged group-team-map ({len(merged_map)} groups) to auth source {OAUTH_SOURCE_NAME} (id {source_id})"
+
+
+def patch_status(name, phase, message):
+    status = {"phase": phase, "message": message,
+              "lastReconcileTime": datetime.now(timezone.utc).isoformat()}
+    patch = json.dumps({"status": status})
+    kubectl("patch", "orgrbac", name, "-n", CR_NAMESPACE,
+            "--type=merge", "--subresource=status", "-p", patch)
+
+
+def main():
+    raw = kubectl("get", "orgrbacs", "-n", CR_NAMESPACE, "-o", "json")
+    items = json.loads(raw)["items"]
+    if not items:
+        print("No OrgRbac resources found, nothing to do")
+        return
+
+    token = get_keycloak_admin_token()
+    print(ensure_groups_claim_mapper(token))
+
+    merged_map = {}
+    failures = 0
+    for cr in items:
+        name = cr["metadata"]["name"]
+        try:
+            merged_map.update(reconcile_org(cr, token))
+        except Exception as e:  # noqa: BLE001 - one CR's failure must not stop the rest
+            failures += 1
+            print(f"[{name}] FAILED: {e}", file=sys.stderr)
+            try:
+                patch_status(name, "Failed", str(e))
+            except Exception as patch_err:  # noqa: BLE001
+                print(f"[{name}] also failed to patch status: {patch_err}", file=sys.stderr)
+
+    if merged_map:
+        print(apply_group_team_map(merged_map))
+
+    if failures:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

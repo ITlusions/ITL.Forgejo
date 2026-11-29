@@ -1,0 +1,16 @@
+{{- if .Values.orgRbacController.enabled }}
+{{- range .Values.orgRbacInstances }}
+---
+apiVersion: ci.itl.io/v1alpha1
+kind: OrgRbac
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  org: {{ .org | quote }}
+  {{- if .tiers }}
+  tiers:
+    {{- toYaml .tiers | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}
