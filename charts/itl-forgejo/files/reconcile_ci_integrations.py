@@ -10,6 +10,14 @@ rather than imports the small Keycloak Admin REST helpers from set_audience_mapp
 single file can be read top to bottom to see everything one reconcile pass does.
 
 One CR's failure is caught and recorded in its own .status, never allowed to stop the rest.
+
+Only one step still needs `kubectl exec` into the Forgejo pod: ensure_authorized_integration's
+`create-authorized-integration` CLI command, which has no REST equivalent. Everything else,
+including ensure_bot_account, goes through Forgejo's own Admin REST API instead - this does
+not reduce what FORGEJO_ADMIN_USER/PASS is allowed to do (Forgejo's permission model has no
+narrower "can create users" role than site admin either way), it just gets those calls onto
+Forgejo's own audit/activity log instead of an untraced shell command, and off the `pods/exec`
+RBAC grant this ServiceAccount still needs anyway for the one CLI-only step.
 """
 
 import json
@@ -103,14 +111,25 @@ def keycloak_admin(method, path, token, body=None):
 
 
 def ensure_bot_account(username):
-    listing = forgejo_exec("forgejo", "admin", "user", "list")
-    usernames = {line.split()[1] for line in listing.splitlines()[1:] if line.strip()}
-    if username in usernames:
+    # REST (Admin API), not kubectl exec + CLI - this account's own password is never used (it
+    # only ever authenticates via the Authorized Integration, see ensure_authorized_integration
+    # below), so a plain POST with a throwaway random password is equivalent to
+    # --random-password, but shows up in Forgejo's own audit/activity log tied to the real
+    # FORGEJO_ADMIN_USER identity instead of an untraced shell command. Still requires
+    # FORGEJO_ADMIN_USER to be a site admin either way - Forgejo's permission model doesn't
+    # offer a narrower "can create users" role, so this doesn't reduce what that account can
+    # do, only moves this one call off exec.
+    _, users = http("GET", f"{FORGEJO_BASE}/api/v1/admin/users?limit=50",
+                     auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+    if any(u["login"] == username for u in users or []):
         return f"bot account {username} already exists"
-    forgejo_exec(
-        "forgejo", "admin", "user", "create",
-        "--username", username, "--email", f"{username}@itlusions.com",
-        "--random-password", "--must-change-password=false",
+    http(
+        "POST", f"{FORGEJO_BASE}/api/v1/admin/users",
+        auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
+        body={
+            "username": username, "email": f"{username}@itlusions.com",
+            "password": secrets.token_urlsafe(24), "must_change_password": False,
+        },
     )
     return f"created bot account {username}"
 
