@@ -138,6 +138,13 @@ orgRbacController:
 #     (templates/exec-hardening/kyverno-policy.yaml) restricts it at admission time to each
 #     reconciler's own allowed forgejo CLI command - needs Kyverno already installed (it is,
 #     in this cluster).
+#   - "tetragon": NOT an access-control strategy, not a substitute for the two above - adds a
+#     Tetragon TracingPolicy (templates/exec-hardening/tetragon-policy.yaml) that flags every
+#     exec of the forgejo/gitea binary in this pod (Post only, never kills anything), as a
+#     tripwire if RBAC/shim/Kyverno are ever bypassed. Tetragon can't see which ServiceAccount
+#     caused an exec, only that one happened, so it can't enforce per-reconciler restriction -
+#     pick this to layer observability on top of "shim" or "kyverno", not instead of either
+#     (reconcilers still hold pods/exec directly under this setting).
 # enabled: false reverts to the original shape (both reconcilers hold pods/exec, nothing
 # restricts how it's used) - the only state that existed before this was built.
 execHardening:
