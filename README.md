@@ -7,17 +7,25 @@ repo just holds our values overrides and cluster-specific wiring (Traefik
 ingress, cert-manager, external Postgres, in-cluster Redis), same pattern
 as `ITL.Gitlab` and `rustdesk-server`.
 
-- Chart: `charts/itl-forgejo` (depends on `forgejo/forgejo` v17.3.1, app v15.0.10)
+- Chart: `charts/itl-forgejo` (depends on `forgejo/forgejo` v17.3.3; Forgejo app version
+  pinned to `17.0.2` via `forgejo.image.tag` — not this chart's own default, see
+  `values.yaml`)
 - Upstream: `oci://code.forgejo.org/forgejo-helm/forgejo` ·
   https://code.forgejo.org/forgejo-helm/forgejo-helm
 - Originally published on Codeberg
   (https://codeberg.org/forgejo-contrib/forgejo-helm), now archived there —
   active development and the OCI registry moved to code.forgejo.org.
 
-Further docs (plans, deeper write-ups) live in [`docs/`](docs/README.md), numbered by
-topic - e.g. [`docs/1-ci-integrations/`](docs/1-ci-integrations/1.1-overview.md)
-for how GitHub Actions publishes packages here via short-lived Keycloak
-tokens instead of a static credential.
+## Docs
+
+Deeper write-ups live in [`docs/`](docs/README.md), numbered by topic:
+
+- [`docs/1-ci-integrations/`](docs/1-ci-integrations/1.1-overview.md) - GitHub Actions
+  publishes packages here via short-lived Keycloak tokens instead of a static credential, via
+  two onboarding paths (a `values.yaml` list, or a `CIIntegration` CRD reconciled on a
+  schedule).
+- [`docs/2-chart-resources/`](docs/2-chart-resources/2.1-overview.md) - what every resource
+  this chart renders actually is, where it lives, and what gates it.
 
 ## Not quite deploy-ready
 
@@ -71,13 +79,12 @@ helm upgrade --install forgejo . \
 
 See `charts/itl-forgejo/values.yaml` for the full annotated list — in short:
 
-- `ingress.*` → enabled, `className: traefik`,
-  `cert-manager.io/cluster-issuer: letsencrypt-issuer` annotation, two
-  hosts (`git.itlusions.com` canonical, `git.dev.itlusions.com` as a
-  second host routing to the same instance), each with its own TLS
-  secret (this chart uses one plain `Ingress` resource, not the
-  multi-Ingress-per-component shape `gitlab/gitlab` has — no
-  shared-secret collision to worry about here, unlike `ITL.Gitlab`)
+- `ingress.*` → enabled, `className: itl-traefik` (this cluster's real IngressClass, not the
+  default `traefik`), `cert-manager.io/cluster-issuer: letsencrypt-issuer` annotation,
+  `git.itlusions.com` only - the 3 other hosts (`git.dev.itlusions.com`, `git.itlusions.nl`,
+  `git.dev.itlusions.nl`) 301-redirect here instead of independently serving the same content
+  (see `redirectToCanonical.*` and `templates/redirect.yaml` /
+  [`docs/2-chart-resources/2.4-ingress-redirects.md`](docs/2-chart-resources/2.4-ingress-redirects.md))
 - `gitea.config.server.{DOMAIN,ROOT_URL,SSH_DOMAIN}` → matches the ingress host
 - `gitea.config.database` → in-cluster CNPG Postgres (see `postgresql.*`
   above); password via `additionalConfigFromEnvs` + CNPG's own Secret, not
@@ -104,3 +111,10 @@ Retrieve the auto-generated admin password:
 ```bash
 kubectl get secret forgejo-admin-secret -n forgejo -o jsonpath="{.data.password}" | base64 --decode
 ```
+
+## CI package publishing
+
+GitHub Actions can publish packages to this instance's registry via short-lived Keycloak
+tokens instead of a static Personal Access Token - see
+[`docs/1-ci-integrations/`](docs/1-ci-integrations/1.1-overview.md) for the full picture,
+including how to onboard another repo.
