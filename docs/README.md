@@ -38,6 +38,9 @@ gates it - a reference, not a how-to (see topic 1 above for that).
   canonical-host redirect Middlewares and Ingress.
 - [2.5 - CI integrations](2-chart-resources/2.5-ci-integrations.md) - every resource behind
   both onboarding paths.
+- [2.6 - Account provisioning](2-chart-resources/2.6-account-provisioning.md) - the admin
+  account and each reconciler's own dedicated service account, and why there are three now
+  instead of one shared admin.
 
 ## 3 - Actions runner
 
@@ -49,7 +52,34 @@ publishing *to* this instance).
   per-job-pod design was tried first and found unsupported, the resulting resources, and known
   limitations (no autoscaling, no persistent registration state).
 
+## 4 - Org RBAC
+
+Standard per-org RBAC (admins/contributors/viewers, mapped from Keycloak groups to Forgejo
+teams), reconciled on a schedule - same CRD/CronJob shape as topic 1, for "every org should
+have these three tiers" instead of per-repo CI publish credentials.
+
+- [4.1 - Overview](4-org-rbac/4.1-overview.md) - the `OrgRbac` CRD, the reconciler, the
+  `simple`/`advanced` profiles, `members:` semantics.
+
+## 5 - Exec hardening
+
+Why `pods/exec`, not either Forgejo account's `is_admin` flag, is the real privilege boundary
+for both reconcilers, and the three implemented strategies for narrowing it.
+
+- [5.1 - Overview](5-exec-hardening/5.1-overview.md) - `shim` (deployed default, no external
+  dependency), `kyverno` (a `ClusterPolicy`, live-tested alternative), `tetragon` (an
+  observability tripwire layered on top of either, not a substitute for them).
+
 ## Other
 
 - [github-mirror-sync-plan.md](github-mirror-sync-plan.md) - plan for mirroring/syncing with
   GitHub (unrelated to the CI integrations above).
+
+## Cluster-operational docs live elsewhere
+
+This `docs/` folder is chart-internal reference - what this chart renders and why. For
+audience-oriented, task-focused documentation on actually *using* or *operating* this
+deployment (a user guide, a developer guide, a platform-admin guide with a troubleshooting
+playbook, and short how-to recipes), see `ITL.K8s`'s own
+[`docs/7-applications/7.1-forgejo/`](https://github.com/ITlusions/ITL.K8s/tree/main/docs/7-applications/7.1-forgejo) -
+deliberately not duplicated here.

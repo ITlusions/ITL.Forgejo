@@ -28,6 +28,11 @@ Deeper write-ups live in [`docs/`](docs/README.md), numbered by topic:
   this chart renders actually is, where it lives, and what gates it.
 - [`docs/3-actions-runner/`](docs/3-actions-runner/3.1-overview.md) - a fixed pool of
   `forgejo-runner` instances so Forgejo's own Actions feature can execute workflows.
+- [`docs/4-org-rbac/`](docs/4-org-rbac/4.1-overview.md) - standard per-org RBAC (Keycloak
+  groups to Forgejo org/team membership), reconciled on a schedule.
+- [`docs/5-exec-hardening/`](docs/5-exec-hardening/5.1-overview.md) - why `pods/exec`, not
+  either reconciler's Forgejo account, is the real privilege boundary, and three implemented
+  strategies for narrowing it.
 
 ## Not quite deploy-ready
 
