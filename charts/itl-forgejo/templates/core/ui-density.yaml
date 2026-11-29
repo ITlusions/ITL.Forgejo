@@ -1,15 +1,24 @@
-{{- if .Values.uiDensity.enabled }}
-# Scales the whole Forgejo UI via CSS zoom - closer to GitHub's more compact density. Injected
-# via custom/templates/custom/header.tmpl, the documented Gitea/Forgejo extension point
-# included in every page's <head> (unlike templates/home.tmpl - mounted the same way by
+{{- if or .Values.uiDensity.enabled .Values.githubTheme.enabled }}
+# Injected via custom/templates/custom/header.tmpl, the documented Gitea/Forgejo extension
+# point included in every page's <head> (unlike templates/home.tmpl - mounted the same way by
 # customHomepage above - which only ever renders for signed-out visitors). Inlined here, not a
-# files/ asset, so .Values.uiDensity.scale actually gets Helm-interpolated.
+# files/ asset, so .Values.uiDensity.scale actually gets Helm-interpolated. Only one file can
+# be mounted at this path, so both pieces below live in this one ConfigMap.
 #
-# scale: 100 (= disabled) confirmed 2026-11-30: at 80 the repo file-list table left a blank gap
-# on the right - the vendored github-theme CSS (githubTheme below) uses raw `vw` units in a
-# few places (100vw/18vw/40vw), which don't scale with `zoom` the way `%`/rem-based layout does,
-# so those boxes stay sized to the real viewport while everything else shrinks. Fixing this for
-# real means switching those specific rules to a zoom-safe unit, not just picking a value here.
+# uiDensity: scales the whole UI via CSS zoom - closer to GitHub's more compact density.
+# scale: 100 (= disabled) as of 2026-11-30: at 80 the repo file-list table left a blank gap on
+# the right. Initially blamed on raw `vw` units in the github-theme CSS not scaling with zoom -
+# wrong, confirmed by the gap persisting at scale: 100 too. Real cause (see githubTheme below):
+# the theme's own two-column sidebar grid, unrelated to zoom.
+#
+# githubTheme fix: .repo-grid-filelist-sidebar (theme-github-*.css) reserves a fixed sidebar
+# column (grid-template-columns: auto 312px, or minmax(0,1fr) 272px at another breakpoint) for
+# a GitHub-style About box (description/topics/releases/languages). The theme's matching
+# template override (theme-github-templates.tar.gz, not installed here - the README flags it
+# as version-bound, riskier to install) is what actually fills that box; without it, a repo
+# with no description/topics (e.g. ITL.Github) renders nothing there, leaving the reserved
+# column's width as a visible empty gap. Forcing the grid to one column avoids the gap
+# everywhere, at the cost of the two-column sidebar layout even where it would have had content.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -19,8 +28,15 @@ metadata:
 data:
   header.tmpl: |
     <style>
+      {{- if .Values.uiDensity.enabled }}
       html {
         zoom: {{ .Values.uiDensity.scale }}%;
       }
+      {{- end }}
+      {{- if .Values.githubTheme.enabled }}
+      .repo-grid-filelist-sidebar {
+        grid-template-columns: 1fr !important;
+      }
+      {{- end }}
     </style>
 {{- end }}
