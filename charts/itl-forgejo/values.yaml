@@ -41,6 +41,71 @@ organizations: []
 #     fullName: "ITlusions"
 #     visibility: private   # public, limited, or private
 
+# One entry per CI consumer that needs to publish packages to Forgejo via a short-lived
+# Keycloak token instead of a static PAT (Authorized Integration, Forgejo 17.0.0+ - across
+# keycloak-ci-client.yaml, forgejo-authorized-integration-job.yaml,
+# keycloak-audience-mapper-job.yaml and seed-ci-bot-membership-job.yaml). Each entry is fully
+# independent: its own Keycloak client, Forgejo bot account/org/team, and audience mapper, so
+# adding a second GitHub repo/project as a CI consumer is just a second list entry, never a
+# change to an existing one's resources.
+#
+# No serviceAccountRoles on any of these Keycloak clients, on purpose: an earlier attempt at a
+# *different* client (a scoped Keycloak-admin-automation account, since abandoned) hit an
+# unexplained 401 from the Keycloak Operator specifically when serviceAccountRoles was set.
+# None of these clients ever need a Keycloak role at all - they only do client_credentials to
+# get a token for Forgejo, and Forgejo (not Keycloak) is what actually grants them anything, via
+# the Authorized Integration's scope/claim rules. Skipping the field avoids relying on Operator
+# behaviour that's already shown to be broken (or at least unconfirmed) for it.
+#
+# audienceClaimValue stays empty until its authorizedIntegration Job has run once - read the
+# generated `audience` value from `kubectl logs job/<release>-<clientId>-authorized-integration`,
+# set it here, then `helm upgrade` again so the matching entry's audience-mapper Job can run.
+#
+# forgejoUsername must be an existing Forgejo account (`forgejo admin user create` - no CRD or
+# API shortcut for this, has to be done once by hand per integration).
+ciIntegrations:
+  - clientId: spotinfo-ci
+    forgejoUsername: spotinfo-ci-bot
+    org: SPOTinfo
+    teamName: ci-publishers
+    scope: write:package
+    audienceClaimValue: "u:5:a51ecca9-5168-4dd1-89d0-75fec35b648f"
+# - clientId: another-project-ci
+#   forgejoUsername: another-project-ci-bot
+#   org: AnotherOrg
+#   teamName: ci-publishers
+#   scope: write:package
+#   audienceClaimValue: ""
+
+# Shared across every ciIntegrations entry - same Keycloak realm/instance, same Forgejo
+# instance, so there's nothing per-integration to configure here.
+ciIntegrationDefaults:
+  keycloakCRName: itl-keycloak
+  keycloakNamespace: itl-keycloak
+  realm: itlusions
+  keycloakUrl: "https://sts.itlusions.com"
+  # NOT itl-keycloak-admin (the Operator's own bootstrap secret) - confirmed by direct testing
+  # that its client_credentials token only ever carries scope "profile email", never anything
+  # that either Admin REST API (classic /admin/realms/... or the client-admin-api:v2 preview
+  # feature's /admin/api/.../clients/v2) accepts, on *any* path (public ingress and the
+  # in-cluster Service both gave 401). How the Operator itself authenticates with that same
+  # secret remains unclear, but it is not replicable with plain REST calls.
+  #
+  # adminSecretName must instead point at a Secret created via Keycloak's own
+  # `kc.sh bootstrap-admin service` (same category of action as Forgejo's `admin user create` -
+  # direct, server-side, no admin REST API needed to create it, sidestepping the chicken-and-egg
+  # problem entirely). Confirmed working: a client_credentials token from such an account
+  # carries scope "profile email kc-admin-api" and gets HTTP 200 from both Admin APIs. One-time
+  # manual step, not managed by this chart:
+  #   kubectl exec -n itl-keycloak itl-keycloak-0 -- sh -c \
+  #     "export GEN_SECRET=<random>; /opt/keycloak/bin/kc.sh bootstrap-admin service \
+  #      --client-id ci-bootstrap-admin --client-secret:env GEN_SECRET \
+  #      --http-management-port=9002 --no-prompt"
+  # (a nonstandard --http-management-port is required - the default 9000 collides with the
+  # already-running server in the same pod), then store client-id/client-secret as a Secret
+  # named adminSecretName with keys "client-id"/"client-secret" in keycloakNamespace.
+  adminSecretName: ci-bootstrap-admin-secret
+
 # Redirects every non-canonical ingress host to canonicalHost instead
 # of each one independently serving the same content - see
 # templates/redirect.yaml. hosts here must stay in sync with
@@ -133,45 +198,6 @@ oidc:
     - "https://git.itlusions.com/user/oauth2/keycloak/callback"
   webOrigins:
     - "https://git.itlusions.com"
-
-# Keycloak service account GitHub Actions uses to authenticate to Forgejo for CI package
-# publishing (Forgejo Authorized Integration, 17.0.0+ - external OIDC issuer trust, short-lived
-# tokens instead of a static PAT). No serviceAccountRoles here on purpose: an earlier attempt at
-# a *different* client (a scoped Keycloak-admin-automation account, since abandoned) hit an
-# unexplained 401 from the Keycloak Operator specifically when serviceAccountRoles was set; this
-# client only ever does client_credentials to get a token for Forgejo, so it needs no Keycloak
-# role at all, and skipping the field avoids relying on an Operator behaviour that's already
-# shown to be broken (or at least unconfirmed) for that field.
-#
-# What this does NOT do (both are separate, manual, one-time steps):
-#   - The audience protocol mapper Forgejo's Authorized Integration requires: this CRD version
-#     has no protocolMappers field. Set it once via the Keycloak Admin API after creating the
-#     Authorized Integration and learning its generated `aud` value.
-#   - The Forgejo Authorized Integration itself (`forgejo admin user create-authorized-integration`
-#     in the forgejo pod) - that's Forgejo-side config, not Keycloak.
-spotinfoCiServiceAccount:
-  enabled: false
-  clientId: spotinfo-ci
-  keycloakCRName: itl-keycloak
-  keycloakNamespace: itl-keycloak
-  realm: itlusions
-  keycloakUrl: "https://sts.itlusions.com"
-  # Empty until the authorized-integration Job below has run once and you've read its generated
-  # `audience` value from its logs - the audience-mapper Job stays disabled (see its own
-  # template's `and` guard) until this is set, since there's nothing correct to put in the
-  # mapper before then.
-  audienceClaimValue: ""
-
-# Creates the Forgejo Authorized Integration trusting spotinfoCiServiceAccount as an external
-# OIDC issuer - see forgejo-authorized-integration-job.yaml. username must be an existing
-# Forgejo account (in the SPOTinfo org with package-write) that owns this integration; scope
-# write:package is the minimum this is for.
-authorizedIntegration:
-  enabled: false
-  username: ""
-  name: "SpotINFO CI via Keycloak"
-  issuer: "https://sts.itlusions.com/realms/itlusions"
-  scope: "write:package"
 
 forgejo:
   # Pinned explicitly: the forgejo-helm chart's own appVersion still tracks

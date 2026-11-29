@@ -1,15 +1,15 @@
-{{- if .Values.authorizedIntegration.enabled }}
-# Creates the Forgejo Authorized Integration that trusts Keycloak (the spotinfoCiServiceAccount
-# client above) as an external OIDC issuer for the package API - see
-# https://forgejo.org (Forgejo 17.0.0+) for the feature. Runs `forgejo admin
-# user create-authorized-integration` *inside* the running Forgejo pod via `kubectl exec`,
-# because that command needs direct DB access (the same binary as the server), not just the
-# REST API.
+{{- if .Values.ciIntegrations }}
+# Creates, per ciIntegrations entry, the Forgejo Authorized Integration that trusts that
+# entry's Keycloak client (keycloak-ci-client.yaml) as an external OIDC issuer for the package
+# API (Forgejo 17.0.0+). Runs `forgejo admin user create-authorized-integration` *inside* the
+# running Forgejo pod via `kubectl exec`, because that command needs direct DB access (the same
+# binary as the server), not just the REST API. RBAC below is shared by all entries - the same
+# exec permission, regardless of which integration's Job uses it.
 #
-# After this Job runs, read its generated `audience` value from the logs:
-#   kubectl logs -n {{ .Release.Namespace }} job/{{ .Release.Name }}-authorized-integration
-# and set spotinfoCiServiceAccount.audienceClaimValue to it (see keycloak-audience-mapper-job.yaml),
-# then `helm upgrade` again so that Job can set the matching mapper on the Keycloak client.
+# After an entry's Job runs, read its generated `audience` value from the logs:
+#   kubectl logs -n {{ .Release.Namespace }} job/{{ .Release.Name }}-<clientId>-authorized-integration
+# and set that entry's audienceClaimValue to it, then `helm upgrade` again so
+# keycloak-audience-mapper-job.yaml can set the matching mapper on that entry's Keycloak client.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -45,16 +45,17 @@ roleRef:
   kind: Role
   name: {{ .Release.Name }}-authorized-integration-job
   apiGroup: rbac.authorization.k8s.io
+{{- range .Values.ciIntegrations }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  # Re-run on every helm upgrade while enabled - idempotent is not possible here (the switch
-  # only creates), so delete-before-create avoids piling up completed Jobs; re-running when
-  # nothing changed just fails cleanly with Forgejo's own "already exists"-style error, visible
-  # in the logs.
-  name: {{ .Release.Name }}-authorized-integration
-  namespace: {{ .Release.Namespace }}
+  # Re-run on every helm upgrade while this entry is present - idempotent is not possible here
+  # (the subcommand only creates), so delete-before-create avoids piling up completed Jobs;
+  # re-running when nothing changed just fails cleanly with Forgejo's own "already exists"-style
+  # error, visible in the logs.
+  name: {{ $.Release.Name }}-{{ .clientId }}-authorized-integration
+  namespace: {{ $.Release.Namespace }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "7"
@@ -66,22 +67,23 @@ spec:
       labels:
         app.kubernetes.io/name: forgejo-authorized-integration-job
     spec:
-      serviceAccountName: {{ .Release.Name }}-authorized-integration-job
+      serviceAccountName: {{ $.Release.Name }}-authorized-integration-job
       restartPolicy: Never
       containers:
         - name: create-authorized-integration
-          image: bitnami/kubectl:1.34
+          image: alpine/kubectl:1.37.1
           command: ["/bin/sh", "-c"]
           args:
             - |
               set -eu
-              kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
+              kubectl exec -n {{ $.Release.Namespace }} deploy/{{ $.Release.Name }} -- \
                 forgejo admin user create-authorized-integration \
-                  --username "{{ .Values.authorizedIntegration.username }}" \
-                  --name "{{ .Values.authorizedIntegration.name }}" \
-                  --issuer "{{ .Values.authorizedIntegration.issuer }}" \
-                  --claim-eq "azp={{ .Values.spotinfoCiServiceAccount.clientId }}" \
-                  --scope "{{ .Values.authorizedIntegration.scope }}"
+                  --username "{{ .forgejoUsername }}" \
+                  --name "{{ .clientId }} via Keycloak" \
+                  --issuer "{{ $.Values.ciIntegrationDefaults.keycloakUrl }}/realms/{{ $.Values.ciIntegrationDefaults.realm }}" \
+                  --claim-eq "azp={{ .clientId }}" \
+                  --scope "{{ .scope }}"
               echo ""
-              echo "Read the 'audience' field above, set spotinfoCiServiceAccount.audienceClaimValue to it, then helm upgrade again."
+              echo "Read the 'audience' field above, set ciIntegrations[].audienceClaimValue for {{ .clientId }} to it, then helm upgrade again."
+{{- end }}
 {{- end }}

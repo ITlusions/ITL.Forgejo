@@ -1,26 +1,27 @@
-{{- if .Values.spotinfoCiServiceAccount.enabled }}
+{{- range .Values.ciIntegrations }}
+{{- $d := $.Values.ciIntegrationDefaults }}
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakOIDCClient
 metadata:
-  name: {{ .Values.spotinfoCiServiceAccount.clientId }}
-  namespace: {{ .Values.spotinfoCiServiceAccount.keycloakNamespace }}
+  name: {{ .clientId }}
+  namespace: {{ $d.keycloakNamespace }}
   labels:
     app.kubernetes.io/name: forgejo
 spec:
-  keycloakCRName: {{ .Values.spotinfoCiServiceAccount.keycloakCRName }}
-  realm: {{ .Values.spotinfoCiServiceAccount.realm }}
+  keycloakCRName: {{ $d.keycloakCRName }}
+  realm: {{ $d.realm }}
   client:
-    displayName: "SpotINFO CI package publish"
+    displayName: "{{ .clientId }} CI package publish"
     description: "client_credentials service account - GitHub Actions uses this to get a short-lived token for Forgejo's Authorized Integration"
     enabled: true
     loginFlows: ["SERVICE_ACCOUNT"]
     auth:
       method: client-secret
       secretRef:
-        name: spotinfo-ci-client-secret
+        name: {{ .clientId }}-client-secret
         key: client-secret
 ---
-{{- $existing := lookup "v1" "Secret" .Values.spotinfoCiServiceAccount.keycloakNamespace "spotinfo-ci-client-secret" }}
+{{- $existing := lookup "v1" "Secret" $d.keycloakNamespace (printf "%s-client-secret" .clientId) }}
 {{- $clientSecret := "" }}
 {{- if $existing }}
 {{- $clientSecret = index $existing.data "client-secret" }}
@@ -30,15 +31,16 @@ spec:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: spotinfo-ci-client-secret
-  namespace: {{ .Values.spotinfoCiServiceAccount.keycloakNamespace }}
+  name: {{ .clientId }}-client-secret
+  namespace: {{ $d.keycloakNamespace }}
   labels:
     app.kubernetes.io/name: forgejo
-    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
     # Required for the Operator to adopt a pre-existing secret rather than reporting it missing
     # - same requirement as forgejo-oidc-secret, see oidc-secret.yaml.
     operator.keycloak.org/kind: KeycloakOIDCClient
 type: Opaque
 data:
   client-secret: {{ $clientSecret }}
+---
 {{- end }}

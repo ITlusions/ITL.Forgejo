@@ -1,26 +1,29 @@
-{{- if and .Values.spotinfoCiServiceAccount.enabled .Values.spotinfoCiServiceAccount.audienceClaimValue }}
-# One-time step: sets the audience protocol mapper the Forgejo Authorized Integration requires
-# on the spotinfo-ci client (see keycloak-spotinfo-ci-client.yaml and
-# forgejo-authorized-integration-job.yaml for the two steps this depends on). Only runs once
-# audienceClaimValue is set - leave it empty until the authorized-integration Job's logs have
-# given you that value.
+{{- if .Values.ciIntegrations }}
+# One-time step per ciIntegrations entry: sets the audience protocol mapper the Forgejo
+# Authorized Integration requires on that entry's Keycloak client (see keycloak-ci-client.yaml
+# and forgejo-authorized-integration-job.yaml for the two steps this depends on). An entry's Job
+# only runs once its audienceClaimValue is set - leave it empty until that entry's
+# authorized-integration Job's logs have given you the value. The ConfigMap is shared (same
+# script for every entry); only the Jobs are per-entry.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-set-audience-mapper
-  namespace: {{ .Values.spotinfoCiServiceAccount.keycloakNamespace }}
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
 data:
   set_audience_mapper.py: |
 {{ .Files.Get "files/set_audience_mapper.py" | indent 4 }}
+{{- range .Values.ciIntegrations }}
+{{- if .audienceClaimValue }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  # Re-run whenever audienceClaimValue changes, so a later correction isn't silently skipped as
-  # "already ran" (Jobs are immutable) - a plain re-upgrade with the same value is a no-op retry
-  # of an idempotent script, which is fine.
-  name: {{ .Release.Name }}-audience-mapper-{{ .Values.spotinfoCiServiceAccount.audienceClaimValue | sha256sum | trunc 8 }}
-  namespace: {{ .Values.spotinfoCiServiceAccount.keycloakNamespace }}
+  # Re-run whenever this entry's audienceClaimValue changes, so a later correction isn't
+  # silently skipped as "already ran" (Jobs are immutable) - a plain re-upgrade with the same
+  # value is a no-op retry of an idempotent script, which is fine.
+  name: {{ $.Release.Name }}-{{ .clientId }}-audience-mapper-{{ .audienceClaimValue | sha256sum | trunc 8 }}
+  namespace: {{ $.Values.ciIntegrationDefaults.keycloakNamespace }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "8"
@@ -39,23 +42,23 @@ spec:
           command: ["python", "/scripts/set_audience_mapper.py"]
           env:
             - name: KEYCLOAK_URL
-              value: {{ .Values.spotinfoCiServiceAccount.keycloakUrl | quote }}
+              value: {{ $.Values.ciIntegrationDefaults.keycloakUrl | quote }}
             - name: KEYCLOAK_REALM
-              value: {{ .Values.spotinfoCiServiceAccount.realm | quote }}
+              value: {{ $.Values.ciIntegrationDefaults.realm | quote }}
             - name: ADMIN_CLIENT_ID
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.spotinfoCiServiceAccount.keycloakCRName }}-admin
+                  name: {{ $.Values.ciIntegrationDefaults.adminSecretName }}
                   key: client-id
             - name: ADMIN_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.spotinfoCiServiceAccount.keycloakCRName }}-admin
+                  name: {{ $.Values.ciIntegrationDefaults.adminSecretName }}
                   key: client-secret
             - name: TARGET_CLIENT_ID
-              value: {{ .Values.spotinfoCiServiceAccount.clientId | quote }}
+              value: {{ .clientId | quote }}
             - name: AUDIENCE_CLAIM_VALUE
-              value: {{ .Values.spotinfoCiServiceAccount.audienceClaimValue | quote }}
+              value: {{ .audienceClaimValue | quote }}
           volumeMounts:
             - name: script
               mountPath: /scripts
@@ -63,5 +66,7 @@ spec:
       volumes:
         - name: script
           configMap:
-            name: {{ .Release.Name }}-set-audience-mapper
+            name: {{ $.Release.Name }}-set-audience-mapper
+{{- end }}
+{{- end }}
 {{- end }}

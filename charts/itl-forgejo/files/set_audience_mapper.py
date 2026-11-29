@@ -5,11 +5,15 @@ requires the external issuer's token to carry it exactly (see
 forgejo-authorized-integration-job.yaml). The KeycloakOIDCClient CRD this chart otherwise uses
 has no protocolMappers field, so this has to go through Keycloak's Admin REST API directly.
 
-Authenticates as the SAME client_credentials admin account the Keycloak Operator itself already
-uses daily (the `<keycloak-cr-name>-admin` Secret, realm "master") - not a new credential, and
-not the scoped automation account that hit an unexplained 401 from the Operator when it tried to
-use `serviceAccountRoles` (see values.yaml's note on spotinfoCiServiceAccount). Only used for
-this one-time setup call, never for anything recurring.
+Authenticates with a dedicated bootstrap-admin service account (see
+ciIntegrationDefaults.adminSecretName in values.yaml for how it's created). Two other
+credentials were tried and ruled out by direct testing first: the Keycloak Operator's own
+`<keycloak-cr-name>-admin` Secret authenticates fine but its token only ever carries scope
+"profile email" - neither Admin REST API (classic or the client-admin-api:v2 preview feature)
+accepts that, on any path, though the Operator itself somehow still uses this same secret
+successfully; and `<keycloak-cr-name>-initial-admin`'s stored password no longer matches
+Keycloak's actual one (`invalid_grant`). A `kc.sh bootstrap-admin service` account's token
+carries scope "profile email kc-admin-api" instead, which both Admin APIs do accept.
 """
 
 import json

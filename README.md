@@ -14,7 +14,10 @@ as `ITL.Gitlab` and `rustdesk-server`.
   (https://codeberg.org/forgejo-contrib/forgejo-helm), now archived there —
   active development and the OCI registry moved to code.forgejo.org.
 
-Further docs (plans, deeper write-ups) live in [`docs/`](docs/).
+Further docs (plans, deeper write-ups) live in [`docs/`](docs/), numbered by
+topic - e.g. [`docs/1-ci-integrations/1.1-keycloak-oidc-publishing.md`](docs/1-ci-integrations/1.1-keycloak-oidc-publishing.md)
+for how GitHub Actions publishes packages here via short-lived Keycloak
+tokens instead of a static credential.
 
 ## Not quite deploy-ready
 

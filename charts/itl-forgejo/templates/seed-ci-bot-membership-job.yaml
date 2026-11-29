@@ -1,0 +1,72 @@
+{{- if .Values.ciIntegrations }}
+# Ensures, per ciIntegrations entry, that a team with package-write exists in its org and that
+# its CI bot user is a member - needed before that entry's authorizedIntegration
+# (forgejo-authorized-integration-job.yaml) can meaningfully grant write:package, since the
+# scope is only as good as the owning account's actual org permissions.
+{{- range .Values.ciIntegrations }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $.Release.Name }}-{{ .clientId }}-seed-membership
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-seed-ci-bot-membership
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: seed-ci-bot-membership
+          image: curlimages/curl:8.10.1
+          env:
+            - name: ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-admin-secret
+                  key: username
+            - name: ADMIN_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-admin-secret
+                  key: password
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              BASE="http://{{ $.Release.Name }}-http.{{ $.Release.Namespace }}.svc.cluster.local:3000"
+              ORG="{{ .org }}"
+              TEAM="{{ .teamName }}"
+              USER="{{ .forgejoUsername }}"
+              echo "waiting for forgejo API..."
+              for i in $(seq 1 30); do
+                if curl -sf -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/user" > /dev/null; then
+                  break
+                fi
+                sleep 5
+              done
+
+              echo "looking up team $TEAM in org $ORG"
+              team_id=$(curl -sf -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/orgs/$ORG/teams?limit=50" \
+                | grep -o "\"id\":[0-9]*,\"name\":\"$TEAM\"" | grep -o '^"id":[0-9]*' | grep -o '[0-9]*' || true)
+
+              if [ -z "$team_id" ]; then
+                echo "creating team $TEAM (repo.packages: write)"
+                team_id=$(curl -sf -u "$ADMIN_USER:$ADMIN_PASS" -X POST "$BASE/api/v1/orgs/$ORG/teams" \
+                  -H "Content-Type: application/json" \
+                  -d '{"name":"'"$TEAM"'","permission":"read","includes_all_repositories":true,"units_map":{"repo.packages":"write"}}' \
+                  | grep -o '"id":[0-9]*' | head -1 | grep -o '[0-9]*')
+              else
+                echo "  team already exists (id $team_id)"
+              fi
+
+              echo "ensuring $USER is a member of team $team_id"
+              curl -sf -u "$ADMIN_USER:$ADMIN_PASS" -X PUT "$BASE/api/v1/teams/$team_id/members/$USER"
+              echo "  done"
+{{- end }}
+{{- end }}
