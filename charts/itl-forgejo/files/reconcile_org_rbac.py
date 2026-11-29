@@ -21,14 +21,27 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+
+def read_secret_file(path, default=None):
+    # Secret values are mounted files, not env vars - see reconcile_ci_integrations.py's
+    # identical helper/comment for why (incidental-leak vectors, not a privilege boundary).
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        if default is not None:
+            return default
+        raise
+
+
 CR_NAMESPACE = os.environ["CR_NAMESPACE"]
 FORGEJO_NAMESPACE = os.environ["FORGEJO_NAMESPACE"]
 FORGEJO_RELEASE_NAME = os.environ["FORGEJO_RELEASE_NAME"]
 KEYCLOAK_NAMESPACE = os.environ["KEYCLOAK_NAMESPACE"]
 KEYCLOAK_REALM = os.environ["KEYCLOAK_REALM"]
 KEYCLOAK_URL = os.environ["KEYCLOAK_URL"].rstrip("/")
-FORGEJO_ADMIN_USER = os.environ["FORGEJO_ADMIN_USER"]
-FORGEJO_ADMIN_PASS = os.environ["FORGEJO_ADMIN_PASS"]
+FORGEJO_ADMIN_USER = read_secret_file("/var/run/secrets/creds/username")
+FORGEJO_ADMIN_PASS = read_secret_file("/var/run/secrets/creds/password")
 ADMIN_SECRET_NAME = os.environ["ADMIN_SECRET_NAME"]
 OIDC_CLIENT_ID = os.environ.get("OIDC_CLIENT_ID", "forgejo")
 OAUTH_SOURCE_NAME = os.environ.get("OAUTH_SOURCE_NAME", "keycloak")
@@ -42,7 +55,7 @@ GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
 # reconcile_ci_integrations.py's identical comment and execHardening in values.yaml.
 EXEC_STRATEGY = os.environ.get("EXEC_STRATEGY", "exec")
 EXEC_SHIM_URL = os.environ.get("EXEC_SHIM_URL", "")
-EXEC_SHIM_TOKEN = os.environ.get("EXEC_SHIM_TOKEN", "")
+EXEC_SHIM_TOKEN = read_secret_file("/var/run/secrets/exec-shim/token", default="")
 
 FORGEJO_BASE = f"http://{FORGEJO_RELEASE_NAME}-http.{FORGEJO_NAMESPACE}.svc.cluster.local:3000"
 GROUPS_CLAIM_NAME = "groups"

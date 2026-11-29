@@ -81,11 +81,6 @@ spec:
               value: "tcp://localhost:2375"
             - name: GITEA_INSTANCE_URL
               value: "http://{{ .Release.Name }}-http.{{ .Release.Namespace }}.svc.cluster.local:3000"
-            - name: GITEA_RUNNER_REGISTRATION_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Release.Name }}-actions-runner-token
-                  key: token
             - name: GITEA_RUNNER_NAME
               valueFrom:
                 fieldRef:
@@ -99,6 +94,7 @@ spec:
                 if wget -q -O /dev/null "http://localhost:2375/_ping" 2>/dev/null; then break; fi
                 sleep 2
               done
+              GITEA_RUNNER_REGISTRATION_TOKEN="$(cat /var/run/secrets/creds/token)"
               for i in $(seq 1 30); do
                 if forgejo-runner register --no-interactive --instance "$GITEA_INSTANCE_URL" \
                      --token "$GITEA_RUNNER_REGISTRATION_TOKEN" --name "$GITEA_RUNNER_NAME" \
@@ -112,6 +108,9 @@ spec:
             - name: config
               mountPath: /config
               readOnly: true
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
           resources:
             {{- toYaml .Values.actionsRunner.resources | nindent 12 }}
       volumes:
@@ -120,4 +119,7 @@ spec:
             name: {{ .Release.Name }}-actions-runner-config
         - name: docker-lib
           emptyDir: {}
+        - name: creds
+          secret:
+            secretName: {{ .Release.Name }}-actions-runner-token
 {{- end }}

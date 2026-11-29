@@ -104,11 +104,6 @@ spec:
               value: {{ .Release.Name | quote }}
             - name: EXEC_SHIM_PORT
               value: {{ .Values.execHardening.shim.port | quote }}
-            - name: EXEC_SHIM_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: forgejo-exec-shim-token
-                  key: token
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -119,12 +114,18 @@ spec:
               readOnly: true
             - name: shared
               mountPath: /shared
+            - name: exec-shim-token
+              mountPath: /var/run/secrets/exec-shim
+              readOnly: true
       volumes:
         - name: scripts
           configMap:
             name: {{ .Release.Name }}-exec-shim
         - name: shared
           emptyDir: {}
+        - name: exec-shim-token
+          secret:
+            secretName: forgejo-exec-shim-token
 ---
 apiVersion: v1
 kind: Service

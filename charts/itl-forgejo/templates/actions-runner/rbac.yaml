@@ -3,11 +3,12 @@
 # (actions-runner-deployment.yaml) need no Kubernetes API access at all: they execute jobs via
 # a Docker-in-Docker sidecar, talked to over localhost, never through the Kubernetes API.
 #
-# The token-job's ServiceAccount lives here, in the release namespace, so it can read
-# forgejo-admin-secret with a plain same-namespace secretKeyRef - but it needs to *write* the
-# resulting registration-token Secret into actionsRunner.namespace (a different namespace, see
-# actions-runner-namespace.yaml), so a second Role+RoleBinding grants that cross-namespace,
-# the same pattern as forgejo-ci-integration-rbac.yaml's cross-namespace ConfigMap write.
+# The token-job's ServiceAccount lives here, in the release namespace, where it mounts
+# forgejo-admin-secret as a file (no RBAC needed for that - a Secret volumeMount is resolved
+# by the kubelet, not the pod's own ServiceAccount) - but it needs to *write* the resulting
+# registration-token Secret into actionsRunner.namespace (a different namespace, see
+# actions-runner-namespace.yaml), so a Role+RoleBinding there grants that cross-namespace
+# write, the same pattern as forgejo-ci-integration-rbac.yaml's cross-namespace ConfigMap write.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

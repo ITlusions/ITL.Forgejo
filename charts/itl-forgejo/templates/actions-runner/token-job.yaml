@@ -25,22 +25,13 @@ spec:
       containers:
         - name: fetch-token
           image: curlimages/curl:8.10.1
-          env:
-            - name: ADMIN_USER
-              valueFrom:
-                secretKeyRef:
-                  name: forgejo-admin-secret
-                  key: username
-            - name: ADMIN_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: forgejo-admin-secret
-                  key: password
           command: ["/bin/sh", "-c"]
           args:
             - |
               set -eu
               export PATH="/shared:$PATH"
+              ADMIN_USER="$(cat /var/run/secrets/creds/username)"
+              ADMIN_PASS="$(cat /var/run/secrets/creds/password)"
               if kubectl get secret {{ .Release.Name }}-actions-runner-token -n {{ .Values.actionsRunner.namespace }} >/dev/null 2>&1; then
                 echo "registration token Secret already exists, skipping"
                 exit 0
@@ -62,6 +53,9 @@ spec:
           volumeMounts:
             - name: shared
               mountPath: /shared
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
       # curlimages/curl has no kubectl - reuse the same initContainer-copies-a-binary trick as
       # the CI-integration reconciler (ci-integration-reconciler-cronjob.yaml) instead of a
       # second custom image.
@@ -75,4 +69,7 @@ spec:
       volumes:
         - name: shared
           emptyDir: {}
+        - name: creds
+          secret:
+            secretName: forgejo-admin-secret
 {{- end }}

@@ -38,22 +38,12 @@ spec:
       containers:
         - name: set-audience-mapper
           image: python:3.12-slim
-          command: ["sh", "-c", "export AUDIENCE_CLAIM_VALUE=\"$(cat /audience/audience)\" && exec python /scripts/set_audience_mapper.py"]
+          command: ["sh", "-c", "export AUDIENCE_CLAIM_VALUE=\"$(cat /audience/audience)\" ADMIN_CLIENT_ID=\"$(cat /var/run/secrets/creds/client-id)\" ADMIN_CLIENT_SECRET=\"$(cat /var/run/secrets/creds/client-secret)\" && exec python /scripts/set_audience_mapper.py"]
           env:
             - name: KEYCLOAK_URL
               value: {{ $.Values.ciIntegrationDefaults.keycloakUrl | quote }}
             - name: KEYCLOAK_REALM
               value: {{ $.Values.ciIntegrationDefaults.realm | quote }}
-            - name: ADMIN_CLIENT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $.Values.ciIntegrationDefaults.adminSecretName }}
-                  key: client-id
-            - name: ADMIN_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $.Values.ciIntegrationDefaults.adminSecretName }}
-                  key: client-secret
             - name: TARGET_CLIENT_ID
               value: {{ .clientId | quote }}
             - name: SOURCE_CREATOR
@@ -65,6 +55,9 @@ spec:
             - name: audience
               mountPath: /audience
               readOnly: true
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
       volumes:
         - name: script
           configMap:
@@ -72,5 +65,8 @@ spec:
         - name: audience
           configMap:
             name: {{ $.Release.Name }}-{{ .clientId }}-audience
+        - name: creds
+          secret:
+            secretName: {{ $.Values.ciIntegrationDefaults.adminSecretName }}
 {{- end }}
 {{- end }}

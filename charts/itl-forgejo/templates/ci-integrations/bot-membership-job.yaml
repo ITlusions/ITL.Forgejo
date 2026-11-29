@@ -24,21 +24,16 @@ spec:
       containers:
         - name: seed-ci-bot-membership
           image: curlimages/curl:8.10.1
-          env:
-            - name: ADMIN_USER
-              valueFrom:
-                secretKeyRef:
-                  name: forgejo-admin-secret
-                  key: username
-            - name: ADMIN_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: forgejo-admin-secret
-                  key: password
+          volumeMounts:
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
           command: ["/bin/sh", "-c"]
           args:
             - |
               set -eu
+              ADMIN_USER="$(cat /var/run/secrets/creds/username)"
+              ADMIN_PASS="$(cat /var/run/secrets/creds/password)"
               BASE="http://{{ $.Release.Name }}-http.{{ $.Release.Namespace }}.svc.cluster.local:3000"
               ORG="{{ .org }}"
               TEAM="{{ .teamName }}"
@@ -68,5 +63,9 @@ spec:
               echo "ensuring $USER is a member of team $team_id"
               curl -sf -u "$ADMIN_USER:$ADMIN_PASS" -X PUT "$BASE/api/v1/teams/$team_id/members/$USER"
               echo "  done"
+      volumes:
+        - name: creds
+          secret:
+            secretName: forgejo-admin-secret
 {{- end }}
 {{- end }}

@@ -21,7 +21,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FORGEJO_NAMESPACE = os.environ["FORGEJO_NAMESPACE"]
 FORGEJO_RELEASE_NAME = os.environ["FORGEJO_RELEASE_NAME"]
-EXEC_SHIM_TOKEN = os.environ["EXEC_SHIM_TOKEN"]
+# Mounted file, not an env var - avoids the incidental-leak vectors env vars have (/proc
+# visibility, child-process inheritance, environment-dumping crash/error-reporting tools).
+# Not a privilege-boundary fix - anyone with pods/exec into this container reads either just
+# as easily (see execHardening in values.yaml for the actual exec-privilege work).
+with open("/var/run/secrets/exec-shim/token") as _f:
+    EXEC_SHIM_TOKEN = _f.read().strip()
 PORT = int(os.environ.get("EXEC_SHIM_PORT", "8081"))
 
 

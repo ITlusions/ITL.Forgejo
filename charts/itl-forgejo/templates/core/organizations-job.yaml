@@ -18,21 +18,16 @@ spec:
       containers:
         - name: seed-orgs
           image: curlimages/curl:8.10.1
-          env:
-            - name: ADMIN_USER
-              valueFrom:
-                secretKeyRef:
-                  name: forgejo-admin-secret
-                  key: username
-            - name: ADMIN_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: forgejo-admin-secret
-                  key: password
+          volumeMounts:
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
           command: ["/bin/sh", "-c"]
           args:
             - |
               set -eu
+              ADMIN_USER="$(cat /var/run/secrets/creds/username)"
+              ADMIN_PASS="$(cat /var/run/secrets/creds/password)"
               BASE="http://{{ .Release.Name }}-http.{{ .Release.Namespace }}.svc.cluster.local:3000"
               echo "waiting for forgejo API..."
               for i in $(seq 1 30); do
@@ -53,4 +48,8 @@ spec:
                 echo "  already exists (HTTP $code), skipping"
               fi
               {{- end }}
+      volumes:
+        - name: creds
+          secret:
+            secretName: forgejo-admin-secret
 {{- end }}

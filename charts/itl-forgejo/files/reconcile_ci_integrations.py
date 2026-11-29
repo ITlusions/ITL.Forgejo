@@ -31,6 +31,23 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+
+def read_secret_file(path, default=None):
+    # Secret *values* (passwords, tokens) are mounted files, not env vars - env vars are
+    # visible via /proc/<pid>/environ to anyone with exec access, inherited by child
+    # processes, and often leak into crash dumps/error-reporting tools that log the whole
+    # environment. A mounted file avoids those incidental-leak vectors. This is not a
+    # privilege-boundary fix - anyone with pods/exec into this container can read the file
+    # just as easily (see execHardening in values.yaml for the actual exec-privilege work).
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        if default is not None:
+            return default
+        raise
+
+
 CR_NAMESPACE = os.environ["CR_NAMESPACE"]
 FORGEJO_NAMESPACE = os.environ["FORGEJO_NAMESPACE"]
 FORGEJO_RELEASE_NAME = os.environ["FORGEJO_RELEASE_NAME"]
@@ -38,8 +55,8 @@ KEYCLOAK_NAMESPACE = os.environ["KEYCLOAK_NAMESPACE"]
 KEYCLOAK_CR_NAME = os.environ["KEYCLOAK_CR_NAME"]
 KEYCLOAK_REALM = os.environ["KEYCLOAK_REALM"]
 KEYCLOAK_URL = os.environ["KEYCLOAK_URL"].rstrip("/")
-FORGEJO_ADMIN_USER = os.environ["FORGEJO_ADMIN_USER"]
-FORGEJO_ADMIN_PASS = os.environ["FORGEJO_ADMIN_PASS"]
+FORGEJO_ADMIN_USER = read_secret_file("/var/run/secrets/creds/username")
+FORGEJO_ADMIN_PASS = read_secret_file("/var/run/secrets/creds/password")
 ADMIN_SECRET_NAME = os.environ["ADMIN_SECRET_NAME"]
 # Optional - only read if some CR actually has spec.configureGithub: true. Secret lives in
 # FORGEJO_NAMESPACE (this Job's own namespace), key "token": a GitHub PAT (classic, "repo"
@@ -52,7 +69,7 @@ GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
 # K8s exec RBAC at all, see execHardening in values.yaml.
 EXEC_STRATEGY = os.environ.get("EXEC_STRATEGY", "exec")
 EXEC_SHIM_URL = os.environ.get("EXEC_SHIM_URL", "")
-EXEC_SHIM_TOKEN = os.environ.get("EXEC_SHIM_TOKEN", "")
+EXEC_SHIM_TOKEN = read_secret_file("/var/run/secrets/exec-shim/token", default="")
 
 FORGEJO_BASE = f"http://{FORGEJO_RELEASE_NAME}-http.{FORGEJO_NAMESPACE}.svc.cluster.local:3000"
 MAPPER_NAME = "forgejo-audience"

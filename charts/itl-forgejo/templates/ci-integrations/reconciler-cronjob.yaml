@@ -78,16 +78,6 @@ spec:
                   value: {{ .Values.ciIntegrationDefaults.realm | quote }}
                 - name: KEYCLOAK_URL
                   value: {{ .Values.ciIntegrationDefaults.keycloakUrl | quote }}
-                - name: FORGEJO_ADMIN_USER
-                  valueFrom:
-                    secretKeyRef:
-                      name: forgejo-ci-integration-reconciler-secret
-                      key: username
-                - name: FORGEJO_ADMIN_PASS
-                  valueFrom:
-                    secretKeyRef:
-                      name: forgejo-ci-integration-reconciler-secret
-                      key: password
                 - name: ADMIN_SECRET_NAME
                   value: {{ .Values.ciIntegrationDefaults.adminSecretName | quote }}
                 - name: GITHUB_TOKEN_SECRET_NAME
@@ -97,11 +87,6 @@ spec:
                 {{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}
                 - name: EXEC_SHIM_URL
                   value: "http://{{ .Release.Name }}-exec-shim.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.execHardening.shim.port }}"
-                - name: EXEC_SHIM_TOKEN
-                  valueFrom:
-                    secretKeyRef:
-                      name: forgejo-exec-shim-token
-                      key: token
                 {{- end }}
               volumeMounts:
                 - name: scripts
@@ -109,10 +94,26 @@ spec:
                   readOnly: true
                 - name: shared
                   mountPath: /shared
+                - name: creds
+                  mountPath: /var/run/secrets/creds
+                  readOnly: true
+                {{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}
+                - name: exec-shim-token
+                  mountPath: /var/run/secrets/exec-shim
+                  readOnly: true
+                {{- end }}
           volumes:
             - name: scripts
               configMap:
                 name: {{ .Release.Name }}-ci-integration-reconciler
             - name: shared
               emptyDir: {}
+            - name: creds
+              secret:
+                secretName: forgejo-ci-integration-reconciler-secret
+            {{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}
+            - name: exec-shim-token
+              secret:
+                secretName: forgejo-exec-shim-token
+            {{- end }}
 {{- end }}
