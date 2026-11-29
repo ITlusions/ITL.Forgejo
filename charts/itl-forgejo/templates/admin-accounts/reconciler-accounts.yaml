@@ -1,18 +1,12 @@
-# Each scheduled reconciler (ci-integration-reconciler, org-rbac-reconciler) authenticates to
-# Forgejo as its own dedicated admin account, not a shared one - if one reconciler's credential
-# ever needs rotating or revoking, it doesn't take the other down, and audit logs/activity
-# (forgejo admin user list, failed-login logs) show which reconciler did what. Both the
-# Secret (random password, generated once, stable across upgrades - same `lookup` trick as
-# admin-secret.yaml) and the Forgejo account itself (a post-install/post-upgrade hook Job,
-# same shape as forgejo-bot-account-job.yaml but with --admin and a fixed --password instead
-# of --random-password, so it matches the Secret) are declared here - a full redeploy from
-# scratch (disaster recovery) recreates both with no manual step.
+# Each reconciler authenticates as its own dedicated admin account, not a shared one - a
+# leaked/rotated credential doesn't take the other down, and activity logs show which
+# reconciler did what. Secret (random password, stable via `lookup`, like admin-secret.yaml)
+# and account (bootstrap Job, --admin + fixed --password matching the Secret) both declared
+# here - a full redeploy recreates both with no manual step.
 {{- if .Values.ciIntegrationController.enabled }}
-# Unconditional on execHardening, unlike reconciler-rbac.yaml's own pods/exec grant - this
-# one-time bootstrap Job always needs to `kubectl exec` to create the account in the first
-# place, regardless of which strategy (if any) later narrows the ongoing CronJob reconciler's
-# own exec usage. Dropping it under "shim" would otherwise break this Job, since it shares the
-# same ServiceAccount.
+# Unconditional on execHardening - this bootstrap Job always needs `kubectl exec` to create
+# the account, regardless of strategy. Dropping it under "shim" would break this Job, since
+# it shares the reconciler's own ServiceAccount.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

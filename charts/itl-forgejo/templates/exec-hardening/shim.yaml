@@ -1,10 +1,8 @@
 {{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}
-# The "shim" exec-hardening strategy (see docs/7-applications/7.1.3-security-hardening.md):
-# this Deployment is the ONLY thing left holding `pods/exec` + `apps/deployments:get` on the
-# Forgejo Deployment. ci-integration-reconciler and org-rbac-reconciler lose that grant
-# entirely (see their own reconciler-rbac.yaml files) and instead call this shim's two HTTP
-# endpoints - its own code is the allowlist, not a general-purpose exec grant handed to two
-# reconcilers with otherwise-unrelated jobs.
+# "shim" exec-hardening strategy (docs/7-applications/7.1.3-security-hardening.md): this
+# Deployment is the only thing left holding `pods/exec`/`apps/deployments:get` on Forgejo.
+# Both reconcilers lose that grant (see their reconciler-rbac.yaml) and call its two HTTP
+# endpoints instead - its own code is the allowlist, not a broad grant on two reconcilers.
 {{- $existingToken := lookup "v1" "Secret" .Release.Namespace "forgejo-exec-shim-token" }}
 apiVersion: v1
 kind: Secret
