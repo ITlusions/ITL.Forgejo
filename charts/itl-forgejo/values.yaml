@@ -41,31 +41,12 @@ organizations: []
 #     fullName: "ITlusions"
 #     visibility: private   # public, limited, or private
 
-# One entry per CI consumer that needs to publish packages to Forgejo via a short-lived
-# Keycloak token instead of a static PAT (Authorized Integration, Forgejo 17.0.0+ - across
-# keycloak-ci-client.yaml, forgejo-authorized-integration-job.yaml,
-# keycloak-audience-mapper-job.yaml and seed-ci-bot-membership-job.yaml). Each entry is fully
-# independent: its own Keycloak client, Forgejo bot account/org/team, and audience mapper, so
-# adding a second GitHub repo/project as a CI consumer is just a second list entry, never a
-# change to an existing one's resources.
-#
-# No serviceAccountRoles on any of these Keycloak clients, on purpose: an earlier attempt at a
-# *different* client (a scoped Keycloak-admin-automation account, since abandoned) hit an
-# unexplained 401 from the Keycloak Operator specifically when serviceAccountRoles was set.
-# None of these clients ever need a Keycloak role at all - they only do client_credentials to
-# get a token for Forgejo, and Forgejo (not Keycloak) is what actually grants them anything, via
-# the Authorized Integration's scope/claim rules. Skipping the field avoids relying on Operator
-# behaviour that's already shown to be broken (or at least unconfirmed) for it.
-#
-# Everything below is zero-touch across one `helm upgrade`: forgejo-bot-account-job.yaml
-# creates forgejoUsername if it doesn't exist yet, seed-ci-bot-membership-job.yaml handles
-# org/team membership, forgejo-authorized-integration-job.yaml creates the Authorized
-# Integration and writes its generated `audience` into a ConfigMap, and
-# keycloak-audience-mapper-job.yaml mounts that ConfigMap directly to set the matching mapper -
-# all four run as ordered hooks in the same upgrade. No audience value to copy by hand anymore,
-# and no second upgrade round. The only thing an operator picks is this entry's fields below;
-# wiring the resulting KEYCLOAK_CI_CLIENT_ID/KEYCLOAK_CI_CLIENT_SECRET into GitHub itself stays
-# a manual step for now - see docs/1-ci-integrations/1.3-onboarding-values.md.
+# CI integrations, path 1 of 2: a values.yaml list, driven by Helm hooks in the same
+# `helm upgrade` (bot account -> Keycloak client -> org/team membership -> Authorized
+# Integration -> audience mapper). Each entry is fully independent - adding one never touches
+# another's resources. No serviceAccountRoles on any of these Keycloak clients: Forgejo (not
+# Keycloak) is what grants them anything, via the Authorized Integration's scope/claim rules.
+# Full docs: docs/1-ci-integrations/ (1.1 overview, 1.3 this path's onboarding steps).
 ciIntegrations:
   - clientId: spotinfo-ci
     forgejoUsername: spotinfo-ci-bot
@@ -78,66 +59,32 @@ ciIntegrations:
 #   teamName: ci-publishers
 #   scope: write:package
 
-# Shared across every ciIntegrations entry - same Keycloak realm/instance, same Forgejo
-# instance, so there's nothing per-integration to configure here.
+# Shared across every ciIntegrations/ciIntegrationInstances entry.
 ciIntegrationDefaults:
   keycloakCRName: itl-keycloak
   keycloakNamespace: itl-keycloak
   realm: itlusions
   keycloakUrl: "https://sts.itlusions.com"
-  # NOT itl-keycloak-admin (the Operator's own bootstrap secret) - confirmed by direct testing
-  # that its client_credentials token only ever carries scope "profile email", never anything
-  # that either Admin REST API (classic /admin/realms/... or the client-admin-api:v2 preview
-  # feature's /admin/api/.../clients/v2) accepts, on *any* path (public ingress and the
-  # in-cluster Service both gave 401). How the Operator itself authenticates with that same
-  # secret remains unclear, but it is not replicable with plain REST calls.
-  #
-  # adminSecretName must instead point at a Secret created via Keycloak's own
-  # `kc.sh bootstrap-admin service` (same category of action as Forgejo's `admin user create` -
-  # direct, server-side, no admin REST API needed to create it, sidestepping the chicken-and-egg
-  # problem entirely). Confirmed working: a client_credentials token from such an account
-  # carries scope "profile email kc-admin-api" and gets HTTP 200 from both Admin APIs. One-time
-  # manual step, not managed by this chart:
-  #   kubectl exec -n itl-keycloak itl-keycloak-0 -- sh -c \
-  #     "export GEN_SECRET=<random>; /opt/keycloak/bin/kc.sh bootstrap-admin service \
-  #      --client-id ci-bootstrap-admin --client-secret:env GEN_SECRET \
-  #      --http-management-port=9002 --no-prompt"
-  # (a nonstandard --http-management-port is required - the default 9000 collides with the
-  # already-running server in the same pod), then store client-id/client-secret as a Secret
-  # named adminSecretName with keys "client-id"/"client-secret" in keycloakNamespace.
+  # NOT itl-keycloak-admin (the Operator's own secret - its tokens never carry a scope either
+  # Admin REST API accepts, confirmed by testing). Must instead be a Secret
+  # (keys client-id/client-secret) from Keycloak's own `kc.sh bootstrap-admin service`, run
+  # once by hand - see docs/1-ci-integrations/1.2-security.md for the exact command and why.
   adminSecretName: ci-bootstrap-admin-secret
-
-  # Only needed when some CIIntegration/ciIntegrationInstances entry sets
-  # configureGithub: true (default false - see ciIntegrationInstances below). A Secret in this
-  # chart's own namespace (forgejo), key "token": a GitHub PAT (classic, "repo" scope) or
-  # fine-grained PAT with Secrets:write on the target repos - reaches outside the cluster to
-  # write KEYCLOAK_CI_CLIENT_ID/SECRET onto a GitHub repo via the gh CLI, so treat it with the
-  # same care as any credential that can modify another repo's CI config. Empty/unset is fine
-  # as long as no entry opts in - the reconciler only reads this when it needs to.
+  # Only needed if some entry sets configureGithub: true (default false). A Secret (key
+  # "token") in this chart's own namespace: a GitHub PAT that can write repo secrets - see
+  # docs/1-ci-integrations/1.6-github-automation.md. Unset is fine until something opts in.
   githubTokenSecretName: ""
 
-# CRD-driven alternative to the ciIntegrations list above - exists *alongside* it, not instead
-# of it. Onboarding a repo here is one entry in ciIntegrationInstances below + `helm upgrade` -
-# no static per-repo manifest to write (templates/ci-integrations/ci-integration-instances.yaml
-# renders one CIIntegration CR per entry). A CR can also be applied completely outside this
-# chart (kubectl apply -f -, any namespace/name) when that's more convenient - the schema is
-# ciintegration-crd.yaml either way.
-#
-# ci-integration-reconciler-cronjob.yaml reconciles every CIIntegration resource in this
-# namespace on `schedule` below - the exact same five idempotent steps the ciIntegrations list
-# drives via Helm hooks (bot account, Keycloak client, org/team membership, Authorized
-# Integration, audience mapper), just driven by the CRD instead of by `helm upgrade`. This is
-# scheduled reconciliation, not a live watch - see docs/1-ci-integrations/1.4-onboarding-crd.md for
-# why, and for how to trigger one run immediately instead of waiting for `schedule`.
+# CI integrations, path 2 of 2: a CIIntegration CRD, reconciled on a schedule
+# (ci-integration-reconciler-cronjob.yaml) instead of by `helm upgrade` - same end state as
+# path 1. See docs/1-ci-integrations/1.4-onboarding-crd.md and 1.5-reconciler-internals.md.
 ciIntegrationController:
   enabled: true
   schedule: "*/5 * * * *"
 
-# The actual CIIntegration instances - one list entry per CI consumer, rendered into a real
-# CIIntegration CR each by templates/ci-integrations/ci-integration-instances.yaml. This is
-# what replaces hand-writing a static CR manifest per repo: migrating a new repo onto the CRD
-# path is just one entry here + `helm upgrade` (which applies the resulting CRs - the scheduled
-# reconciler above then does the actual work, independent of any later helm upgrade).
+# One entry per CI consumer onboarded via the CRD path - rendered into a real CIIntegration CR
+# each by templates/ci-integrations/ci-integration-instances.yaml. Migrating a repo here is one
+# entry + `helm upgrade`; the scheduled reconciler then does the actual work.
 ciIntegrationInstances:
   - name: itl-controlplane-sdk-ci
     clientId: itl-controlplane-sdk-ci
@@ -184,23 +131,18 @@ ciIntegrationInstances:
 #   repoProvider: github
 #   repoOrg: AnotherOrg
 #   repoName: another-project
-#   configureGithub: false   # true also sets KEYCLOAK_CI_CLIENT_ID/SECRET on repoOrg/repoName
-#                             # via gh - needs ciIntegrationDefaults.githubTokenSecretName set.
-#                             # Off by default: this is the one step that writes outside this
-#                             # cluster, to a repo this chart doesn't own.
+#   configureGithub: false   # true also sets the GitHub secrets via gh - see 1.6-github-automation.md
 
-# Who, beyond cluster-admins (always allowed), may create/edit/delete CIIntegration resources -
-# see ci-integration-admin-rbac.yaml for why this is a separate ClusterRole rather than piggy-
-# backing on whatever RBAC already governs this namespace. Empty by default: nobody extra.
-# kind is "User", "Group", or "ServiceAccount" (ServiceAccount entries also take a namespace,
-# defaulting to this release's namespace if omitted).
+# Who, beyond cluster-admins, may create/edit/delete CIIntegration resources - a dedicated
+# ClusterRole (ci-integration-admin-rbac.yaml), not aggregated into edit/admin, so this always
+# needs an explicit grant here. Empty by default. kind: User | Group | ServiceAccount
+# (ServiceAccount also takes a namespace, default this release's). See 1.7-access-control.md.
 ciIntegrationAdmins: []
 # ciIntegrationAdmins:
 #   - kind: Group
 #     name: itlusions:ci-integration-admins
 
-# Same idea, read-only (get/list/watch a CIIntegration's spec and .status, e.g. to see whether
-# an onboarding actually reached phase Ready - no create/update/delete).
+# Same, read-only (no create/update/delete).
 ciIntegrationViewers: []
 # ciIntegrationViewers:
 #   - kind: Group
