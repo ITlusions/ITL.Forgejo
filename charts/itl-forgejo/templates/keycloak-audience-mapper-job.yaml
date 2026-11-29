@@ -1,10 +1,13 @@
 {{- if .Values.ciIntegrations }}
-# One-time step per ciIntegrations entry: sets the audience protocol mapper the Forgejo
-# Authorized Integration requires on that entry's Keycloak client (see keycloak-ci-client.yaml
-# and forgejo-authorized-integration-job.yaml for the two steps this depends on). An entry's Job
-# only runs once its audienceClaimValue is set - leave it empty until that entry's
-# authorized-integration Job's logs have given you the value. The ConfigMap is shared (same
-# script for every entry); only the Jobs are per-entry.
+# Per ciIntegrations entry: sets the audience protocol mapper the Forgejo Authorized
+# Integration requires on that entry's Keycloak client (see keycloak-ci-client.yaml and
+# forgejo-authorized-integration-job.yaml for the two steps this depends on). Runs
+# unconditionally every upgrade - idempotent (see set_audience_mapper.py), and the value it
+# needs is mounted straight from the ConfigMap forgejo-authorized-integration-job.yaml wrote in
+# the *same* helm upgrade (hook-weight 7, before this Job's 8) - no manual step, no second
+# `helm upgrade` round, and no RBAC needed in this Job's own pod: a configMap volume is
+# resolved by the kubelet when the pod starts, not by anything this Job's own ServiceAccount
+# needs permission for.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -14,15 +17,11 @@ data:
   set_audience_mapper.py: |
 {{ .Files.Get "files/set_audience_mapper.py" | indent 4 }}
 {{- range .Values.ciIntegrations }}
-{{- if .audienceClaimValue }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  # Re-run whenever this entry's audienceClaimValue changes, so a later correction isn't
-  # silently skipped as "already ran" (Jobs are immutable) - a plain re-upgrade with the same
-  # value is a no-op retry of an idempotent script, which is fine.
-  name: {{ $.Release.Name }}-{{ .clientId }}-audience-mapper-{{ .audienceClaimValue | sha256sum | trunc 8 }}
+  name: {{ $.Release.Name }}-{{ .clientId }}-audience-mapper
   namespace: {{ $.Values.ciIntegrationDefaults.keycloakNamespace }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
@@ -39,7 +38,7 @@ spec:
       containers:
         - name: set-audience-mapper
           image: python:3.12-slim
-          command: ["python", "/scripts/set_audience_mapper.py"]
+          command: ["sh", "-c", "export AUDIENCE_CLAIM_VALUE=\"$(cat /audience/audience)\" && exec python /scripts/set_audience_mapper.py"]
           env:
             - name: KEYCLOAK_URL
               value: {{ $.Values.ciIntegrationDefaults.keycloakUrl | quote }}
@@ -57,16 +56,19 @@ spec:
                   key: client-secret
             - name: TARGET_CLIENT_ID
               value: {{ .clientId | quote }}
-            - name: AUDIENCE_CLAIM_VALUE
-              value: {{ .audienceClaimValue | quote }}
           volumeMounts:
             - name: script
               mountPath: /scripts
+              readOnly: true
+            - name: audience
+              mountPath: /audience
               readOnly: true
       volumes:
         - name: script
           configMap:
             name: {{ $.Release.Name }}-set-audience-mapper
-{{- end }}
+        - name: audience
+          configMap:
+            name: {{ $.Release.Name }}-{{ .clientId }}-audience
 {{- end }}
 {{- end }}

@@ -1,0 +1,47 @@
+{{- if .Values.ciIntegrations }}
+# Ensures, per ciIntegrations entry, that its Forgejo bot account exists - idempotent: checks
+# `forgejo admin user list` first rather than relying on `admin user create` to fail cleanly on
+# a duplicate, since the generated password on a real duplicate attempt would be thrown away
+# anyway and there is no point generating one. The only thing left to do by hand for a new
+# integration is choosing its name - see docs/1-ci-integrations/1.2-adding-a-ci-integration.md.
+{{- range .Values.ciIntegrations }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $.Release.Name }}-{{ .clientId }}-bot-account
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-bot-account-job
+    spec:
+      serviceAccountName: {{ $.Release.Name }}-ci-integration-exec
+      restartPolicy: Never
+      containers:
+        - name: ensure-bot-account
+          image: alpine/kubectl:1.37.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              USERNAME="{{ .forgejoUsername }}"
+              if kubectl exec -n {{ $.Release.Namespace }} deploy/{{ $.Release.Name }} -- \
+                   forgejo admin user list | awk 'NR>1 {print $2}' | grep -qx "$USERNAME"; then
+                echo "Forgejo account $USERNAME already exists, skipping"
+              else
+                kubectl exec -n {{ $.Release.Namespace }} deploy/{{ $.Release.Name }} -- \
+                  forgejo admin user create \
+                    --username "$USERNAME" \
+                    --email "$USERNAME@itlusions.com" \
+                    --random-password --must-change-password=false
+                echo "Created Forgejo account $USERNAME (its generated password is never used - this account only ever authenticates via the Authorized Integration)"
+              fi
+{{- end }}
+{{- end }}

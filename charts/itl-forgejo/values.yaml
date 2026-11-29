@@ -57,25 +57,26 @@ organizations: []
 # the Authorized Integration's scope/claim rules. Skipping the field avoids relying on Operator
 # behaviour that's already shown to be broken (or at least unconfirmed) for it.
 #
-# audienceClaimValue stays empty until its authorizedIntegration Job has run once - read the
-# generated `audience` value from `kubectl logs job/<release>-<clientId>-authorized-integration`,
-# set it here, then `helm upgrade` again so the matching entry's audience-mapper Job can run.
-#
-# forgejoUsername must be an existing Forgejo account (`forgejo admin user create` - no CRD or
-# API shortcut for this, has to be done once by hand per integration).
+# Everything below is zero-touch across one `helm upgrade`: forgejo-bot-account-job.yaml
+# creates forgejoUsername if it doesn't exist yet, seed-ci-bot-membership-job.yaml handles
+# org/team membership, forgejo-authorized-integration-job.yaml creates the Authorized
+# Integration and writes its generated `audience` into a ConfigMap, and
+# keycloak-audience-mapper-job.yaml mounts that ConfigMap directly to set the matching mapper -
+# all four run as ordered hooks in the same upgrade. No audience value to copy by hand anymore,
+# and no second upgrade round. The only thing an operator picks is this entry's fields below;
+# wiring the resulting KEYCLOAK_CI_CLIENT_ID/KEYCLOAK_CI_CLIENT_SECRET into GitHub itself stays
+# a manual step for now - see docs/1-ci-integrations/1.2-adding-a-ci-integration.md.
 ciIntegrations:
   - clientId: spotinfo-ci
     forgejoUsername: spotinfo-ci-bot
     org: SPOTinfo
     teamName: ci-publishers
     scope: write:package
-    audienceClaimValue: "u:5:a51ecca9-5168-4dd1-89d0-75fec35b648f"
 # - clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
 #   org: AnotherOrg
 #   teamName: ci-publishers
 #   scope: write:package
-#   audienceClaimValue: ""
 
 # Shared across every ciIntegrations entry - same Keycloak realm/instance, same Forgejo
 # instance, so there's nothing per-integration to configure here.

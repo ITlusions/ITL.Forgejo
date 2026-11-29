@@ -1,0 +1,70 @@
+{{- if .Values.ciIntegrations }}
+# Shared by forgejo-bot-account-job.yaml and forgejo-authorized-integration-job.yaml - both
+# exec into the running Forgejo pod, and the latter also writes the generated `audience` value
+# into a ConfigMap in the Keycloak namespace (read back by keycloak-audience-mapper-job.yaml as
+# a plain volume mount, which needs no RBAC of its own).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-ci-integration-exec
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-integration-exec
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-integration-exec
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-integration-exec
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-integration-exec
+  apiGroup: rbac.authorization.k8s.io
+---
+# Cross-namespace: this Role+RoleBinding pair lives in the Keycloak namespace (where the
+# audience ConfigMaps belong, alongside the Keycloak clients), but its subject is the
+# ServiceAccount above, which lives in Forgejo's namespace - a RoleBinding may name a
+# ServiceAccount from any namespace, since RBAC authorization only cares about the calling
+# identity, not where the calling pod happens to run.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-integration-audience-cm
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "create", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-integration-audience-cm
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-integration-exec
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-integration-audience-cm
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
