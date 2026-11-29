@@ -1,0 +1,77 @@
+{{- if .Values.ciIntegrationController.enabled }}
+# Locks down who can create/edit/delete CIIntegration resources, beyond cluster-admins (who
+# always can via cluster-admin). This ClusterRole is deliberately plain - no
+# rbac.authorization.k8s.io/aggregate-to-{view,edit,admin} label - so it is never implicitly
+# picked up by the cluster's built-in edit/admin ClusterRoles. Granting someone this access
+# always requires an explicit RoleBinding (via ciIntegrationAdmins below, or a hand-written
+# one), so broadening namespace-edit access for something unrelated can never silently also
+# grant the right to mint a new Keycloak client + Forgejo bot account with package-write.
+#
+# A CIIntegration is a meaningfully privileged object to be able to create - see
+# docs/1-ci-integrations/1.2-security.md - so this stays separate from whatever RBAC already
+# governs this namespace's other resources, rather than reusing it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ci-integration-operator
+rules:
+  - apiGroups: ["ci.itl.io"]
+    resources: ["ciintegrations"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["ci.itl.io"]
+    resources: ["ciintegrations/status"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ci-integration-viewer
+rules:
+  - apiGroups: ["ci.itl.io"]
+    resources: ["ciintegrations", "ciintegrations/status"]
+    verbs: ["get", "list", "watch"]
+{{- if .Values.ciIntegrationAdmins }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-integration-operators
+  namespace: {{ .Release.Namespace }}
+subjects:
+  {{- range .Values.ciIntegrationAdmins }}
+  - kind: {{ .kind }}
+    name: {{ .name }}
+    {{- if eq .kind "ServiceAccount" }}
+    namespace: {{ .namespace | default $.Release.Namespace }}
+    {{- else }}
+    apiGroup: rbac.authorization.k8s.io
+    {{- end }}
+  {{- end }}
+roleRef:
+  kind: ClusterRole
+  name: ci-integration-operator
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
+{{- if .Values.ciIntegrationViewers }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-integration-viewers
+  namespace: {{ .Release.Namespace }}
+subjects:
+  {{- range .Values.ciIntegrationViewers }}
+  - kind: {{ .kind }}
+    name: {{ .name }}
+    {{- if eq .kind "ServiceAccount" }}
+    namespace: {{ .namespace | default $.Release.Namespace }}
+    {{- else }}
+    apiGroup: rbac.authorization.k8s.io
+    {{- end }}
+  {{- end }}
+roleRef:
+  kind: ClusterRole
+  name: ci-integration-viewer
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
+{{- end }}

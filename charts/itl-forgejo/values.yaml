@@ -189,6 +189,23 @@ ciIntegrationInstances:
 #                             # Off by default: this is the one step that writes outside this
 #                             # cluster, to a repo this chart doesn't own.
 
+# Who, beyond cluster-admins (always allowed), may create/edit/delete CIIntegration resources -
+# see ci-integration-admin-rbac.yaml for why this is a separate ClusterRole rather than piggy-
+# backing on whatever RBAC already governs this namespace. Empty by default: nobody extra.
+# kind is "User", "Group", or "ServiceAccount" (ServiceAccount entries also take a namespace,
+# defaulting to this release's namespace if omitted).
+ciIntegrationAdmins: []
+# ciIntegrationAdmins:
+#   - kind: Group
+#     name: itlusions:ci-integration-admins
+
+# Same idea, read-only (get/list/watch a CIIntegration's spec and .status, e.g. to see whether
+# an onboarding actually reached phase Ready - no create/update/delete).
+ciIntegrationViewers: []
+# ciIntegrationViewers:
+#   - kind: Group
+#     name: itlusions:developers
+
 # Redirects every non-canonical ingress host to canonicalHost instead
 # of each one independently serving the same content - see
 # templates/redirect.yaml. hosts here must stay in sync with
