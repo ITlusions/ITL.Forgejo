@@ -1,10 +1,15 @@
 {{- if .Values.uiDensity.enabled }}
-# Scales the whole Forgejo UI down (CSS zoom, not a root font-size override, so layout stays
-# correct instead of just shrinking text inside unchanged-size boxes) - closer to GitHub's more
-# compact density. Injected via custom/templates/custom/header.tmpl, the documented Gitea/Forgejo
-# extension point included in every page's <head> (unlike templates/home.tmpl - mounted the same
-# way by customHomepage above - which only ever renders for signed-out visitors). Inlined here,
-# not a files/ asset, so .Values.uiDensity.scale actually gets Helm-interpolated.
+# Scales the whole Forgejo UI via CSS zoom - closer to GitHub's more compact density. Injected
+# via custom/templates/custom/header.tmpl, the documented Gitea/Forgejo extension point
+# included in every page's <head> (unlike templates/home.tmpl - mounted the same way by
+# customHomepage above - which only ever renders for signed-out visitors). Inlined here, not a
+# files/ asset, so .Values.uiDensity.scale actually gets Helm-interpolated.
+#
+# scale: 100 (= disabled) confirmed 2026-11-30: at 80 the repo file-list table left a blank gap
+# on the right - the vendored github-theme CSS (githubTheme below) uses raw `vw` units in a
+# few places (100vw/18vw/40vw), which don't scale with `zoom` the way `%`/rem-based layout does,
+# so those boxes stay sized to the real viewport while everything else shrinks. Fixing this for
+# real means switching those specific rules to a zoom-safe unit, not just picking a value here.
 apiVersion: v1
 kind: ConfigMap
 metadata:

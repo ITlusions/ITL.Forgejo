@@ -19,7 +19,7 @@
 # change).
 uiDensity:
   enabled: true
-  scale: 80
+  scale: 100
 
 # githubTheme: vendors a GitHub-look theme (github-light/dark/auto/soft-dark) from
 # github.com/whereareiam/forgejo-github-theme - adds the files and the THEMES entries below;
