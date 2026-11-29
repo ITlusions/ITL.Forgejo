@@ -42,16 +42,16 @@ unconfigured, which is fine for a quick try-out. `values.yaml` here wires
 Postgres to an external instance (upstream explicitly says the
 in-memory/SQLite defaults are "not recommended for production use"), but
 uses **Redis deployed in-cluster by this chart itself**
-(`templates/redis.yaml`, gated by `redis.enabled`, default `true`) — a
+(`templates/core/redis.yaml`, gated by `redis.enabled`, default `true`) — a
 single-replica Deployment+PVC+Service, no external Redis needed. Forgejo's
 Redis load (cache/session/queue for one instance) doesn't need HA or a
 managed service.
 
 | Need | Source | Values.yaml key |
 |---|---|---|
-| PostgreSQL | In-cluster CNPG `Cluster`, bundled with this chart (`templates/cnpg-cluster.yaml`) — needs the CNPG operator already installed cluster-wide, see `itl.cnpg/operator` | `postgresql.*` (works out of the box — CNPG auto-creates the `forgejo` db/user and a `forgejo-db-app` Secret, nothing to provision by hand) |
+| PostgreSQL | In-cluster CNPG `Cluster`, bundled with this chart (`templates/core/postgres.yaml`) — needs the CNPG operator already installed cluster-wide, see `itl.cnpg/operator` | `postgresql.*` (works out of the box — CNPG auto-creates the `forgejo` db/user and a `forgejo-db-app` Secret, nothing to provision by hand) |
 | Redis (cache/session/queue) | In-cluster, bundled with this chart | `redis.*` (works out of the box — nothing to provision) |
-| Admin user | Auto-generated on first install (`templates/admin-secret.yaml`) | `adminSecret.*` — password is random, generated once and kept stable across upgrades |
+| Admin user | Auto-generated on first install: a chart-managed `Secret` + a post-install `Job` that creates the matching Forgejo account (`templates/admin-accounts/admin-account.yaml`) — no manual CLI step, no hand-typed password anywhere | `adminSecret.*` — username defaults to `itl-forgejo-admin-bot` (a dedicated service account, not a personal login), password is random, generated once and kept stable across upgrades |
 
 The DB password is injected via `gitea.additionalConfigFromEnvs` (rendered
 as `GITEA__DATABASE__PASSWD`, sourced from CNPG's own `forgejo-db-app`
@@ -64,13 +64,14 @@ in-cluster-only, unexposed service).
 ## Prerequisites
 
 - The CNPG operator installed cluster-wide first (see `itl.cnpg/operator`)
-  — `templates/cnpg-cluster.yaml` here needs the `Cluster` CRD to exist.
+  — `templates/core/postgres.yaml` here needs the `Cluster` CRD to exist.
 - Traefik ingress controller + cert-manager with a working
   `letsencrypt-issuer` `ClusterIssuer` (already in place cluster-wide,
   same as `itl.website` / `rustdesk-server` / `ITL.Gitlab`)
 
-Nothing else to create by hand - both the admin password and the database
-credentials are generated automatically on first install.
+Nothing else to create by hand - the admin account, the database
+credentials, and every reconciler's own dedicated service account are generated
+and provisioned automatically on first install.
 
 ## Install
 
@@ -82,6 +83,21 @@ helm upgrade --install forgejo . \
   --timeout 600s
 ```
 
+First install does more than start the Forgejo pod - post-install `Job`s (ordered via Helm
+hook weights) create the admin account and the two reconcilers' own accounts, then the
+`ci-integration-reconciler` and `org-rbac-reconciler` `CronJob`s start running on their
+5-minute schedules (`ciIntegrationController.enabled` / `orgRbacController.enabled`, both
+default `true`). With no `ciIntegrationInstances`/`orgRbacInstances`/`ciIntegrations` entries
+yet, they have nothing to reconcile and just no-op - add entries to onboard a repo's CI or a
+new org (see [`docs/1-ci-integrations/`](docs/1-ci-integrations/1.1-overview.md) and
+[`docs/4-org-rbac/`](docs/4-org-rbac/4.1-overview.md)).
+
+`execHardening.enabled: true` / `strategy: "shim"` is the chart default - a small internal
+proxy Deployment is the only thing holding `pods/exec` into the Forgejo pod, instead of
+granting it directly to both reconcilers (see
+[`docs/5-exec-hardening/`](docs/5-exec-hardening/5.1-overview.md) if you want a different
+strategy, or none).
+
 ## What's overridden vs. upstream defaults
 
 See `charts/itl-forgejo/values.yaml` for the full annotated list — in short:
@@ -90,7 +106,7 @@ See `charts/itl-forgejo/values.yaml` for the full annotated list — in short:
   default `traefik`), `cert-manager.io/cluster-issuer: letsencrypt-issuer` annotation,
   `git.itlusions.com` only - the 3 other hosts (`git.dev.itlusions.com`, `git.itlusions.nl`,
   `git.dev.itlusions.nl`) 301-redirect here instead of independently serving the same content
-  (see `redirectToCanonical.*` and `templates/redirect.yaml` /
+  (see `redirectToCanonical.*` and `templates/core/redirect.yaml` /
   [`docs/2-chart-resources/2.4-ingress-redirects.md`](docs/2-chart-resources/2.4-ingress-redirects.md))
 - `gitea.config.server.{DOMAIN,ROOT_URL,SSH_DOMAIN}` → matches the ingress host
 - `gitea.config.database` → in-cluster CNPG Postgres (see `postgresql.*`
@@ -111,12 +127,20 @@ See `charts/itl-forgejo/values.yaml` for the full annotated list — in short:
 kubectl get pods -n forgejo
 kubectl get ingress -n forgejo
 kubectl get certificate -n forgejo
+kubectl get jobs -n forgejo        # the account-bootstrap Jobs should all be Complete
 ```
 
 Retrieve the auto-generated admin password:
 
 ```bash
 kubectl get secret forgejo-admin-secret -n forgejo -o jsonpath="{.data.password}" | base64 --decode
+```
+
+Confirm the admin account and both reconcilers' own accounts actually got created (not just
+their Secrets):
+
+```bash
+kubectl exec -n forgejo deploy/forgejo -- forgejo admin user list
 ```
 
 ## CI package publishing
