@@ -256,8 +256,15 @@ def ensure_signed_jwt_cert(client_id, cert_secret_name, cert_secret_key="tls.crt
     # Mirrors set_signed_jwt_cert.py's multipart upload - inlined here rather than imported
     # since the CRD-driven reconciler and the values.yaml-driven Job run in separate
     # containers/ConfigMaps with no shared Python path between them.
+    # A literal dot in the key name (the default, "tls.crt") must be backslash-escaped, or
+    # kubectl's jsonpath treats it as a nested path instead of one key and silently returns an
+    # empty string rather than an error - confirmed live (kubectl v1.36.1) that bracket-quoting
+    # ({.data['tls.crt']}), which works with many other JSONPath implementations, does NOT work
+    # here either; only {.data.tls\.crt} does. This was the actual cause of a 500 from
+    # Keycloak's upload-certificate endpoint earlier - an empty cert_pem was being POSTed.
+    escaped_key = cert_secret_key.replace(".", "\\.")
     cert_pem = kubectl("get", "secret", cert_secret_name, "-n", KEYCLOAK_NAMESPACE,
-                        "-o", f"jsonpath={{.data.{cert_secret_key}}}", input=None).strip()
+                        "-o", f"jsonpath={{.data.{escaped_key}}}", input=None).strip()
     import base64
     cert_pem = base64.b64decode(cert_pem).decode()
 
@@ -266,7 +273,14 @@ def ensure_signed_jwt_cert(client_id, cert_secret_name, cert_secret_key="tls.crt
     client_uuid = clients[0]["id"]
 
     _, existing = keycloak_admin("GET", f"/clients/{client_uuid}/certificates/jwt.credential", token)
-    if existing and existing.get("certificate") in cert_pem:
+    # Same normalization as set_signed_jwt_cert.py's identical check - Keycloak's stored
+    # `certificate` has no line breaks, a PEM file's base64 body does. Confirmed live this
+    # caused a spurious re-upload attempt (rejected by Keycloak with a 500) even when the
+    # certificate was actually already correct.
+    normalized_new = "".join(
+        line for line in cert_pem.splitlines() if "BEGIN CERTIFICATE" not in line and "END CERTIFICATE" not in line
+    )
+    if existing and existing.get("certificate") == normalized_new:
         return f"signed-JWT cert on {client_id} already matches"
 
     boundary = "----itlforgejo-signed-jwt-boundary"
@@ -405,31 +419,139 @@ def ensure_audience_mapper(client_id, audience, source_creator):
     return "audience mapper already correct"
 
 
-def ensure_github_secrets(client_id, repo_org, repo_name):
-    # Opt-in (spec.configureGithub: true) and off by default - this is the one step that
-    # reaches outside the cluster and writes to a repo this chart doesn't own. Uses the gh CLI
-    # itself (not a hand-rolled REST call) specifically so GitHub's required client-side
-    # libsodium sealing of secret values is handled by gh, not reimplemented here.
+def _gh_secrets_set(repo_org, repo_name, name_value_pairs):
+    # Shared by every configureGithub path (client-secret's KEYCLOAK_CI_CLIENT_ID/SECRET and
+    # signed-jwt's KEYCLOAK_CI_SIGNING_KEY below) - one tested gh CLI code path, not duplicated
+    # per auth strategy. Uses the gh CLI itself (not a hand-rolled REST call) specifically so
+    # GitHub's required client-side libsodium sealing of secret values is handled by gh, not
+    # reimplemented here.
     if not GITHUB_TOKEN_SECRET_NAME:
         raise RuntimeError(
             "spec.configureGithub is true but GITHUB_TOKEN_SECRET_NAME is not set - see "
             "ciIntegrationDefaults.githubTokenSecretName in values.yaml"
         )
     gh_token = read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")
-    client_secret = read_secret_key(f"{client_id}-client-secret", KEYCLOAK_NAMESPACE, "client-secret")
     repo = f"{repo_org}/{repo_name}"
     env = {**os.environ, "GH_TOKEN": gh_token}
 
-    for secret_name, value in (("KEYCLOAK_CI_CLIENT_ID", client_id),
-                                ("KEYCLOAK_CI_CLIENT_SECRET", client_secret)):
+    for secret_name, value in name_value_pairs:
         result = subprocess.run(
             ["gh", "secret", "set", secret_name, "--repo", repo, "--body", value],
             capture_output=True, text=True, env=env,
         )
         if result.returncode != 0:
             raise RuntimeError(f"gh secret set {secret_name} --repo {repo} failed: {result.stderr.strip()}")
+    return repo
 
+
+def ensure_github_secrets(client_id, repo_org, repo_name):
+    # Opt-in (spec.configureGithub: true) and off by default - this is the one step that
+    # reaches outside the cluster and writes to a repo this chart doesn't own.
+    client_secret = read_secret_key(f"{client_id}-client-secret", KEYCLOAK_NAMESPACE, "client-secret")
+    repo = _gh_secrets_set(repo_org, repo_name, [
+        ("KEYCLOAK_CI_CLIENT_ID", client_id),
+        ("KEYCLOAK_CI_CLIENT_SECRET", client_secret),
+    ])
     return f"set KEYCLOAK_CI_CLIENT_ID/SECRET on {repo} via gh"
+
+
+def _forgejo_secrets_set(repo_org, repo_name, name_value_pairs):
+    # Forgejo-provider equivalent of _gh_secrets_set - same "generate/read in-memory, write,
+    # discard, never persist" discipline, just a different target instance (this one, not
+    # GitHub) and REST instead of a CLI (Forgejo's Actions-secrets API has no official CLI the
+    # way gh wraps GitHub's, so a direct call is the normal way to do this here, not a
+    # workaround). Confirmed live (2026-11-30) via Forgejo's own swagger
+    # (/repos/{owner}/{repo}/actions/secrets/{secretname}, PUT with {"data": value}) and a real
+    # throwaway repo: write succeeds (201), and the secrets-list endpoint only ever returns
+    # {name, created_at} - no value, confirming these are write-only exactly like GitHub's,
+    # consistent with the earlier Forgejo-secrets-visibility research.
+    repo = f"{repo_org}/{repo_name}"
+    for secret_name, value in name_value_pairs:
+        status, _ = http(
+            "PUT", f"{FORGEJO_BASE}/api/v1/repos/{repo}/actions/secrets/{secret_name}",
+            auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS), body={"data": value},
+        )
+        if status not in (200, 201):
+            raise RuntimeError(f"PUT .../actions/secrets/{secret_name} on {repo} -> unexpected HTTP {status}")
+    return repo
+
+
+def ensure_forgejo_secrets(client_id, repo_org, repo_name):
+    # Forgejo-provider equivalent of ensure_github_secrets - same opt-in-via-configureForgejo
+    # reasoning as configureGithub (see reconcile()): this chart does not assume every
+    # repoProvider: forgejo integration wants its secrets auto-populated.
+    client_secret = read_secret_key(f"{client_id}-client-secret", KEYCLOAK_NAMESPACE, "client-secret")
+    repo = _forgejo_secrets_set(repo_org, repo_name, [
+        ("KEYCLOAK_CI_CLIENT_ID", client_id),
+        ("KEYCLOAK_CI_CLIENT_SECRET", client_secret),
+    ])
+    return f"set KEYCLOAK_CI_CLIENT_ID/SECRET on {repo} via Forgejo Actions-secrets API"
+
+
+def ensure_forgejo_signing_key(repo_org, repo_name, private_key_pem):
+    # Forgejo-provider equivalent of ensure_github_signing_key. The caller is responsible for
+    # discarding private_key_pem from its own memory immediately after this returns, same as
+    # the GitHub path.
+    repo = _forgejo_secrets_set(repo_org, repo_name, [("KEYCLOAK_CI_SIGNING_KEY", private_key_pem)])
+    return f"set KEYCLOAK_CI_SIGNING_KEY on {repo} via Forgejo Actions-secrets API"
+
+
+def generate_signed_jwt_keypair(client_id):
+    # Self-service path for authStrategy: signed-jwt + configureGithub: true with no
+    # pre-existing signedJwt.certSecretName - generates exactly the keypair shape
+    # docs/1-ci-integrations/1.9-signed-jwt-auth.md tells a human to run by hand
+    # (openssl req -x509 -newkey rsa:2048 ...), confirmed present in this Job's own
+    # python:3.12-slim image (/usr/bin/openssl, checked live). Uses a TemporaryDirectory so the
+    # private key is removed from disk the moment this function returns, success or failure -
+    # it is never written anywhere else, and the caller must discard its in-memory copy as soon
+    # as the GitHub write succeeds (see ensure_github_signing_key below).
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        key_path = os.path.join(tmp, "key.pem")
+        cert_path = os.path.join(tmp, "cert.pem")
+        result = subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-keyout", key_path, "-out", cert_path,
+             "-days", "365", "-nodes", "-subj", f"/CN={client_id}"],
+            capture_output=True, text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"openssl keypair generation for {client_id!r} failed: {result.stderr.strip()}")
+        with open(cert_path) as f:
+            cert_pem = f.read()
+        with open(key_path) as f:
+            key_pem = f.read()
+    return cert_pem, key_pem
+
+
+def ensure_signed_jwt_cert_secret(cert_secret_name, cert_pem):
+    # Creates the cert-only Secret the bring-your-own-cert path otherwise expects a human to
+    # have created themselves (see docs/1-ci-integrations/1.9-signed-jwt-auth.md's manual
+    # `kubectl create secret tls` step) - same shape, same tls.crt key, just automated.
+    secret_yaml = f"""
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {cert_secret_name}
+  namespace: {KEYCLOAK_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: forgejo
+    app.kubernetes.io/managed-by: ci-integration-reconciler
+type: kubernetes.io/tls
+stringData:
+  tls.crt: |
+{chr(10).join("    " + line for line in cert_pem.splitlines())}
+  tls.key: "unused-placeholder"
+"""
+    kubectl("apply", "-f", "-", input=secret_yaml)
+    return f"created {cert_secret_name} (certificate only)"
+
+
+def ensure_github_signing_key(repo_org, repo_name, private_key_pem):
+    # Reuses _gh_secrets_set - the exact same tested gh CLI invocation as
+    # KEYCLOAK_CI_CLIENT_ID/SECRET above, not new/unverified logic. The caller is responsible
+    # for discarding private_key_pem from its own memory immediately after this returns.
+    repo = _gh_secrets_set(repo_org, repo_name, [("KEYCLOAK_CI_SIGNING_KEY", private_key_pem)])
+    return f"set KEYCLOAK_CI_SIGNING_KEY on {repo} via gh"
 
 
 def _exists(kind, name, namespace):
@@ -460,25 +582,71 @@ def reconcile(cr):
     repo_org = spec["repoOrg"]
     repo_name = spec["repoName"]
     auth_strategy = spec.get("authStrategy", "client-secret")
+    configure_github = spec.get("configureGithub", False)
+    # Forgejo-provider equivalent of configureGithub - same opt-in reasoning: this chart does
+    # not assume every repoProvider: forgejo integration wants its secrets auto-populated, even
+    # though it's writing to this same instance rather than reaching outside the cluster.
+    configure_forgejo = spec.get("configureForgejo", False)
+    configure_secrets = configure_github or configure_forgejo
 
     steps = []
     steps.append(ensure_bot_account(username))
     steps.append(ensure_keycloak_client(client_id, repo_provider, repo_org, repo_name, auth_strategy))
+
+    # Only set (and only non-None) when THIS reconcile pass generated a fresh keypair - never
+    # populated for the bring-your-own-cert path, since this cluster never sees that private
+    # key at all in that case. Discarded (set back to None) the moment the GitHub/Forgejo write
+    # below succeeds, so it doesn't outlive its one use even within this function's own scope.
+    generated_private_key_pem = None
     if auth_strategy == "signed-jwt":
         signed_jwt = spec.get("signedJwt", {})
-        steps.append(ensure_signed_jwt_cert(
-            client_id, signed_jwt["certSecretName"], signed_jwt.get("certSecretKey", "tls.crt"),
-        ))
+        cert_secret_name = signed_jwt.get("certSecretName")
+        if not cert_secret_name:
+            if not configure_secrets:
+                raise RuntimeError(
+                    "authStrategy is 'signed-jwt' with no signedJwt.certSecretName and "
+                    "neither configureGithub nor configureForgejo is true - either supply a "
+                    "pre-existing cert Secret (bring-your-own-cert, see "
+                    "docs/1-ci-integrations/1.9-signed-jwt-auth.md) or set configureGithub/"
+                    "configureForgejo: true for the reconciler to generate and hand off a "
+                    "keypair automatically."
+                )
+            cert_secret_name = f"{client_id}-signed-jwt-cert"
+            cert_pem, generated_private_key_pem = generate_signed_jwt_keypair(client_id)
+            steps.append(ensure_signed_jwt_cert_secret(cert_secret_name, cert_pem))
+        cert_secret_key = signed_jwt.get("certSecretKey", "tls.crt")
+        steps.append(ensure_signed_jwt_cert(client_id, cert_secret_name, cert_secret_key))
+
     steps.append(ensure_team_membership(org, team, username))
     audience, step = ensure_authorized_integration(client_id, username, scope)
     steps.append(step)
     source_creator = f"{repo_provider}:{repo_org}/{repo_name}"
     steps.append(ensure_audience_mapper(client_id, audience, source_creator))
 
-    if spec.get("configureGithub", False):
-        if repo_provider != "github":
-            raise RuntimeError(f"spec.configureGithub is true but spec.repoProvider is {repo_provider!r}, not 'github'")
-        steps.append(ensure_github_secrets(client_id, repo_org, repo_name))
+    if configure_github or configure_forgejo:
+        expected_provider = "github" if configure_github else "forgejo"
+        if repo_provider != expected_provider:
+            flag_name = "configureGithub" if configure_github else "configureForgejo"
+            raise RuntimeError(f"spec.{flag_name} is true but spec.repoProvider is {repo_provider!r}, not {expected_provider!r}")
+        if auth_strategy == "signed-jwt":
+            if generated_private_key_pem is None:
+                raise RuntimeError(
+                    f"{'configureGithub' if configure_github else 'configureForgejo'} is true "
+                    "with authStrategy 'signed-jwt' but signedJwt.certSecretName was already "
+                    "given (bring-your-own-cert) - this cluster never sees that private key, "
+                    "so there is nothing to hand off automatically. Either drop "
+                    "signedJwt.certSecretName for the fully-automated path, or write the "
+                    "matching secret yourself."
+                )
+            if configure_github:
+                steps.append(ensure_github_signing_key(repo_org, repo_name, generated_private_key_pem))
+            else:
+                steps.append(ensure_forgejo_signing_key(repo_org, repo_name, generated_private_key_pem))
+            generated_private_key_pem = None  # discarded immediately after its one use
+        elif configure_github:
+            steps.append(ensure_github_secrets(client_id, repo_org, repo_name))
+        else:
+            steps.append(ensure_forgejo_secrets(client_id, repo_org, repo_name))
 
     print(f"[{name}] ({repo_provider}:{repo_org}/{repo_name}) " + " | ".join(steps))
     patch_status(name, "Ready", "; ".join(steps), audience=audience)

@@ -84,7 +84,15 @@ def main():
     client_uuid = clients[0]["id"]
 
     _, existing = admin("GET", f"/clients/{client_uuid}/certificates/jwt.credential", token)
-    if existing and existing.get("certificate") in CERT_PEM:
+    # Keycloak stores `certificate` as one continuous base64 string with no line breaks, while
+    # a PEM file wraps its base64 body at 64 chars/line - comparing the two directly without
+    # stripping the PEM's headers/newlines always reports a mismatch (confirmed live: this
+    # caused a spurious re-upload attempt that Keycloak rejected with a 500), even when the
+    # certificate is actually identical.
+    normalized_new = "".join(
+        line for line in CERT_PEM.splitlines() if "BEGIN CERTIFICATE" not in line and "END CERTIFICATE" not in line
+    )
+    if existing and existing.get("certificate") == normalized_new:
         print(f"Certificate on {TARGET_CLIENT_ID!r} already matches - nothing to do")
         return
 

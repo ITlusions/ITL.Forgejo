@@ -454,6 +454,7 @@ ciIntegrationInstances:
 #   repoOrg: AnotherOrg
 #   repoName: another-project
 #   configureGithub: false   # true also sets the GitHub secrets via gh - see 1.6-github-automation.md
+#   configureForgejo: false  # Forgejo-provider equivalent (repoProvider: forgejo) - see 1.9-signed-jwt-auth.md
 
 # Standard per-org RBAC (admins/contributors/viewers), reconciled on a schedule. Every tier's
 # Forgejo team has includes_all_repositories: true, so only a brand new org needs an entry here.

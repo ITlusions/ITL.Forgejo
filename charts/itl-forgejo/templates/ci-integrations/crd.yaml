@@ -96,13 +96,24 @@ spec:
                   type: boolean
                   default: false
                   description: >-
-                    When true (and repoProvider is "github"), the reconciler also sets
-                    KEYCLOAK_CI_CLIENT_ID/KEYCLOAK_CI_CLIENT_SECRET on repoOrg/repoName via the
-                    gh CLI, using ciIntegrationDefaults.githubTokenSecretName. Defaults to
-                    false - this writes to a GitHub repo outside this cluster, so it's opt-in
-                    per integration, never implied by repoProvider alone. See
-                    docs/1-ci-integrations/1.4-onboarding-crd.md. Only meaningful for
-                    authStrategy: client-secret - there is no secret to write for signed-jwt.
+                    When true (and repoProvider is "github"), the reconciler also writes this
+                    integration's secret(s) to repoOrg/repoName's GitHub Actions secrets via the
+                    gh CLI, using ciIntegrationDefaults.githubTokenSecretName:
+                    KEYCLOAK_CI_CLIENT_ID/KEYCLOAK_CI_CLIENT_SECRET for authStrategy:
+                    client-secret, or a freshly generated KEYCLOAK_CI_SIGNING_KEY for
+                    authStrategy: signed-jwt when signedJwt.certSecretName is not also given
+                    (see 1.9-signed-jwt-auth.md). Defaults to false - this writes to a GitHub
+                    repo outside this cluster, so it's opt-in per integration, never implied by
+                    repoProvider alone. See docs/1-ci-integrations/1.4-onboarding-crd.md.
+                configureForgejo:
+                  type: boolean
+                  default: false
+                  description: >-
+                    Forgejo-provider equivalent of configureGithub (when repoProvider is
+                    "forgejo") - writes the same secrets to repoOrg/repoName's own Forgejo
+                    Actions secrets via this instance's REST API instead of the gh CLI. Same
+                    opt-in reasoning: not implied by repoProvider: forgejo alone, even though
+                    the target is this same instance rather than an external one.
                 authStrategy:
                   type: string
                   enum: ["client-secret", "signed-jwt"]
