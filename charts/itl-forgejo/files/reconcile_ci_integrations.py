@@ -359,7 +359,7 @@ def ensure_authorized_integration(client_id, username, scope):
     return audience, f"created Authorized Integration, audience={audience}"
 
 
-def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim_rules, repo_org, repo_name):
+def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim_rules):
     # github-oidc/forgejo-oidc: no Keycloak client at all - Forgejo validates the external
     # issuer's own JWT directly (live.well-known/openid-configuration + jwks_uri discovery per
     # issuer, confirmed live against this instance's docs/source this session - see
@@ -374,19 +374,24 @@ def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim
         return audience, "OIDC Authorized Integration already created"
 
     name = f"{client_id} via external OIDC"
+    # No --repo: it restricts a repo-scoped *permission* (e.g. write:repository), and Forgejo's
+    # own CLI rejects combining it with write:package (confirmed live - "invalid scope: cannot
+    # be combined with scope write:package") since packages aren't a per-repo concept in Forgejo
+    # at all. The claim rule below is what actually restricts which repo's CI can authenticate.
     args = ["forgejo", "admin", "user", "create-authorized-integration",
-            "--username", username, "--name", name, "--issuer", issuer,
-            "--scope", scope, "--repo", f"{repo_org}/{repo_name}"]
+            "--username", username, "--name", name, "--issuer", issuer, "--scope", scope]
     for flag, value in claim_rules:
         args.extend([flag, value])
 
     if EXEC_STRATEGY == "shim":
-        raise RuntimeError(
-            "OIDC strategies (github-oidc/forgejo-oidc) are not yet wired into the exec-shim "
-            "path - only the direct kubectl-exec path (EXEC_STRATEGY=exec) supports them so "
-            "far, since the shim's fixed /create-authorized-integration endpoint only forwards "
-            "the azp-based claim shape the Keycloak-backed strategies use."
-        )
+        result = exec_shim_call("/create-authorized-integration", {
+            "username": username, "name": name, "issuer": issuer, "scope": scope,
+            "claim_rules": [{"flag": flag, "claim": value} for flag, value in claim_rules],
+        })
+        audience = result["audience"]
+        kubectl("create", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE, f"--from-literal=audience={audience}")
+        return audience, f"created OIDC Authorized Integration via shim (issuer={issuer}), audience={audience}"
+
     output = forgejo_exec(*args)
     match = re.search(r'"audience":\s*"([^"]+)"', output)
     if not match:
@@ -796,7 +801,7 @@ class _OidcStrategy(CIAuthStrategy):
         steps.append(ensure_team_membership(spec.org, spec.team, spec.username))
         issuer, claim_rules = self._issuer_and_claims(spec)
         audience, step = ensure_oidc_authorized_integration(
-            spec.client_id, spec.username, spec.scope, issuer, claim_rules, spec.repo_org, spec.repo_name
+            spec.client_id, spec.username, spec.scope, issuer, claim_rules
         )
         steps.append(step)
         return steps, audience

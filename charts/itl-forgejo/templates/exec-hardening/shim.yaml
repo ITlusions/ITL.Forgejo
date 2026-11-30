@@ -72,6 +72,12 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: forgejo-exec-shim
+      annotations:
+        # Forces a rollout whenever exec_shim.py's content changes - the script is mounted from
+        # a ConfigMap, which Kubernetes does NOT restart pods for on its own (confirmed live:
+        # without this, `helm upgrade` silently left the old script running in the pod even
+        # though the new ConfigMap content was already applied).
+        checksum/exec-shim-script: {{ .Files.Get "files/exec_shim.py" | sha256sum }}
     spec:
       serviceAccountName: {{ .Release.Name }}-exec-shim
       securityContext:
@@ -104,6 +110,10 @@ spec:
               value: {{ .Release.Name | quote }}
             - name: EXEC_SHIM_PORT
               value: {{ .Values.execHardening.shim.port | quote }}
+            - name: KEYCLOAK_URL
+              value: {{ .Values.ciIntegrationDefaults.keycloakUrl | quote }}
+            - name: KEYCLOAK_REALM
+              value: {{ .Values.ciIntegrationDefaults.realm | quote }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
