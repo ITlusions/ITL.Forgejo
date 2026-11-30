@@ -19,6 +19,14 @@
 # with no description/topics (e.g. ITL.Github) renders nothing there, leaving the reserved
 # column's width as a visible empty gap. Forcing the grid to one column avoids the gap
 # everywhere, at the cost of the two-column sidebar layout even where it would have had content.
+#
+# githubTheme fix 2: #repo-files-table itself is `display:grid` (grid-template-columns:
+# minmax(0,40%) minmax(0,1fr) 136px) - the theme makes its OWN row markup grid-aware via
+# `.repo-file-item{display:contents}` + `.repo-file-line{grid-column:1/-1}`, but that markup
+# (`.repo-file-item`/`.repo-file-line`) is from a newer Forgejo file-browser than 17.0.2 - our
+# live markup still uses the older `<tr class="commit-list">` row, which gets none of that
+# grid-participation treatment and doesn't stretch to the table's width. Same `display:contents`
+# + full-span treatment, targeted at the markup Forgejo 17.0.2 actually renders.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -36,6 +44,9 @@ data:
       {{- if .Values.githubTheme.enabled }}
       .repo-grid-filelist-sidebar {
         grid-template-columns: 1fr !important;
+      }
+      #repo-files-table tr.commit-list {
+        display: contents;
       }
       {{- end }}
     </style>
