@@ -380,9 +380,9 @@ ciIntegrations:
 #   # Traefik ingress for sts.itlusions.com terminates/re-encrypts TLS, so Keycloak never sees a
 #   # client's original certificate - a real ingress-level TLSOption + CA-bundle change (out of
 #   # scope here) would be needed before mtls could ever work, not a Keycloak-side gap. See
-#   # docs/1-ci-integrations/1.9-signed-jwt-auth.md for all four strategies' exact status
-#   # (forgejo-oidc is live-tested and currently BLOCKED; github-oidc is built but unproven,
-#   # pending a real GitHub Actions run nobody has triggered yet).
+#   # docs/1-ci-integrations/1.9-signed-jwt-auth.md for all four strategies' exact status -
+#   # both github-oidc and forgejo-oidc are live-tested (incl. a real GitHub Actions run for
+#   # github-oidc) and currently BLOCKED, each for a different, specific confirmed reason.
 #   authStrategy: signed-jwt
 #   signedJwt:
 #     # Pre-existing Secret the CI side provides (its own certificate only, never its private
