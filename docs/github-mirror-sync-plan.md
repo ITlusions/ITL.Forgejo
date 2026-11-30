@@ -5,11 +5,13 @@ written or anything is applied to the cluster.
 
 ## Goal
 
-Every repo under `github.com/ITlusions` gets a matching pull mirror in this
-Forgejo instance, living in a real `itlusions` organization. GitHub stays the
-source of truth; Forgejo periodically pulls updates (default interval: 8h).
-No push-back to GitHub, no cutover - this is additive, safe to run alongside
-existing GitHub usage.
+Every repo under `github.com/ITlusions` gets a matching pull mirror in this Forgejo instance,
+living in a real `itlusions` organization.
+
+GitHub stays the source of truth; Forgejo periodically pulls updates (default interval: 8h).
+
+No push-back to GitHub, no cutover - this is additive, safe to run alongside existing GitHub
+usage.
 
 ## Open questions (need an answer before building)
 
@@ -22,9 +24,11 @@ existing GitHub usage.
 ## Why a Helm hook Job, not a CRD or CLI command
 
 Forgejo has no CLI subcommand or CRD for repo migration - the only way in is the REST API
-(`POST /repos/migrate`). Same reasoning and pattern as `templates/seed-organizations-job.yaml`
-for organizations: a post-install/post-upgrade hook Job, idempotent (GET first, POST only on
-404), using the admin credentials already generated.
+(`POST /repos/migrate`).
+
+Same reasoning and pattern as `templates/seed-organizations-job.yaml` for organizations: a
+post-install/post-upgrade hook Job, idempotent (GET first, POST only on 404), using the admin
+credentials already generated.
 
 ## Changes
 
@@ -42,10 +46,11 @@ organizations:
 
 ### 2. `values.yaml` - new `githubMirrors` block
 
-A static list (Helm can't call the GitHub API at template time, so this is
-generated once from `gh repo list ITlusions` and checked in, not computed).
-Already generated from the real repo list - 116 entries, each with a
-`private` flag so the Job knows whether to attach the GitHub token:
+A static list (Helm can't call the GitHub API at template time, so this is generated once from
+`gh repo list ITlusions` and checked in, not computed).
+
+Already generated from the real repo list - 116 entries, each with a `private` flag so the Job
+knows whether to attach the GitHub token:
 
 ```yaml
 githubMirrors:
