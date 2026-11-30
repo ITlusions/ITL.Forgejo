@@ -23,9 +23,12 @@ short-lived Keycloak tokens instead of a static credential.
   `CIIntegration`, and why that's locked down separately from this namespace's other RBAC.
 - [1.8 - Operations and troubleshooting](1-ci-integrations/1.8-operations.md) - rotating
   credentials, reading logs, forcing a re-run, known rough edges.
-- [1.9 - Signed-JWT authentication](1-ci-integrations/1.9-signed-jwt-auth.md) - the
-  `authStrategy: signed-jwt` alternative to a stored client secret: CI signs its own token
-  request with a private key that never crosses the network, live-verified.
+- [1.9 - CI authentication strategies beyond client-secret](1-ci-integrations/1.9-signed-jwt-auth.md) -
+  every `authStrategy` alternative to the default stored client secret: `signed-jwt`
+  (live-verified, available today), `mtls` (documented, blocked by a confirmed ingress
+  prerequisite), and the external-OIDC family `github-oidc`/`forgejo-oidc` (Forgejo trusts an
+  external issuer directly, no Keycloak/cert/secret) - see that page for each strategy's current
+  status, dependencies, and a side-by-side comparison.
 
 ## 2 - Chart resources
 
