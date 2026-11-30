@@ -1,0 +1,23 @@
+{{- if .Values.itlusionsTheme.enabled }}
+# In-house GitHub-inspired theme, v2 - replaces the dropped vendored
+# github.com/whereareiam/forgejo-github-theme (incompatible with this Forgejo version's real
+# markup - its CSS assumed a div-based grid file-browser; see git history for the full story
+# and the now-removed CSS patches that worked around it). This is pure CSS custom-property
+# overrides (GitHub's own public Primer palette) - Forgejo's themes are all just variable sets
+# read by the one shared index.css, confirmed live by fetching this instance's own
+# theme-gitea-dark.css (12KB, no component CSS at all). Mounted at public/assets/css/
+# (forgejo.extraVolumes below), the directory Forgejo scans for theme-<name>.css files.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-itlusions-theme
+  labels:
+    app.kubernetes.io/name: forgejo
+data:
+  theme-itlusions-dark.css: |
+{{ .Files.Get "files/itlusions-theme/theme-itlusions-dark.css" | indent 4 }}
+  theme-itlusions-light.css: |
+{{ .Files.Get "files/itlusions-theme/theme-itlusions-light.css" | indent 4 }}
+  theme-itlusions-auto.css: |
+{{ .Files.Get "files/itlusions-theme/theme-itlusions-auto.css" | indent 4 }}
+{{- end }}

@@ -1,0 +1,159 @@
+/* In-house GitHub-inspired light theme for this Forgejo instance, v2 - see
+   theme-itlusions-dark.css's header comment for the full story (why the vendored
+   whereareiam/forgejo-github-theme was dropped, and why this is pure variable overrides).
+   Colors from GitHub's own public Primer light palette. */
+:root {
+  --is-dark-theme: false;
+
+  /* Canvas / surfaces */
+  --color-body: #ffffff;
+  --color-box-body: #ffffff;
+  --color-box-body-highlight: #f6f8fa;
+  --color-box-header: #f6f8fa;
+  --color-nav-bg: #ffffff;
+  --color-secondary-nav-bg: #f6f8fa;
+  --color-footer: #f6f8fa;
+  --color-menu: #ffffff;
+  --color-card: #ffffff;
+  --color-button: #f6f8fa;
+  --color-input-background: #ffffff;
+  --color-code-bg: #f6f8fa;
+  --color-overlay-backdrop: #1f232880;
+  --color-shadow: #1f232826;
+  --color-markup-code-block: #818b981a;
+  --color-markup-code-inline: #818b9833;
+  --color-markup-table-row: #818b980f;
+
+  /* Text */
+  --color-text: #1f2328;
+  --color-text-dark: #1f2328;
+  --color-text-light: #656d76;
+  --color-text-light-1: #656d76;
+  --color-text-light-2: #6e7781;
+  --color-text-light-3: #8c959f;
+  --color-placeholder-text: var(--color-text-light-3);
+  --color-caret: var(--color-text);
+  --color-input-text: var(--color-text-dark);
+
+  /* Accent */
+  --color-primary: #0969da;
+  --color-primary-hover: #0860ca;
+  --color-primary-active: #0757ba;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #0969da;
+  --color-small-accent: #0969da26;
+  --color-editor-line-highlight: #0969da14;
+  --color-reaction-bg: #818b981a;
+  --color-reaction-hover-bg: #0969da26;
+  --color-reaction-active-bg: #0969da40;
+  --color-selection-bg: #0969da40;
+  --color-selection-fg: #1f2328;
+
+  /* Borders / dividers */
+  --color-secondary: #d0d7de;
+  --color-secondary-bg: #f6f8fa;
+  --color-secondary-hover: #eaeef2;
+  --color-secondary-active: #d0d7de;
+  --color-light-border: #d8dee480;
+  --color-light: #d8dee440;
+  --color-input-border: var(--color-secondary);
+  --color-input-border-hover: #8c959f;
+  --color-hover: #818b981a;
+  --color-active: #818b9826;
+  --color-timeline: #d0d7de;
+  --fancy-card-bg: #ffffff;
+  --fancy-card-border: #d0d7de;
+  --color-project-column-bg: #f6f8fa;
+
+  /* Status colors */
+  --color-green: #1a7f37;
+  --color-green-light: #2da44e;
+  --color-green-badge: #1a7f37;
+  --color-green-badge-bg: #1a7f3726;
+  --color-green-badge-hover-bg: #1a7f374d;
+  --color-red: #cf222e;
+  --color-red-light: #d1242f;
+  --color-red-badge: #cf222e;
+  --color-red-badge-bg: #cf222e26;
+  --color-red-badge-hover-bg: #cf222e4d;
+  --color-orange: #bc4c00;
+  --color-orange-light: #c4571b;
+  --color-orange-badge: #bc4c00;
+  --color-orange-badge-bg: #bc4c0026;
+  --color-orange-badge-hover-bg: #bc4c004d;
+  --color-yellow: #9a6700;
+  --color-yellow-light: #a77300;
+  --color-yellow-badge: #9a6700;
+  --color-yellow-badge-bg: #9a670026;
+  --color-yellow-badge-hover-bg: #9a67004d;
+
+  --color-success-bg: #dafbe1;
+  --color-success-border: #1a7f37;
+  --color-success-text: #116329;
+  --color-error-bg: #ffebe9;
+  --color-error-bg-hover: #ffd7d5;
+  --color-error-bg-active: #ffc1bd;
+  --color-error-border: #cf222e;
+  --color-error-text: #a40e26;
+  --color-warning-bg: #fff8c5;
+  --color-warning-border: #9a6700;
+  --color-warning-text: #7d4e00;
+  --color-info-bg: #ddf4ff;
+  --color-info-border: #0969da;
+  --color-info-text: #0550ae;
+
+  /* Diff view */
+  --color-diff-added-row-bg: #e6ffec;
+  --color-diff-added-row-border: #abf2bc;
+  --color-diff-added-word-bg: #abf2bc;
+  --color-diff-removed-row-bg: #ffebe9;
+  --color-diff-removed-row-border: #ffc1c0;
+  --color-diff-removed-word-bg: #ffc1c0;
+  --color-diff-moved-row-bg: #fff8c5;
+  --color-diff-moved-row-border: #d4a72c;
+  --color-diff-inactive: #f6f8fa;
+
+  /* Labels */
+  --color-blue: #0969da;
+  --color-blue-light: var(--color-primary-active);
+  --color-teal: #1b7c83;
+  --color-purple: #8250df;
+  --color-pink: #bf3989;
+  --color-brown: #a0522d;
+  --color-olive: #6a7804;
+  --color-gold: #9a6700;
+  --color-black: #1f2328;
+  --color-black-light: #f6f8fa;
+  --color-grey: #d0d7de;
+  --color-grey-light: #8c959f;
+  --color-white: #ffffff;
+  --color-violet: #8250df;
+
+  --color-console-bg: #f6f8fa;
+  --color-console-fg: #1f2328;
+  --color-console-fg-subtle: #656d76;
+  --color-console-border: #d0d7de;
+  --color-console-active-bg: #eaeef2;
+  --color-console-hover-bg: #eaeef2;
+  --color-console-menu-bg: #ffffff;
+  --color-console-menu-border: #d0d7de;
+  --color-indicator-active: #0969da;
+  --color-indicator-idle: #1a7f37;
+  --color-indicator-offline: #8c959f;
+  --color-tooltip-bg: #1f2328f0;
+  --color-tooltip-text: #ffffff;
+  --color-label-bg: #818b9826;
+  --color-label-hover-bg: #818b9840;
+  --color-label-active-bg: #818b9859;
+  --color-label-text: var(--color-text);
+  --color-highlight-bg: #fff8c5;
+  --color-highlight-fg: #7d4e00;
+  --color-input-toggle-background: #eaeef2;
+  --color-expand-button: #eaeef2;
+  --color-light-mimic-enabled: rgba(0, 0, 0, calc(40 / 255 * 222 / 255 / var(--opacity-disabled)));
+}
+
+gitea-theme-meta-info {
+  --theme-color-scheme: light;
+  --theme-display-name: ITlusions Light;
+}

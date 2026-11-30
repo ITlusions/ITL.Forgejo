@@ -21,11 +21,12 @@ uiDensity:
   enabled: true
   scale: 100
 
-# githubTheme: vendors a GitHub-look theme (github-light/dark/auto/soft-dark) from
-# github.com/whereareiam/forgejo-github-theme - adds the files and the THEMES entries below;
-# each user still picks it themselves under their own Appearance settings, or set
-# forgejo.gitea.config.ui.DEFAULT_THEME to make one the default for new/anonymous sessions.
-githubTheme:
+# itlusionsTheme: an in-house GitHub-inspired theme (v2 - replaces a vendored theme that didn't
+# match this Forgejo version's real markup, see templates/core/itlusions-theme.yaml). Pure CSS
+# variable overrides (GitHub's own Primer palette), dark/light/auto. Each user still picks it
+# themselves under their own Appearance settings, or set forgejo.gitea.config.ui.DEFAULT_THEME
+# to make one the default for new/anonymous sessions.
+itlusionsTheme:
   enabled: true
 
 customHomepage:
@@ -336,13 +337,13 @@ forgejo:
       actions:
         ENABLED: true
 
-      # Adds the vendored GitHub-look themes (githubTheme above) to the picker - each name is
-      # the CSS filename without its "theme-" prefix. Gitea defaults to every theme if THEMES
-      # is unset, so this list is itself opt-in once set: keep the stock gitea-* names too.
+      # Adds the in-house itlusionsTheme (above) to the picker - each name is the CSS filename
+      # without its "theme-" prefix. Gitea defaults to every theme if THEMES is unset, so this
+      # list is itself opt-in once set: keep the stock gitea-* names too.
       ui:
-        THEMES: gitea-auto, gitea-light, gitea-dark, github-auto, github-light, github-dark, github-soft-dark
+        THEMES: gitea-auto, gitea-light, gitea-dark, itlusions-auto, itlusions-light, itlusions-dark
         # Default for anonymous/new sessions - an existing user's own saved choice still wins.
-        DEFAULT_THEME: github-auto
+        DEFAULT_THEME: itlusions-auto
 
       # Lets anyone with a valid Keycloak account auto-provision a Forgejo account on first SSO
       # login - Keycloak is the real gate, not Forgejo. Unrelated to service.DISABLE_REGISTRATION
@@ -397,15 +398,15 @@ forgejo:
     - name: ui-density
       configMap:
         name: forgejo-ui-density
-    - name: github-theme
+    - name: itlusions-theme
       configMap:
-        name: forgejo-github-theme
+        name: forgejo-itlusions-theme
   extraContainerVolumeMounts:
     - name: custom-home-template
       mountPath: /data/gitea/templates/home.tmpl
       subPath: home.tmpl
       readOnly: true
-    - name: github-theme
+    - name: itlusions-theme
       mountPath: /data/gitea/public/assets/css
       readOnly: true
     - name: ui-density

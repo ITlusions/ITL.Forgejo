@@ -1,0 +1,164 @@
+/* In-house GitHub-inspired dark theme for this Forgejo instance, v2 - replaces the vendored
+   github.com/whereareiam/forgejo-github-theme (dropped: its CSS assumed a newer file-browser
+   markup - div-based .repo-file-item/.repo-file-line with display:grid - that this Forgejo
+   version (17.0.2) does not render; ours is a real <table>/<tr>/<td>, confirmed by fetching the
+   live rendered page). Forgejo's own theme files are pure CSS custom-property overrides - the
+   same index.css every theme shares reads these variables, so no component CSS is needed here,
+   only the palette. Variable names and values confirmed against the real
+   theme-gitea-dark.css served by this instance (fetched live), colors from GitHub's own public
+   Primer dark palette. */
+:root {
+  --is-dark-theme: true;
+
+  /* Canvas / surfaces */
+  --color-body: #0d1117;
+  --color-box-body: #0d1117;
+  --color-box-body-highlight: #161b22;
+  --color-box-header: #161b22;
+  --color-nav-bg: #161b22;
+  --color-secondary-nav-bg: #0d1117;
+  --color-footer: #161b22;
+  --color-menu: #161b22;
+  --color-card: #0d1117;
+  --color-button: #21262d;
+  --color-input-background: #0d1117;
+  --color-code-bg: #161b22;
+  --color-overlay-backdrop: #010409c0;
+  --color-shadow: #010409a0;
+  --color-markup-code-block: #6e76811a;
+  --color-markup-code-inline: #6e768133;
+  --color-markup-table-row: #6e76810f;
+
+  /* Text */
+  --color-text: #c9d1d9;
+  --color-text-dark: #e6edf3;
+  --color-text-light: #8b949e;
+  --color-text-light-1: #8b949e;
+  --color-text-light-2: #6e7681;
+  --color-text-light-3: #484f58;
+  --color-placeholder-text: var(--color-text-light-3);
+  --color-caret: var(--color-text);
+  --color-input-text: var(--color-text-dark);
+
+  /* Accent (GitHub's link/focus blue - also drives Fomantic UI's "primary" buttons here) */
+  --color-primary: #1f6feb;
+  --color-primary-hover: #388bfd;
+  --color-primary-active: #58a6ff;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #58a6ff;
+  --color-small-accent: #1f6feb33;
+  --color-editor-line-highlight: #1f6feb1a;
+  --color-reaction-bg: #6e76811a;
+  --color-reaction-hover-bg: #1f6feb33;
+  --color-reaction-active-bg: #1f6feb4d;
+  --color-selection-bg: #1f6feb4d;
+  --color-selection-fg: #ffffff;
+
+  /* Borders / dividers (Gitea's "secondary" family) */
+  --color-secondary: #30363d;
+  --color-secondary-bg: #161b22;
+  --color-secondary-hover: #21262d;
+  --color-secondary-active: #282e36;
+  --color-light-border: #30363d80;
+  --color-light: #30363d40;
+  --color-input-border: var(--color-secondary);
+  --color-input-border-hover: #8b949e;
+  --color-hover: #6e76811a;
+  --color-active: #6e768126;
+  --color-timeline: #30363d;
+  --fancy-card-bg: #0d1117;
+  --fancy-card-border: #30363d;
+  --color-project-column-bg: #161b22;
+
+  /* Status colors (GitHub's own) */
+  --color-green: #2ea043;
+  --color-green-light: #3fb950;
+  --color-green-badge: #2ea043;
+  --color-green-badge-bg: #2ea04326;
+  --color-green-badge-hover-bg: #2ea0434d;
+  --color-red: #f85149;
+  --color-red-light: #ff7b72;
+  --color-red-badge: #f85149;
+  --color-red-badge-bg: #f8514926;
+  --color-red-badge-hover-bg: #f851494d;
+  --color-orange: #db6d28;
+  --color-orange-light: #e3883d;
+  --color-orange-badge: #db6d28;
+  --color-orange-badge-bg: #db6d2826;
+  --color-orange-badge-hover-bg: #db6d284d;
+  --color-yellow: #d29922;
+  --color-yellow-light: #e3b341;
+  --color-yellow-badge: #d29922;
+  --color-yellow-badge-bg: #d2992226;
+  --color-yellow-badge-hover-bg: #d299224d;
+
+  --color-success-bg: #033a16;
+  --color-success-border: #2ea043;
+  --color-success-text: #3fb950;
+  --color-error-bg: #3c0614;
+  --color-error-bg-hover: #4c0a1a;
+  --color-error-bg-active: #5a0d20;
+  --color-error-border: #f85149;
+  --color-error-text: #ff7b72;
+  --color-warning-bg: #3d2d00;
+  --color-warning-border: #d29922;
+  --color-warning-text: #e3b341;
+  --color-info-bg: #0c2d6b;
+  --color-info-border: #1f6feb;
+  --color-info-text: #58a6ff;
+
+  /* Diff view (GitHub's exact diff palette) */
+  --color-diff-added-row-bg: #0f2f1a;
+  --color-diff-added-row-border: #196c2e;
+  --color-diff-added-word-bg: #196c2e;
+  --color-diff-removed-row-bg: #3c0f13;
+  --color-diff-removed-row-border: #8e1519;
+  --color-diff-removed-word-bg: #8e1519;
+  --color-diff-moved-row-bg: #341a00;
+  --color-diff-moved-row-border: #9a6700;
+  --color-diff-inactive: #0d1117;
+
+  /* Labels not covered above, kept close to Gitea's own defaults for consistency */
+  --color-blue: #1f6feb;
+  --color-blue-light: var(--color-primary-active);
+  --color-teal: #39c5cf;
+  --color-purple: #a371f7;
+  --color-pink: #db61a2;
+  --color-brown: #a47252;
+  --color-olive: #91a313;
+  --color-gold: #d29922;
+  --color-black: #010409;
+  --color-black-light: #161b22;
+  --color-grey: #30363d;
+  --color-grey-light: #6e7681;
+  --color-white: #ffffff;
+  --color-violet: #906ae1;
+
+  --color-console-bg: #0d1117;
+  --color-console-fg: #e6edf3;
+  --color-console-fg-subtle: #c9d1d9;
+  --color-console-border: #30363d;
+  --color-console-active-bg: #21262d;
+  --color-console-hover-bg: #161b22;
+  --color-console-menu-bg: #161b22;
+  --color-console-menu-border: #30363d;
+  --color-indicator-active: #58a6ff;
+  --color-indicator-idle: #3fb950;
+  --color-indicator-offline: #6e7681;
+  --color-tooltip-bg: #010409f0;
+  --color-tooltip-text: #e6edf3;
+  --color-label-bg: #6e768133;
+  --color-label-hover-bg: #6e768159;
+  --color-label-active-bg: #6e768180;
+  --color-label-text: var(--color-text);
+  --color-highlight-bg: #3d2d00;
+  --color-highlight-fg: #e3b341;
+  --color-input-toggle-background: #21262d;
+  --color-expand-button: #21262d;
+  --color-light-mimic-enabled: rgba(0, 0, 0, calc(40 / 255 * 222 / 255 / var(--opacity-disabled)));
+}
+
+gitea-theme-meta-info {
+  --theme-color-scheme: dark;
+  --theme-display-name: ITlusions Dark;
+}

@@ -1,37 +1,17 @@
-{{- if or .Values.uiDensity.enabled .Values.githubTheme.enabled }}
-# Injected via custom/templates/custom/header.tmpl, the documented Gitea/Forgejo extension
-# point included in every page's <head> (unlike templates/home.tmpl - mounted the same way by
+{{- if .Values.uiDensity.enabled }}
+# Scales the whole Forgejo UI via CSS zoom - closer to GitHub's more compact density. Injected
+# via custom/templates/custom/header.tmpl, the documented Gitea/Forgejo extension point
+# included in every page's <head> (unlike templates/home.tmpl - mounted the same way by
 # customHomepage above - which only ever renders for signed-out visitors). Inlined here, not a
-# files/ asset, so .Values.uiDensity.scale actually gets Helm-interpolated. Only one file can
-# be mounted at this path, so both pieces below live in this one ConfigMap.
+# files/ asset, so .Values.uiDensity.scale actually gets Helm-interpolated.
 #
-# uiDensity: scales the whole UI via CSS zoom - closer to GitHub's more compact density.
 # scale: 100 (= disabled) as of 2026-11-30: at 80 the repo file-list table left a blank gap on
-# the right. Initially blamed on raw `vw` units in the github-theme CSS not scaling with zoom -
-# wrong, confirmed by the gap persisting at scale: 100 too. Real cause (see githubTheme below):
-# the theme's own two-column sidebar grid, unrelated to zoom.
-#
-# githubTheme fix: .repo-grid-filelist-sidebar (theme-github-*.css) reserves a fixed sidebar
-# column (grid-template-columns: auto 312px, or minmax(0,1fr) 272px at another breakpoint) for
-# a GitHub-style About box (description/topics/releases/languages). The theme's matching
-# template override (theme-github-templates.tar.gz, not installed here - the README flags it
-# as version-bound, riskier to install) is what actually fills that box; without it, a repo
-# with no description/topics (e.g. ITL.Github) renders nothing there, leaving the reserved
-# column's width as a visible empty gap. Forcing the grid to one column avoids the gap
-# everywhere, at the cost of the two-column sidebar layout even where it would have had content.
-#
-# githubTheme fix 2: confirmed via the real rendered HTML (fetched live, Playwright wasn't
-# available), not guessed from CSS alone - #repo-files-table in Forgejo 17.0.2 is a genuine
-# semantic <table>/<thead>/<tbody>/<tr>/<td> (commit row: <td colspan="2">; file rows:
-# <tr class="ready entry">), not the div-based `.repo-file-item`/`.repo-file-line` structure
-# this theme's CSS expects (`display:grid` on the table, with those classes made grid-aware via
-# display:contents). CSS Grid ignores `colspan` entirely, so the commit row's 2-column cell
-# collapsed to one grid column's width instead of stretching - the earlier display:contents fix
-# addressed the wrong layer. Forgejo's actual markup needs this theme's own template package
-# (theme-github-templates.tar.gz) to really match its CSS; without installing that (the README
-# flags it as version-bound/riskier - declined earlier), the fix is to undo the incompatible
-# grid entirely and fall back to native table rendering, which already handles colspan and
-# full-width correctly on its own.
+# the right, caused by the vendored GitHub theme that used to be here (templates/core/
+# itlusions-theme.yaml replaced it) assuming a div-based grid file-browser Forgejo doesn't
+# actually render - unrelated to zoom itself, see that file's comment for the full story. The
+# replacement theme is pure variable overrides with no layout/display rules, so this scale
+# value can be raised again without reintroducing that bug - not yet re-tested since the theme
+# swap, left at 100 until someone does.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -41,28 +21,8 @@ metadata:
 data:
   header.tmpl: |
     <style>
-      {{- if .Values.uiDensity.enabled }}
       html {
         zoom: {{ .Values.uiDensity.scale }}%;
       }
-      {{- end }}
-      {{- if .Values.githubTheme.enabled }}
-      .repo-grid-filelist-sidebar {
-        grid-template-columns: 1fr !important;
-      }
-      #repo-files-table {
-        display: table !important;
-      }
-      #repo-files-table tbody {
-        display: table-row-group !important;
-      }
-      #repo-files-table tr {
-        display: table-row !important;
-      }
-      #repo-files-table td,
-      #repo-files-table th {
-        display: table-cell !important;
-      }
-      {{- end }}
     </style>
 {{- end }}
