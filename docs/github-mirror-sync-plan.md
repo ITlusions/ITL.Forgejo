@@ -21,12 +21,10 @@ existing GitHub usage.
 
 ## Why a Helm hook Job, not a CRD or CLI command
 
-Forgejo has no CLI subcommand for repo migration (confirmed earlier via
-`forgejo admin --help` for orgs - same absence applies to repos) and no CRD
-for it either. The only way in is the REST API (`POST /repos/migrate`), same
-reasoning as `templates/seed-organizations-job.yaml` for organizations - this
-reuses that exact pattern: a post-install/post-upgrade hook Job, idempotent
-(GET first, only POST on 404), using the admin credentials already generated.
+Forgejo has no CLI subcommand or CRD for repo migration - the only way in is the REST API
+(`POST /repos/migrate`). Same reasoning and pattern as `templates/seed-organizations-job.yaml`
+for organizations: a post-install/post-upgrade hook Job, idempotent (GET first, POST only on
+404), using the admin credentials already generated.
 
 ## Changes
 

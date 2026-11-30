@@ -60,6 +60,8 @@ have these three tiers" instead of per-repo CI publish credentials.
 
 - [4.1 - Overview](4-org-rbac/4.1-overview.md) - the `OrgRbac` CRD, the reconciler, the
   `simple`/`advanced` profiles, `members:` semantics.
+- [4.2 - Keycloak governance](4-org-rbac/4.2-keycloak-governance.md) - how this chart's groups/
+  roles fit the cluster-wide model documented in `ITL.K8s`.
 
 ## 5 - Exec hardening
 
