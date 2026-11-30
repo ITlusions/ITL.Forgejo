@@ -29,7 +29,10 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import List, Optional, Tuple
 
 
 def read_secret_file(path, default=None):
@@ -608,71 +611,124 @@ def patch_status(name, phase, message, audience=None):
             "--type=merge", "--subresource=status", "-p", patch)
 
 
-def reconcile(cr):
-    name = cr["metadata"]["name"]
-    spec = cr["spec"]
-    client_id = spec["clientId"]
-    username = spec["forgejoUsername"]
-    org = spec["org"]
-    team = spec.get("teamName", "ci-publishers")
-    scope = spec.get("scope", "write:package")
-    repo_provider = spec["repoProvider"]
-    repo_org = spec["repoOrg"]
-    repo_name = spec["repoName"]
-    auth_strategy = spec.get("authStrategy", "client-secret")
-    configure_github = spec.get("configureGithub", False)
-    # Forgejo-provider equivalent of configureGithub - same opt-in reasoning: this chart does
-    # not assume every repoProvider: forgejo integration wants its secrets auto-populated, even
-    # though it's writing to this same instance rather than reaching outside the cluster.
-    configure_forgejo = spec.get("configureForgejo", False)
-    configure_secrets = configure_github or configure_forgejo
+@dataclass
+class IntegrationSpec:
+    """Everything one CIIntegration CR's reconcile pass needs, built once in reconcile() from
+    the CR's own .spec and handed to whichever CIAuthStrategy.provision() applies - so no
+    strategy class needs its own ad-hoc argument list, and adding a spec field doesn't mean
+    touching every strategy's signature."""
 
-    steps = []
-    steps.append(ensure_bot_account(username))
+    client_id: str
+    username: str
+    org: str
+    team: str
+    scope: str
+    repo_provider: str
+    repo_org: str
+    repo_name: str
+    configure_github: bool
+    configure_forgejo: bool
+    signed_jwt_cert_secret_name: Optional[str]
+    signed_jwt_cert_secret_key: str
 
-    if auth_strategy in ("github-oidc", "forgejo-oidc"):
-        # No Keycloak client, no secret, no keypair, no configureGithub/configureForgejo
-        # automation - there is nothing to generate or hand off, the CI side's own ambient
-        # token is presented straight to Forgejo. See docs/1-ci-integrations/
-        # 1.9-signed-jwt-auth.md's "External-OIDC" section for what's live-verified vs. not.
-        if configure_secrets:
+    @property
+    def source_creator(self) -> str:
+        return f"{self.repo_provider}:{self.repo_org}/{self.repo_name}"
+
+    def check_configure_provider(self, flag_name: str, expected_provider: str) -> None:
+        if self.repo_provider != expected_provider:
             raise RuntimeError(
-                f"configureGithub/configureForgejo has no effect with authStrategy "
-                f"{auth_strategy!r} - there is no secret or keypair to write anywhere for an "
-                f"OIDC strategy, remove the flag."
+                f"spec.{flag_name} is true but spec.repoProvider is {self.repo_provider!r}, "
+                f"not {expected_provider!r}"
             )
-        if auth_strategy == "github-oidc":
-            if repo_provider != "github":
-                raise RuntimeError("authStrategy 'github-oidc' requires repoProvider: github")
-            issuer = "https://token.actions.githubusercontent.com"
-            claim_rules = [("--claim-eq", f"repository={repo_org}/{repo_name}")]
-        else:
-            if repo_provider != "forgejo":
-                raise RuntimeError("authStrategy 'forgejo-oidc' requires repoProvider: forgejo")
-            issuer = "urn:forgejo:authorized-integrations:actions"
-            claim_rules = [("--claim-glob", f"sub=repo:{repo_org}/{repo_name}:*")]
 
-        steps.append(ensure_team_membership(org, team, username))
-        audience, step = ensure_oidc_authorized_integration(
-            client_id, username, scope, issuer, claim_rules, repo_org, repo_name
-        )
+
+class CIAuthStrategy(ABC):
+    """One `authStrategy` value's complete behavior - replaces what used to be `if/elif
+    auth_strategy == ...` branches scattered through reconcile() with one polymorphic call per
+    CR. Applies to the CIIntegration CRD/reconciler path specifically - the values.yaml
+    ciIntegrations list's own Helm-templated equivalent (keycloak-client-job.yaml/
+    signed-jwt-cert-job.yaml) is Go-template logic in YAML, not Python, and isn't refactored
+    here; it keeps its own `{{- if eq $authStrategy ... }}` branching as-is.
+    """
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        """The exact `spec.authStrategy` string this class handles."""
+
+    @abstractmethod
+    def provision(self, spec: IntegrationSpec) -> Tuple[List[str], Optional[str]]:
+        """Does everything this strategy needs for one CIIntegration CR - bot account,
+        Keycloak client (or none, for the OIDC strategies), Authorized Integration, and the
+        configureGithub/configureForgejo secret-handoff if requested. Returns
+        (steps, audience): steps is the list of human-readable status strings reconcile()
+        joins into the CR's .status.message; audience is the Forgejo-generated `aud` value for
+        .status.audience, or None if this strategy never got far enough to have one.
+        """
+
+    @abstractmethod
+    def cleanup(self, spec: IntegrationSpec) -> None:
+        """Remove whatever provision() created, for a CIIntegration CR that's been deleted.
+        Not actually callable today by any real caller - reconcile()/main() only ever create,
+        never delete, so this is unused in practice right now, but kept abstract (not just
+        absent) so "this strategy's cleanup story" is a visible, explicit gap in the class
+        itself rather than something only discoverable by reading docs. Every concrete
+        strategy below raises NotImplementedError with the same underlying reason: Forgejo's
+        `create-authorized-integration` has no delete/list CLI or REST counterpart at all
+        (confirmed live, multiple times this session) - there is nothing any of these classes
+        *could* call to clean up an Authorized Integration even if this were wired up.
+        """
+
+
+def _no_authorized_integration_cleanup(strategy_name: str) -> None:
+    raise NotImplementedError(
+        f"{strategy_name}: Forgejo has no delete/list path for an Authorized Integration at "
+        "all (confirmed live this session) - there is nothing to call here even if a caller "
+        "existed. An orphaned integration from a deleted CIIntegration CR stays in Forgejo's "
+        "database, dormant, until someone with direct DB access removes it."
+    )
+
+
+class ClientSecretStrategy(CIAuthStrategy):
+    name = "client-secret"
+
+    def provision(self, spec):
+        steps = [ensure_bot_account(spec.username)]
+        steps.append(ensure_keycloak_client(spec.client_id, spec.repo_provider, spec.repo_org, spec.repo_name, self.name))
+        steps.append(ensure_team_membership(spec.org, spec.team, spec.username))
+        audience, step = ensure_authorized_integration(spec.client_id, spec.username, spec.scope)
         steps.append(step)
-        print(f"[{name}] ({repo_provider}:{repo_org}/{repo_name}) " + " | ".join(steps))
-        patch_status(name, "Ready", "; ".join(steps), audience=audience)
-        return
+        steps.append(ensure_audience_mapper(spec.client_id, audience, spec.source_creator))
 
-    steps.append(ensure_keycloak_client(client_id, repo_provider, repo_org, repo_name, auth_strategy))
+        if spec.configure_github:
+            spec.check_configure_provider("configureGithub", "github")
+            steps.append(ensure_github_secrets(spec.client_id, spec.repo_org, spec.repo_name))
+        elif spec.configure_forgejo:
+            spec.check_configure_provider("configureForgejo", "forgejo")
+            steps.append(ensure_forgejo_secrets(spec.client_id, spec.repo_org, spec.repo_name))
 
-    # Only set (and only non-None) when THIS reconcile pass generated a fresh keypair - never
-    # populated for the bring-your-own-cert path, since this cluster never sees that private
-    # key at all in that case. Discarded (set back to None) the moment the GitHub/Forgejo write
-    # below succeeds, so it doesn't outlive its one use even within this function's own scope.
-    generated_private_key_pem = None
-    if auth_strategy == "signed-jwt":
-        signed_jwt = spec.get("signedJwt", {})
-        cert_secret_name = signed_jwt.get("certSecretName")
+        return steps, audience
+
+    def cleanup(self, spec):
+        _no_authorized_integration_cleanup(self.name)
+
+
+class SignedJwtStrategy(CIAuthStrategy):
+    name = "signed-jwt"
+
+    def provision(self, spec):
+        steps = [ensure_bot_account(spec.username)]
+        steps.append(ensure_keycloak_client(spec.client_id, spec.repo_provider, spec.repo_org, spec.repo_name, self.name))
+
+        # Only set (and only non-None) when THIS pass generated a fresh keypair - never
+        # populated for the bring-your-own-cert path, since this cluster never sees that
+        # private key at all in that case. Discarded (set back to None) the moment the
+        # GitHub/Forgejo write below succeeds, so it doesn't outlive its one use.
+        generated_private_key_pem = None
+        cert_secret_name = spec.signed_jwt_cert_secret_name
         if not cert_secret_name:
-            if not configure_secrets:
+            if not (spec.configure_github or spec.configure_forgejo):
                 raise RuntimeError(
                     "authStrategy is 'signed-jwt' with no signedJwt.certSecretName and "
                     "neither configureGithub nor configureForgejo is true - either supply a "
@@ -681,44 +737,149 @@ def reconcile(cr):
                     "configureForgejo: true for the reconciler to generate and hand off a "
                     "keypair automatically."
                 )
-            cert_secret_name = f"{client_id}-signed-jwt-cert"
-            cert_pem, generated_private_key_pem = generate_signed_jwt_keypair(client_id)
+            cert_secret_name = f"{spec.client_id}-signed-jwt-cert"
+            cert_pem, generated_private_key_pem = generate_signed_jwt_keypair(spec.client_id)
             steps.append(ensure_signed_jwt_cert_secret(cert_secret_name, cert_pem))
-        cert_secret_key = signed_jwt.get("certSecretKey", "tls.crt")
-        steps.append(ensure_signed_jwt_cert(client_id, cert_secret_name, cert_secret_key))
+        steps.append(ensure_signed_jwt_cert(spec.client_id, cert_secret_name, spec.signed_jwt_cert_secret_key))
 
-    steps.append(ensure_team_membership(org, team, username))
-    audience, step = ensure_authorized_integration(client_id, username, scope)
-    steps.append(step)
-    source_creator = f"{repo_provider}:{repo_org}/{repo_name}"
-    steps.append(ensure_audience_mapper(client_id, audience, source_creator))
+        steps.append(ensure_team_membership(spec.org, spec.team, spec.username))
+        audience, step = ensure_authorized_integration(spec.client_id, spec.username, spec.scope)
+        steps.append(step)
+        steps.append(ensure_audience_mapper(spec.client_id, audience, spec.source_creator))
 
-    if configure_github or configure_forgejo:
-        expected_provider = "github" if configure_github else "forgejo"
-        if repo_provider != expected_provider:
-            flag_name = "configureGithub" if configure_github else "configureForgejo"
-            raise RuntimeError(f"spec.{flag_name} is true but spec.repoProvider is {repo_provider!r}, not {expected_provider!r}")
-        if auth_strategy == "signed-jwt":
+        if spec.configure_github or spec.configure_forgejo:
+            flag_name = "configureGithub" if spec.configure_github else "configureForgejo"
+            expected_provider = "github" if spec.configure_github else "forgejo"
+            spec.check_configure_provider(flag_name, expected_provider)
             if generated_private_key_pem is None:
                 raise RuntimeError(
-                    f"{'configureGithub' if configure_github else 'configureForgejo'} is true "
-                    "with authStrategy 'signed-jwt' but signedJwt.certSecretName was already "
-                    "given (bring-your-own-cert) - this cluster never sees that private key, "
-                    "so there is nothing to hand off automatically. Either drop "
-                    "signedJwt.certSecretName for the fully-automated path, or write the "
-                    "matching secret yourself."
+                    f"{flag_name} is true with authStrategy 'signed-jwt' but "
+                    "signedJwt.certSecretName was already given (bring-your-own-cert) - this "
+                    "cluster never sees that private key, so there is nothing to hand off "
+                    "automatically. Either drop signedJwt.certSecretName for the "
+                    "fully-automated path, or write the matching secret yourself."
                 )
-            if configure_github:
-                steps.append(ensure_github_signing_key(repo_org, repo_name, generated_private_key_pem))
+            if spec.configure_github:
+                steps.append(ensure_github_signing_key(spec.repo_org, spec.repo_name, generated_private_key_pem))
             else:
-                steps.append(ensure_forgejo_signing_key(repo_org, repo_name, generated_private_key_pem))
+                steps.append(ensure_forgejo_signing_key(spec.repo_org, spec.repo_name, generated_private_key_pem))
             generated_private_key_pem = None  # discarded immediately after its one use
-        elif configure_github:
-            steps.append(ensure_github_secrets(client_id, repo_org, repo_name))
-        else:
-            steps.append(ensure_forgejo_secrets(client_id, repo_org, repo_name))
 
-    print(f"[{name}] ({repo_provider}:{repo_org}/{repo_name}) " + " | ".join(steps))
+        return steps, audience
+
+    def cleanup(self, spec):
+        _no_authorized_integration_cleanup(self.name)
+
+
+class _OidcStrategy(CIAuthStrategy):
+    """Shared shape of github-oidc/forgejo-oidc: no Keycloak client, no secret, no keypair -
+    the CI side's own ambient token is presented straight to Forgejo. See
+    docs/1-ci-integrations/1.9-signed-jwt-auth.md's "External-OIDC" section for what's
+    live-verified vs. not for each."""
+
+    expected_repo_provider: str
+
+    def _issuer_and_claims(self, spec: IntegrationSpec):
+        raise NotImplementedError
+
+    def provision(self, spec):
+        if spec.configure_github or spec.configure_forgejo:
+            raise RuntimeError(
+                f"configureGithub/configureForgejo has no effect with authStrategy "
+                f"{self.name!r} - there is no secret or keypair to write anywhere for an OIDC "
+                f"strategy, remove the flag."
+            )
+        if spec.repo_provider != self.expected_repo_provider:
+            raise RuntimeError(f"authStrategy {self.name!r} requires repoProvider: {self.expected_repo_provider}")
+
+        steps = [ensure_bot_account(spec.username)]
+        steps.append(ensure_team_membership(spec.org, spec.team, spec.username))
+        issuer, claim_rules = self._issuer_and_claims(spec)
+        audience, step = ensure_oidc_authorized_integration(
+            spec.client_id, spec.username, spec.scope, issuer, claim_rules, spec.repo_org, spec.repo_name
+        )
+        steps.append(step)
+        return steps, audience
+
+    def cleanup(self, spec):
+        _no_authorized_integration_cleanup(self.name)
+
+
+class GithubOidcStrategy(_OidcStrategy):
+    name = "github-oidc"
+    expected_repo_provider = "github"
+
+    def _issuer_and_claims(self, spec):
+        return "https://token.actions.githubusercontent.com", [("--claim-eq", f"repository={spec.repo_org}/{spec.repo_name}")]
+
+
+class ForgejoOidcStrategy(_OidcStrategy):
+    name = "forgejo-oidc"
+    expected_repo_provider = "forgejo"
+
+    def _issuer_and_claims(self, spec):
+        return "urn:forgejo:authorized-integrations:actions", [("--claim-glob", f"sub=repo:{spec.repo_org}/{spec.repo_name}:*")]
+
+
+class MtlsStrategy(CIAuthStrategy):
+    """Documented-blocked, not absent: `authStrategy: mtls` isn't in the CRD schema's enum (so
+    a CR can't actually select this today), but the class exists so "this strategy exists and
+    is blocked" is explicit in code, not only in docs/enum comments. See
+    docs/1-ci-integrations/1.9-signed-jwt-auth.md's own mTLS section for the confirmed
+    root cause: the Traefik ingress for sts.itlusions.com terminates/re-encrypts TLS, so
+    Keycloak never sees a client's original certificate - an ingress-level TLSOption + CA-bundle
+    change (out of scope for this chart) would be needed before this could ever work, not a
+    Keycloak-side gap.
+    """
+
+    name = "mtls"
+    _BLOCKED_REASON = (
+        "authStrategy 'mtls' is documented-blocked, not implemented: the Traefik ingress for "
+        "sts.itlusions.com terminates/re-encrypts TLS, so Keycloak never sees a client's "
+        "original certificate. See docs/1-ci-integrations/1.9-signed-jwt-auth.md's mTLS "
+        "section for the confirmed root cause and what an ingress-level fix would require."
+    )
+
+    def provision(self, spec):
+        raise NotImplementedError(self._BLOCKED_REASON)
+
+    def cleanup(self, spec):
+        raise NotImplementedError(self._BLOCKED_REASON)
+
+
+STRATEGIES = {
+    cls.name: cls()
+    for cls in (ClientSecretStrategy, SignedJwtStrategy, GithubOidcStrategy, ForgejoOidcStrategy, MtlsStrategy)
+}
+
+
+def reconcile(cr):
+    name = cr["metadata"]["name"]
+    raw_spec = cr["spec"]
+    auth_strategy_name = raw_spec.get("authStrategy", "client-secret")
+    if auth_strategy_name not in STRATEGIES:
+        raise RuntimeError(f"Unknown authStrategy {auth_strategy_name!r}. Choices: {', '.join(STRATEGIES)}")
+
+    signed_jwt = raw_spec.get("signedJwt", {})
+    spec = IntegrationSpec(
+        client_id=raw_spec["clientId"],
+        username=raw_spec["forgejoUsername"],
+        org=raw_spec["org"],
+        team=raw_spec.get("teamName", "ci-publishers"),
+        scope=raw_spec.get("scope", "write:package"),
+        repo_provider=raw_spec["repoProvider"],
+        repo_org=raw_spec["repoOrg"],
+        repo_name=raw_spec["repoName"],
+        configure_github=raw_spec.get("configureGithub", False),
+        configure_forgejo=raw_spec.get("configureForgejo", False),
+        signed_jwt_cert_secret_name=signed_jwt.get("certSecretName"),
+        signed_jwt_cert_secret_key=signed_jwt.get("certSecretKey", "tls.crt"),
+    )
+
+    strategy = STRATEGIES[auth_strategy_name]
+    steps, audience = strategy.provision(spec)
+
+    print(f"[{name}] ({spec.repo_provider}:{spec.repo_org}/{spec.repo_name}) " + " | ".join(steps))
     patch_status(name, "Ready", "; ".join(steps), audience=audience)
 
 
