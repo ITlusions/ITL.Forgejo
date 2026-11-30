@@ -365,11 +365,21 @@ ciIntegrations:
     org: SPOTinfo
     teamName: ci-publishers
     scope: write:package
+    # authStrategy defaults to "client-secret" when omitted - this entry is unchanged.
 # - clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
 #   org: AnotherOrg
 #   teamName: ci-publishers
 #   scope: write:package
+#   # "client-secret" (default) | "signed-jwt" | "mtls" (mtls designed, not yet implemented -
+#   # see docs/1-ci-integrations/1.9-signed-jwt-auth.md). signed-jwt: CI signs its own token
+#   # request with a private key that never leaves it - no stored secret in GitHub Actions.
+#   authStrategy: signed-jwt
+#   signedJwt:
+#     # Pre-existing Secret the CI side provides (its own certificate only, never its private
+#     # key) - a kubernetes.io/tls Secret or anything with a tls.crt-equivalent key works.
+#     certSecretName: another-project-ci-signed-jwt-cert
+#     certSecretKey: tls.crt   # optional, defaults to tls.crt
 
 # Shared across every ciIntegrations/ciIntegrationInstances entry.
 ciIntegrationDefaults:

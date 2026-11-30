@@ -101,7 +101,31 @@ spec:
                     gh CLI, using ciIntegrationDefaults.githubTokenSecretName. Defaults to
                     false - this writes to a GitHub repo outside this cluster, so it's opt-in
                     per integration, never implied by repoProvider alone. See
-                    docs/1-ci-integrations/1.4-onboarding-crd.md.
+                    docs/1-ci-integrations/1.4-onboarding-crd.md. Only meaningful for
+                    authStrategy: client-secret - there is no secret to write for signed-jwt.
+                authStrategy:
+                  type: string
+                  enum: ["client-secret", "signed-jwt"]
+                  default: "client-secret"
+                  description: >-
+                    "client-secret" (default, unchanged behavior) or "signed-jwt" (RFC 7523 -
+                    CI signs its own token request with a private key that never leaves it, no
+                    stored secret in GitHub Actions). See
+                    docs/1-ci-integrations/1.9-signed-jwt-auth.md. mTLS is designed but not yet
+                    implemented, so it is deliberately not in this enum.
+                signedJwt:
+                  type: object
+                  description: Only read when authStrategy is "signed-jwt".
+                  properties:
+                    certSecretName:
+                      type: string
+                      description: >-
+                        Pre-existing Secret, in this namespace, holding the CI side's own
+                        certificate (never its private key) - any Secret with a tls.crt-shaped
+                        key works, e.g. a kubernetes.io/tls Secret.
+                    certSecretKey:
+                      type: string
+                      default: "tls.crt"
             status:
               type: object
               properties:

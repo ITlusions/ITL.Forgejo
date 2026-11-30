@@ -170,7 +170,35 @@ def ensure_bot_account(username):
     return f"created bot account {username}"
 
 
-def ensure_keycloak_client(client_id, repo_provider, repo_org, repo_name):
+def ensure_keycloak_client(client_id, repo_provider, repo_org, repo_name, auth_strategy="client-secret"):
+    if auth_strategy == "signed-jwt":
+        # No secret at all - clientAuthenticatorType is set here, but (confirmed live, same
+        # class of gap as the DEVICE login-flow bug) the CRD's own auth.certificate field does
+        # NOT actually install the certificate. ensure_signed_jwt_cert() below does that part
+        # via the Admin REST API directly, mirroring set_signed_jwt_cert.py in the
+        # values.yaml-driven path.
+        client_yaml = f"""
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {client_id}
+  namespace: {KEYCLOAK_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: forgejo
+spec:
+  keycloakCRName: {KEYCLOAK_CR_NAME}
+  realm: {KEYCLOAK_REALM}
+  client:
+    displayName: "{client_id} CI package publish"
+    description: "signed-JWT (RFC 7523) service account for {repo_provider}:{repo_org}/{repo_name} - CI signs its own token request, no stored secret"
+    enabled: true
+    loginFlows: ["SERVICE_ACCOUNT"]
+    auth:
+      method: client-jwt
+"""
+        kubectl("apply", "-f", "-", input=client_yaml)
+        return f"Keycloak client {client_id} ensured (signed-jwt)"
+
     secret_name = f"{client_id}-client-secret"
     existing = kubectl("get", "secret", secret_name, "-n", KEYCLOAK_NAMESPACE,
                         "-o", "jsonpath={.data.client-secret}", input=None).strip() if _exists(
@@ -222,6 +250,40 @@ spec:
 """
     kubectl("apply", "-f", "-", input=client_yaml)
     return f"Keycloak client {client_id} ensured"
+
+
+def ensure_signed_jwt_cert(client_id, cert_secret_name, cert_secret_key="tls.crt"):
+    # Mirrors set_signed_jwt_cert.py's multipart upload - inlined here rather than imported
+    # since the CRD-driven reconciler and the values.yaml-driven Job run in separate
+    # containers/ConfigMaps with no shared Python path between them.
+    cert_pem = kubectl("get", "secret", cert_secret_name, "-n", KEYCLOAK_NAMESPACE,
+                        "-o", f"jsonpath={{.data.{cert_secret_key}}}", input=None).strip()
+    import base64
+    cert_pem = base64.b64decode(cert_pem).decode()
+
+    token = get_keycloak_admin_token()
+    _, clients = keycloak_admin("GET", f"/clients?clientId={client_id}", token)
+    client_uuid = clients[0]["id"]
+
+    _, existing = keycloak_admin("GET", f"/clients/{client_uuid}/certificates/jwt.credential", token)
+    if existing and existing.get("certificate") in cert_pem:
+        return f"signed-JWT cert on {client_id} already matches"
+
+    boundary = "----itlforgejo-signed-jwt-boundary"
+    body = (
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"keystoreFormat\"\r\n\r\nCertificate PEM\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cert.pem\"\r\n\r\n{cert_pem}\r\n"
+        f"--{boundary}--\r\n"
+    ).encode()
+    req = urllib.request.Request(
+        f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/clients/{client_uuid}/certificates/jwt.credential/upload-certificate",
+        data=body,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req):
+        pass
+    return f"Installed signed-JWT certificate on {client_id}"
 
 
 def ensure_team_membership(org, team, username):
@@ -397,10 +459,16 @@ def reconcile(cr):
     repo_provider = spec["repoProvider"]
     repo_org = spec["repoOrg"]
     repo_name = spec["repoName"]
+    auth_strategy = spec.get("authStrategy", "client-secret")
 
     steps = []
     steps.append(ensure_bot_account(username))
-    steps.append(ensure_keycloak_client(client_id, repo_provider, repo_org, repo_name))
+    steps.append(ensure_keycloak_client(client_id, repo_provider, repo_org, repo_name, auth_strategy))
+    if auth_strategy == "signed-jwt":
+        signed_jwt = spec.get("signedJwt", {})
+        steps.append(ensure_signed_jwt_cert(
+            client_id, signed_jwt["certSecretName"], signed_jwt.get("certSecretKey", "tls.crt"),
+        ))
     steps.append(ensure_team_membership(org, team, username))
     audience, step = ensure_authorized_integration(client_id, username, scope)
     steps.append(step)

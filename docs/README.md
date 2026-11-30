@@ -23,6 +23,9 @@ short-lived Keycloak tokens instead of a static credential.
   `CIIntegration`, and why that's locked down separately from this namespace's other RBAC.
 - [1.8 - Operations and troubleshooting](1-ci-integrations/1.8-operations.md) - rotating
   credentials, reading logs, forcing a re-run, known rough edges.
+- [1.9 - Signed-JWT authentication](1-ci-integrations/1.9-signed-jwt-auth.md) - the
+  `authStrategy: signed-jwt` alternative to a stored client secret: CI signs its own token
+  request with a private key that never crosses the network, live-verified.
 
 ## 2 - Chart resources
 
