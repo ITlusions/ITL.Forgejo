@@ -62,7 +62,7 @@ organizations: []
 # crash-looping if it's missing - safe to leave githubMirrors.enabled: true before the Secret
 # exists.
 githubMirrors:
-  enabled: true
+  enabled: false  # explicit opt-in: flip to true only after creating the PAT Secret below AND deciding to deploy - public repos need no token at all, so this would start real migrations immediately on the next helm upgrade otherwise
   interval: "8h0m0s"
   tokenSecretName: github-mirror-token
   tokenSecretKey: token
