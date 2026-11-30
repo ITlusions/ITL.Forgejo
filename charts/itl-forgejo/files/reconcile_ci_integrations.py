@@ -356,6 +356,44 @@ def ensure_authorized_integration(client_id, username, scope):
     return audience, f"created Authorized Integration, audience={audience}"
 
 
+def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim_rules, repo_org, repo_name):
+    # github-oidc/forgejo-oidc: no Keycloak client at all - Forgejo validates the external
+    # issuer's own JWT directly (live.well-known/openid-configuration + jwks_uri discovery per
+    # issuer, confirmed live against this instance's docs/source this session - see
+    # docs/1-ci-integrations/1.9-signed-jwt-auth.md's "External-OIDC" section). claim_rules is
+    # a list of (flag, "claim=value") tuples, e.g. [("--claim-eq", "repository=org/repo")] for
+    # github-oidc or [("--claim-glob", "sub=repo:org/repo:*")] for forgejo-oidc - the caller
+    # picks the right claim shape for the issuer, this function is issuer-agnostic.
+    cm_name = f"ciintegration-{client_id}-oidc-audience"
+    if _exists("configmap", cm_name, KEYCLOAK_NAMESPACE):
+        audience = kubectl("get", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE,
+                            "-o", "jsonpath={.data.audience}").strip()
+        return audience, "OIDC Authorized Integration already created"
+
+    name = f"{client_id} via external OIDC"
+    args = ["forgejo", "admin", "user", "create-authorized-integration",
+            "--username", username, "--name", name, "--issuer", issuer,
+            "--scope", scope, "--repo", f"{repo_org}/{repo_name}"]
+    for flag, value in claim_rules:
+        args.extend([flag, value])
+
+    if EXEC_STRATEGY == "shim":
+        raise RuntimeError(
+            "OIDC strategies (github-oidc/forgejo-oidc) are not yet wired into the exec-shim "
+            "path - only the direct kubectl-exec path (EXEC_STRATEGY=exec) supports them so "
+            "far, since the shim's fixed /create-authorized-integration endpoint only forwards "
+            "the azp-based claim shape the Keycloak-backed strategies use."
+        )
+    output = forgejo_exec(*args)
+    match = re.search(r'"audience":\s*"([^"]+)"', output)
+    if not match:
+        raise RuntimeError(f"could not parse 'audience' from create-authorized-integration output: {output!r}")
+    audience = match.group(1)
+
+    kubectl("create", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE, f"--from-literal=audience={audience}")
+    return audience, f"created OIDC Authorized Integration (issuer={issuer}), audience={audience}"
+
+
 def wait_for_keycloak_client(client_id, token, timeout=60, interval=3):
     # The KeycloakOIDCClient CR applied in ensure_keycloak_client() is reconciled
     # asynchronously by the Keycloak Operator - on a fresh client this can take a few seconds
@@ -591,6 +629,38 @@ def reconcile(cr):
 
     steps = []
     steps.append(ensure_bot_account(username))
+
+    if auth_strategy in ("github-oidc", "forgejo-oidc"):
+        # No Keycloak client, no secret, no keypair, no configureGithub/configureForgejo
+        # automation - there is nothing to generate or hand off, the CI side's own ambient
+        # token is presented straight to Forgejo. See docs/1-ci-integrations/
+        # 1.9-signed-jwt-auth.md's "External-OIDC" section for what's live-verified vs. not.
+        if configure_secrets:
+            raise RuntimeError(
+                f"configureGithub/configureForgejo has no effect with authStrategy "
+                f"{auth_strategy!r} - there is no secret or keypair to write anywhere for an "
+                f"OIDC strategy, remove the flag."
+            )
+        if auth_strategy == "github-oidc":
+            if repo_provider != "github":
+                raise RuntimeError("authStrategy 'github-oidc' requires repoProvider: github")
+            issuer = "https://token.actions.githubusercontent.com"
+            claim_rules = [("--claim-eq", f"repository={repo_org}/{repo_name}")]
+        else:
+            if repo_provider != "forgejo":
+                raise RuntimeError("authStrategy 'forgejo-oidc' requires repoProvider: forgejo")
+            issuer = "urn:forgejo:authorized-integrations:actions"
+            claim_rules = [("--claim-glob", f"sub=repo:{repo_org}/{repo_name}:*")]
+
+        steps.append(ensure_team_membership(org, team, username))
+        audience, step = ensure_oidc_authorized_integration(
+            client_id, username, scope, issuer, claim_rules, repo_org, repo_name
+        )
+        steps.append(step)
+        print(f"[{name}] ({repo_provider}:{repo_org}/{repo_name}) " + " | ".join(steps))
+        patch_status(name, "Ready", "; ".join(steps), audience=audience)
+        return
+
     steps.append(ensure_keycloak_client(client_id, repo_provider, repo_org, repo_name, auth_strategy))
 
     # Only set (and only non-None) when THIS reconcile pass generated a fresh keypair - never

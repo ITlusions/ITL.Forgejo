@@ -371,13 +371,18 @@ ciIntegrations:
 #   org: AnotherOrg
 #   teamName: ci-publishers
 #   scope: write:package
-#   # "client-secret" (default) | "signed-jwt". signed-jwt: CI signs its own token request
-#   # with a private key that never leaves it - no stored secret in GitHub Actions. mTLS would
-#   # have the same property but isn't offered: confirmed (2026-11-30) that the Traefik
-#   # ingress for sts.itlusions.com terminates/re-encrypts TLS, so Keycloak never sees a
+#   # "client-secret" (default) | "signed-jwt" | "github-oidc" | "forgejo-oidc" - the latter
+#   # two are CIIntegration-CRD-only so far (this values.yaml list path fails fast with a clear
+#   # error if set here), and github-oidc/forgejo-oidc have no Keycloak client/secret/keypair
+#   # at all - Forgejo trusts the CI platform's own ambient OIDC token directly. signed-jwt: CI
+#   # signs its own token request with a private key that never leaves it - no stored secret.
+#   # mTLS would have the same property but isn't offered: confirmed (2026-11-30) that the
+#   # Traefik ingress for sts.itlusions.com terminates/re-encrypts TLS, so Keycloak never sees a
 #   # client's original certificate - a real ingress-level TLSOption + CA-bundle change (out of
 #   # scope here) would be needed before mtls could ever work, not a Keycloak-side gap. See
-#   # docs/1-ci-integrations/1.9-signed-jwt-auth.md.
+#   # docs/1-ci-integrations/1.9-signed-jwt-auth.md for all four strategies' exact status
+#   # (forgejo-oidc is live-tested and currently BLOCKED; github-oidc is built but unproven,
+#   # pending a real GitHub Actions run nobody has triggered yet).
 #   authStrategy: signed-jwt
 #   signedJwt:
 #     # Pre-existing Secret the CI side provides (its own certificate only, never its private

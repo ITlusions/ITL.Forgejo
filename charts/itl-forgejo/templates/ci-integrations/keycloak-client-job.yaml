@@ -1,6 +1,9 @@
 {{- range .Values.ciIntegrations }}
 {{- $d := $.Values.ciIntegrationDefaults }}
 {{- $authStrategy := .authStrategy | default "client-secret" }}
+{{- if or (eq $authStrategy "github-oidc") (eq $authStrategy "forgejo-oidc") }}
+{{- fail (printf "ciIntegrations entry %q: authStrategy %q is only implemented for the CIIntegration CRD path so far, not the values.yaml list - see docs/1-ci-integrations/1.9-signed-jwt-auth.md's External-OIDC section. Use a CIIntegration custom resource instead for this strategy." .clientId $authStrategy) }}
+{{- end }}
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakOIDCClient
 metadata:
