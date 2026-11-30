@@ -574,6 +574,13 @@ packageReadAccess:
   scopeName: forgejo-packages-read
   claimName: forgejo_scope
   claimValue: read:package
+  # Secretless alternative path to this exact same scope/bot account, for GitHub Actions CI -
+  # no Keycloak client needed at all. See package-read-access-github-oidc.yaml.
+  githubOidc:
+    enabled: true
+    issuer: https://token.actions.githubusercontent.com
+    claimName: repository_owner
+    claimValue: ITlusions
 
 # Deliberately separate clients from packageReadAccess (not shared) - see
 # templates/ci-integrations/package-write-access.yaml's own comment for why. Covers pypi
