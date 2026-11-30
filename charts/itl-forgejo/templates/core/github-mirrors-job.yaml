@@ -12,6 +12,23 @@
 # checks for the token file itself before processing any private repo, failing with one clear
 # message instead of a opaque missing-file error. Public repos migrate fine with no token at
 # all; only private ones need it (auth_token on the migrate call).
+#
+# The repo list is NOT templated inline into the shell command (as an earlier version of this
+# file did) - with 141 repos that rendered script exceeded exec()'s argv+envp size limit, every
+# container start failing immediately with "exec /bin/sh: argument list too long" (confirmed
+# live, 2026-11-30 - this is what blocked the first real deploy attempt, nothing to do with the
+# PAT). The repo list instead lives in a ConfigMap, mounted as a file, read line-by-line at
+# runtime - the rendered shell script itself stays a small, fixed size regardless of repo count.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-github-mirrors-repos
+data:
+  repos.csv: |
+    {{- range .Values.githubMirrors.repos }}
+    {{ .name }},{{ .private }}
+    {{- end }}
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -39,6 +56,9 @@ spec:
             - name: github-token
               mountPath: /var/run/secrets/github
               readOnly: true
+            - name: repos-list
+              mountPath: /etc/github-mirrors
+              readOnly: true
           command: ["/bin/sh", "-c"]
           args:
             - |
@@ -62,37 +82,36 @@ spec:
               done
 
               failures=0
-              {{- range .Values.githubMirrors.repos }}
-              repo_name="{{ .name }}"
-              is_private={{ .private }}
-              echo "=== $repo_name ==="
-              code=$(curl -s -o /dev/null -w "%{http_code}" -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/repos/$TARGET_ORG/$repo_name")
-              if [ "$code" = "200" ]; then
-                echo "  already mirrored (HTTP $code), skipping"
-              else
-                if [ "$is_private" = "true" ] && [ -z "$GH_TOKEN" ]; then
-                  echo "  FAILED: $repo_name is private but {{ $.Values.githubMirrors.tokenSecretName }}" >&2
-                  echo "  does not exist or has no '{{ $.Values.githubMirrors.tokenSecretKey }}' key - create it:" >&2
-                  echo "  kubectl create secret generic {{ $.Values.githubMirrors.tokenSecretName }} -n {{ $.Release.Namespace }} --from-literal={{ $.Values.githubMirrors.tokenSecretKey }}='<PAT>'" >&2
-                  failures=$((failures + 1))
-                else
-                  auth_field=""
-                  if [ -n "$GH_TOKEN" ]; then
-                    auth_field=",\"auth_token\":\"$GH_TOKEN\""
-                  fi
-                  resp=$(curl -s -w "\n%{http_code}" -u "$ADMIN_USER:$ADMIN_PASS" -X POST "$BASE/api/v1/repos/migrate" \
-                    -H "Content-Type: application/json" \
-                    -d "{\"clone_addr\":\"https://github.com/{{ $.Values.githubMirrors.sourceOrg }}/$repo_name.git\",\"repo_name\":\"$repo_name\",\"repo_owner\":\"$TARGET_ORG\",\"service\":\"github\",\"mirror\":true,\"mirror_interval\":\"$MIRROR_INTERVAL\",\"private\":$is_private,\"issues\":true,\"pull_requests\":true,\"releases\":true,\"wiki\":true,\"labels\":true,\"milestones\":true$auth_field}")
-                  status=$(echo "$resp" | tail -1)
-                  if [ "$status" = "201" ]; then
-                    echo "  migrated"
-                  else
-                    echo "  FAILED (HTTP $status): $(echo "$resp" | head -n -1)" >&2
-                    failures=$((failures + 1))
-                  fi
+              while IFS=, read -r repo_name is_private; do
+                [ -z "$repo_name" ] && continue
+                echo "=== $repo_name ==="
+                code=$(curl -s -o /dev/null -w "%{http_code}" -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/repos/$TARGET_ORG/$repo_name")
+                if [ "$code" = "200" ]; then
+                  echo "  already mirrored (HTTP $code), skipping"
+                  continue
                 fi
-              fi
-              {{- end }}
+                if [ "$is_private" = "true" ] && [ -z "$GH_TOKEN" ]; then
+                  echo "  FAILED: $repo_name is private but {{ .Values.githubMirrors.tokenSecretName }}" >&2
+                  echo "  does not exist or has no '{{ .Values.githubMirrors.tokenSecretKey }}' key - create it:" >&2
+                  echo "  kubectl create secret generic {{ .Values.githubMirrors.tokenSecretName }} -n {{ .Release.Namespace }} --from-literal={{ .Values.githubMirrors.tokenSecretKey }}='<PAT>'" >&2
+                  failures=$((failures + 1))
+                  continue
+                fi
+                auth_field=""
+                if [ -n "$GH_TOKEN" ]; then
+                  auth_field=",\"auth_token\":\"$GH_TOKEN\""
+                fi
+                resp=$(curl -s -w "\n%{http_code}" -u "$ADMIN_USER:$ADMIN_PASS" -X POST "$BASE/api/v1/repos/migrate" \
+                  -H "Content-Type: application/json" \
+                  -d "{\"clone_addr\":\"https://github.com/{{ .Values.githubMirrors.sourceOrg }}/$repo_name.git\",\"repo_name\":\"$repo_name\",\"repo_owner\":\"$TARGET_ORG\",\"service\":\"github\",\"mirror\":true,\"mirror_interval\":\"$MIRROR_INTERVAL\",\"private\":$is_private,\"issues\":true,\"pull_requests\":true,\"releases\":true,\"wiki\":true,\"labels\":true,\"milestones\":true$auth_field}")
+                status=$(echo "$resp" | tail -1)
+                if [ "$status" = "201" ]; then
+                  echo "  migrated"
+                else
+                  echo "  FAILED (HTTP $status): $(echo "$resp" | head -n -1)" >&2
+                  failures=$((failures + 1))
+                fi
+              done < /etc/github-mirrors/repos.csv
 
               echo "=== done, $failures failure(s) ==="
               if [ "$failures" -gt 0 ]; then
@@ -106,4 +125,7 @@ spec:
           secret:
             secretName: {{ .Values.githubMirrors.tokenSecretName }}
             optional: true
+        - name: repos-list
+          configMap:
+            name: {{ .Release.Name }}-github-mirrors-repos
 {{- end }}
