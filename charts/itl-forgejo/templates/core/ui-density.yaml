@@ -20,13 +20,18 @@
 # column's width as a visible empty gap. Forcing the grid to one column avoids the gap
 # everywhere, at the cost of the two-column sidebar layout even where it would have had content.
 #
-# githubTheme fix 2: #repo-files-table itself is `display:grid` (grid-template-columns:
-# minmax(0,40%) minmax(0,1fr) 136px) - the theme makes its OWN row markup grid-aware via
-# `.repo-file-item{display:contents}` + `.repo-file-line{grid-column:1/-1}`, but that markup
-# (`.repo-file-item`/`.repo-file-line`) is from a newer Forgejo file-browser than 17.0.2 - our
-# live markup still uses the older `<tr class="commit-list">` row, which gets none of that
-# grid-participation treatment and doesn't stretch to the table's width. Same `display:contents`
-# + full-span treatment, targeted at the markup Forgejo 17.0.2 actually renders.
+# githubTheme fix 2: confirmed via the real rendered HTML (fetched live, Playwright wasn't
+# available), not guessed from CSS alone - #repo-files-table in Forgejo 17.0.2 is a genuine
+# semantic <table>/<thead>/<tbody>/<tr>/<td> (commit row: <td colspan="2">; file rows:
+# <tr class="ready entry">), not the div-based `.repo-file-item`/`.repo-file-line` structure
+# this theme's CSS expects (`display:grid` on the table, with those classes made grid-aware via
+# display:contents). CSS Grid ignores `colspan` entirely, so the commit row's 2-column cell
+# collapsed to one grid column's width instead of stretching - the earlier display:contents fix
+# addressed the wrong layer. Forgejo's actual markup needs this theme's own template package
+# (theme-github-templates.tar.gz) to really match its CSS; without installing that (the README
+# flags it as version-bound/riskier - declined earlier), the fix is to undo the incompatible
+# grid entirely and fall back to native table rendering, which already handles colspan and
+# full-width correctly on its own.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -45,8 +50,18 @@ data:
       .repo-grid-filelist-sidebar {
         grid-template-columns: 1fr !important;
       }
-      #repo-files-table tr.commit-list {
-        display: contents;
+      #repo-files-table {
+        display: table !important;
+      }
+      #repo-files-table tbody {
+        display: table-row-group !important;
+      }
+      #repo-files-table tr {
+        display: table-row !important;
+      }
+      #repo-files-table td,
+      #repo-files-table th {
+        display: table-cell !important;
       }
       {{- end }}
     </style>
