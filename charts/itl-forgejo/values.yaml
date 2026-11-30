@@ -454,6 +454,22 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.ResourceProvider.Accelerator
+  - name: itl-cli-ci
+    clientId: itl-cli-ci
+    forgejoUsername: itl-cli-ci-bot
+    org: ITlusions
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: ITL.ControlPlane.CLI
+    # authStrategy defaults to client-secret - matches oidc-keycloak's expectations exactly
+    # (a Keycloak client_credentials client, not a static Forgejo PAT). configureGithub left
+    # false: ciIntegrationDefaults.githubTokenSecretName is "" (no PAT configured), confirmed
+    # live - the reconciler fails fast rather than silently skip when configureGithub: true
+    # has no token to use. KEYCLOAK_CI_CLIENT_ID/_SECRET set manually this one time instead
+    # (2026-11-30) - the legitimate intended end-state the automation would have produced.
+    configureGithub: false
 # - name: another-project-ci
 #   clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
