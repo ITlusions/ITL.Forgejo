@@ -21,4 +21,22 @@ spec:
   repoProvider: {{ .repoProvider }}
   repoOrg: {{ .repoOrg }}
   repoName: {{ .repoName }}
+  {{- if .authStrategy }}
+  authStrategy: {{ .authStrategy }}
+  {{- end }}
+  {{- if .configureGithub }}
+  configureGithub: {{ .configureGithub }}
+  {{- end }}
+  {{- if .configureForgejo }}
+  configureForgejo: {{ .configureForgejo }}
+  {{- end }}
+  {{- if .signedJwt }}
+  signedJwt:
+    {{- if .signedJwt.certSecretName }}
+    certSecretName: {{ .signedJwt.certSecretName }}
+    {{- end }}
+    {{- if .signedJwt.certSecretKey }}
+    certSecretKey: {{ .signedJwt.certSecretKey }}
+    {{- end }}
+  {{- end }}
 {{- end }}

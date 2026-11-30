@@ -124,10 +124,14 @@ spec:
                     stored secret), "github-oidc" (repoProvider: github only - Forgejo trusts
                     GitHub Actions' own ambient OIDC token directly, no Keycloak client, no
                     secret, no keypair at all - live-tested end to end 2026-11-30 with a real
-                    GitHub Actions run and found BLOCKED: Forgejo rejects the real token with
-                    "RS256 key with kid ... not found", even though that exact key is present
-                    in GitHub's real, live JWKS - a Forgejo-side gap, root cause not isolated),
-                    or "forgejo-oidc" (repoProvider: forgejo only - same idea using this
+                    GitHub Actions run; an initial attempt failed with "RS256 key with kid ...
+                    not found" even though that exact key was present in GitHub's live JWKS -
+                    root-caused as a JWKS cache/key-rotation race (Forgejo's own
+                    [authorized_integration].CACHE_TTL, no refetch-on-miss fallback), NOT a
+                    structural Forgejo bug; retried after the stale cache entry's TTL expired
+                    and succeeded end to end (real token accepted, negative control correctly
+                    rejected) - **works today**, confirmed not just once but reproducibly after
+                    the retest), or "forgejo-oidc" (repoProvider: forgejo only - same idea using this
                     instance's own built-in Actions OIDC token instead of GitHub's -
                     live-tested 2026-11-30 and found BLOCKED on this instance: the
                     ACTIONS_ID_TOKEN_REQUEST_TOKEN/_URL env vars are injected but come back
