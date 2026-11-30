@@ -506,15 +506,21 @@ ciIntegrationViewers: []
 #   - kind: Group
 #     name: itlusions:developers
 
-# General pip-install read access (not tied to any one repo's CIIntegration) - a shared
-# Keycloak client for CI (client_credentials) and one for humans (itlc login --scope packages,
-# DIRECT_GRANT/DEVICE), both mapped to one shared Forgejo bot account via their own Authorized
-# Integration, scope read:package. See templates/ci-integrations/package-read-access.yaml.
+# General pip-install read access (not tied to any one repo's CIIntegration) - two Keycloak
+# clients still exist (CI needs confidential/client_credentials, humans need a public
+# DIRECT_GRANT/DEVICE client - these grant types genuinely can't share one client), but they now
+# share ONE realm client-scope (scopeName, attached to both as OPTIONAL) carrying a custom claim
+# + audience mapper, matched by exactly ONE Authorized Integration on that claim - not one
+# azp-keyed Authorized Integration per client as before. See
+# templates/ci-integrations/package-read-access.yaml and docs/1-ci-integrations/1.2-security.md.
 packageReadAccess:
   enabled: true
   botUsername: itl-forgejo-packages-bot
   ciClientId: forgejo-packages-read-ci
   humanClientId: forgejo-packages-read
+  scopeName: forgejo-packages-read
+  claimName: forgejo_scope
+  claimValue: read:package
 
 # A fixed pool of forgejo-runner instances so Actions can execute workflows. Each pod runs a
 # privileged Docker-in-Docker sidecar + the runner - act_runner's native kubernetes://

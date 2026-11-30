@@ -3,11 +3,14 @@
 # one repo's CIIntegration. Two Keycloak clients because SERVICE_ACCOUNT (client_credentials,
 # needs a confidential client) and DIRECT_GRANT/DEVICE for real humans (needs a public client -
 # same reasoning as the `forgejo` client's own public-client switch, see templates/oidc/client.yaml)
-# can't coexist on one client. Both map to the SAME Forgejo bot account below: an Authorized
-# Integration always resolves to one fixed Forgejo user via its `claim-eq azp=<client_id>` rule
-# (see docs/1-ci-integrations/1.2-security.md) - there is no per-token-subject identity here,
-# so a human's own Keycloak login still ends up acting as this one shared bot account for
-# package reads. That's fine for a read-only, no-audit-trail-needed credential.
+# can't coexist on one client - that split is unavoidable and this migration doesn't remove it.
+# What IS consolidated: both clients share ONE optional client-scope (packageReadAccess.scopeName)
+# carrying a custom claim + audience mapper, matched by exactly ONE Forgejo Authorized
+# Integration below - not one azp-keyed Authorized Integration per client as before. Both map to
+# the SAME Forgejo bot account: an Authorized Integration always resolves to one fixed Forgejo
+# user, there is no per-token-subject identity here, so a human's own Keycloak login still ends
+# up acting as this one shared bot account for package reads. That's fine for a read-only,
+# no-audit-trail-needed credential. See docs/1-ci-integrations/1.2-security.md.
 apiVersion: v1
 kind: Secret
 metadata:
@@ -106,51 +109,46 @@ spec:
                 echo "Created Forgejo account $USERNAME (password never used - package reads only ever authenticate via the Authorized Integrations below)"
               fi
 
-              for CLIENT_ID in "{{ .Values.packageReadAccess.ciClientId }}" "{{ .Values.packageReadAccess.humanClientId }}"; do
-                CM_NAME="${RELEASE}-${CLIENT_ID}-audience"
-                if kubectl get configmap "$CM_NAME" -n "$KC_NS" >/dev/null 2>&1; then
-                  echo "ConfigMap $CM_NAME already exists; Authorized Integration for $CLIENT_ID already created, skipping"
-                  continue
-                fi
+              CM_NAME="${RELEASE}-package-read-shared-audience"
+              if kubectl get configmap "$CM_NAME" -n "$KC_NS" >/dev/null 2>&1; then
+                echo "ConfigMap $CM_NAME already exists; shared Authorized Integration already created, skipping"
+              else
                 OUTPUT=$(kubectl exec -n "$NS" deploy/"$RELEASE" -- \
                   forgejo admin user create-authorized-integration \
                     --username "$USERNAME" \
-                    --name "${CLIENT_ID} via Keycloak" \
+                    --name "packageReadAccess via Keycloak (claim-matched, shared by CI + human clients)" \
                     --issuer "${KC_URL}/realms/${KC_REALM}" \
-                    --claim-eq "azp=${CLIENT_ID}" \
+                    --claim-eq "{{ .Values.packageReadAccess.claimName }}={{ .Values.packageReadAccess.claimValue }}" \
                     --scope "read:package")
                 echo "$OUTPUT"
                 AUDIENCE=$(echo "$OUTPUT" | sed -n 's/.*"audience": *"\([^"]*\)".*/\1/p')
                 if [ -z "$AUDIENCE" ]; then
-                  echo "Could not parse 'audience' from create-authorized-integration output for $CLIENT_ID" >&2
+                  echo "Could not parse 'audience' from create-authorized-integration output" >&2
                   exit 1
                 fi
                 kubectl create configmap "$CM_NAME" -n "$KC_NS" --from-literal=audience="$AUDIENCE"
-                echo "Stored audience for $CLIENT_ID in ConfigMap $KC_NS/$CM_NAME"
-              done
+                echo "Stored shared audience in ConfigMap $KC_NS/$CM_NAME"
+              fi
 ---
-# Forgejo's Authorized Integration validates a token's `aud` claim against the audience value
-# it generated above - there's no way to know that value ahead of time, so each client needs an
-# audience protocol mapper added after the fact, via Keycloak's Admin REST API (the
-# KeycloakOIDCClient CRD has no protocolMappers field). Same script, same approach, same
-# ordering (hook-weight 7, after the setup Job's weight 6) as the existing per-repo
-# audience-mapper-job.yaml - copied rather than shared from that ConfigMap so this feature has
-# no implicit dependency on ciIntegrations being non-empty.
+# Sets up the ONE realm client-scope both clients share (claim + audience mappers), attaches it
+# as optional on both, and deletes the pre-migration per-client audience mapper
+# set_audience_mapper.py used to add directly on each client - see set_packages_read_scope.py's
+# own docstring for why that deletion (not just leaving it) is what neuters the old azp-keyed
+# Authorized Integrations in place, without needing a CLI delete that doesn't exist.
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ .Release.Name }}-package-read-set-audience-mapper
+  name: {{ .Release.Name }}-set-packages-read-scope
   namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
 data:
-  set_audience_mapper.py: |
-{{ .Files.Get "files/set_audience_mapper.py" | indent 4 }}
-{{- range list .Values.packageReadAccess.ciClientId .Values.packageReadAccess.humanClientId }}
+  set_packages_read_scope.py: |
+{{ .Files.Get "files/set_packages_read_scope.py" | indent 4 }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ $.Release.Name }}-{{ . }}-audience-mapper
-  namespace: {{ $.Values.ciIntegrationDefaults.keycloakNamespace }}
+  name: {{ .Release.Name }}-package-read-scope-mapper
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "7"
@@ -160,22 +158,28 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: package-read-audience-mapper-job
+        app.kubernetes.io/name: package-read-scope-mapper-job
     spec:
       restartPolicy: Never
       containers:
-        - name: set-audience-mapper
+        - name: set-packages-read-scope
           image: python:3.12-slim
-          command: ["sh", "-c", "export AUDIENCE_CLAIM_VALUE=\"$(cat /audience/audience)\" ADMIN_CLIENT_ID=\"$(cat /var/run/secrets/creds/client-id)\" ADMIN_CLIENT_SECRET=\"$(cat /var/run/secrets/creds/client-secret)\" && exec python /scripts/set_audience_mapper.py"]
+          command: ["sh", "-c", "export AUDIENCE_CLAIM_VALUE=\"$(cat /audience/audience)\" ADMIN_CLIENT_ID=\"$(cat /var/run/secrets/creds/client-id)\" ADMIN_CLIENT_SECRET=\"$(cat /var/run/secrets/creds/client-secret)\" && exec python /scripts/set_packages_read_scope.py"]
           env:
             - name: KEYCLOAK_URL
-              value: {{ $.Values.ciIntegrationDefaults.keycloakUrl | quote }}
+              value: {{ .Values.ciIntegrationDefaults.keycloakUrl | quote }}
             - name: KEYCLOAK_REALM
-              value: {{ $.Values.ciIntegrationDefaults.realm | quote }}
-            - name: TARGET_CLIENT_ID
-              value: {{ . | quote }}
-            - name: SOURCE_CREATOR
-              value: {{ printf "helm:%s/packageReadAccess/%s" $.Release.Name . | quote }}
+              value: {{ .Values.ciIntegrationDefaults.realm | quote }}
+            - name: SCOPE_NAME
+              value: {{ .Values.packageReadAccess.scopeName | quote }}
+            - name: CLAIM_NAME
+              value: {{ .Values.packageReadAccess.claimName | quote }}
+            - name: CLAIM_VALUE
+              value: {{ .Values.packageReadAccess.claimValue | quote }}
+            - name: CI_CLIENT_ID
+              value: {{ .Values.packageReadAccess.ciClientId | quote }}
+            - name: HUMAN_CLIENT_ID
+              value: {{ .Values.packageReadAccess.humanClientId | quote }}
           volumeMounts:
             - name: script
               mountPath: /scripts
@@ -189,14 +193,13 @@ spec:
       volumes:
         - name: script
           configMap:
-            name: {{ $.Release.Name }}-package-read-set-audience-mapper
+            name: {{ .Release.Name }}-set-packages-read-scope
         - name: audience
           configMap:
-            name: {{ $.Release.Name }}-{{ . }}-audience
+            name: {{ .Release.Name }}-package-read-shared-audience
         - name: creds
           secret:
-            secretName: {{ $.Values.ciIntegrationDefaults.adminSecretName }}
-{{- end }}
+            secretName: {{ .Values.ciIntegrationDefaults.adminSecretName }}
 ---
 # Known Keycloak Operator gap (see docs/2-chart-resources/2.3-oidc-login.md): DEVICE in
 # loginFlows above reconciles cleanly but never actually enables the device grant - confirmed
