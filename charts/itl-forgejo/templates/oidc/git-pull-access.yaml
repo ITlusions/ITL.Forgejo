@@ -1,0 +1,139 @@
+{{- if .Values.gitPullAccess.enabled }}
+# git.pull - read-only git access, as a new optional client-scope on the EXISTING `forgejo`
+# client (templates/oidc/client.yaml), not a new client. Per docs/1-ci-integrations/
+# 1.2-security.md's "Going forward" note: read access is lower-risk than write, so unlike
+# packages.read/write (deliberately split), this doesn't warrant isolating from git.push on the
+# same client - sharing within the resource is the default here, live-verified safe (a
+# pull-scoped token was confirmed live to get a clean 403 on an actual push attempt).
+#
+# Resolves to the human account itself (gitPullAccess.username), not a shared bot - git.push
+# already resolves per-human (so commits/pushes attribute to the real person, not a generic
+# identity), and git.pull should keep that same semantic rather than switching to a shared-bot
+# model the way packages.read/write deliberately do (package registry access has no
+# per-person-attribution need; git access does).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-set-git-pull-scope
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+data:
+  set_packages_read_scope.py: |
+{{ .Files.Get "files/set_packages_read_scope.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-git-pull-access-setup
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: git-pull-access-setup
+    spec:
+      serviceAccountName: {{ .Release.Name }}-ci-integration-exec
+      restartPolicy: Never
+      containers:
+        - name: setup
+          image: alpine/kubectl:1.37.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              USERNAME="{{ .Values.gitPullAccess.username }}"
+              NS="{{ .Release.Namespace }}"
+              RELEASE="{{ .Release.Name }}"
+              KC_URL="{{ .Values.ciIntegrationDefaults.keycloakUrl }}"
+              KC_REALM="{{ .Values.ciIntegrationDefaults.realm }}"
+              KC_NS="{{ .Values.ciIntegrationDefaults.keycloakNamespace }}"
+
+              CM_NAME="${RELEASE}-git-pull-audience"
+              if kubectl get configmap "$CM_NAME" -n "$KC_NS" >/dev/null 2>&1; then
+                echo "ConfigMap $CM_NAME already exists; Authorized Integration already created, skipping"
+              else
+                OUTPUT=$(kubectl exec -n "$NS" deploy/"$RELEASE" -- \
+                  forgejo admin user create-authorized-integration \
+                    --username "$USERNAME" \
+                    --name "git.pull via Keycloak (claim-matched, read-only)" \
+                    --issuer "${KC_URL}/realms/${KC_REALM}" \
+                    --claim-eq "{{ .Values.gitPullAccess.claimName }}={{ .Values.gitPullAccess.claimValue }}" \
+                    --scope "read:repository")
+                echo "$OUTPUT"
+                AUDIENCE=$(echo "$OUTPUT" | sed -n 's/.*"audience": *"\([^"]*\)".*/\1/p')
+                if [ -z "$AUDIENCE" ]; then
+                  echo "Could not parse 'audience' from create-authorized-integration output" >&2
+                  exit 1
+                fi
+                kubectl create configmap "$CM_NAME" -n "$KC_NS" --from-literal=audience="$AUDIENCE"
+                echo "Stored audience in ConfigMap $KC_NS/$CM_NAME"
+              fi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-git-pull-scope-mapper
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "7"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: git-pull-scope-mapper-job
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: set-git-pull-scope
+          # Reuses set_packages_read_scope.py unmodified (generic, driven entirely by env
+          # vars) - sets up ONE optional client-scope on ONE client, same shape regardless of
+          # which resource/action it's for. HUMAN_CLIENT_ID is the existing `forgejo` client;
+          # CI_CLIENT_ID is set to the same value since git.pull has no separate CI-facing
+          # client to attach the scope to (unlike packages.read/write) - the script attaches
+          # the scope to both client_id env vars given, so pointing both at `forgejo` is
+          # correct, not a workaround.
+          image: python:3.12-slim
+          command: ["sh", "-c", "export AUDIENCE_CLAIM_VALUE=\"$(cat /audience/audience)\" ADMIN_CLIENT_ID=\"$(cat /var/run/secrets/creds/client-id)\" ADMIN_CLIENT_SECRET=\"$(cat /var/run/secrets/creds/client-secret)\" && exec python /scripts/set_packages_read_scope.py"]
+          env:
+            - name: KEYCLOAK_URL
+              value: {{ .Values.ciIntegrationDefaults.keycloakUrl | quote }}
+            - name: KEYCLOAK_REALM
+              value: {{ .Values.ciIntegrationDefaults.realm | quote }}
+            - name: SCOPE_NAME
+              value: {{ .Values.gitPullAccess.scopeName | quote }}
+            - name: CLAIM_NAME
+              value: {{ .Values.gitPullAccess.claimName | quote }}
+            - name: CLAIM_VALUE
+              value: {{ .Values.gitPullAccess.claimValue | quote }}
+            - name: CI_CLIENT_ID
+              value: {{ .Values.oidc.clientId | quote }}
+            - name: HUMAN_CLIENT_ID
+              value: {{ .Values.oidc.clientId | quote }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: audience
+              mountPath: /audience
+              readOnly: true
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-set-git-pull-scope
+        - name: audience
+          configMap:
+            name: {{ .Release.Name }}-git-pull-audience
+        - name: creds
+          secret:
+            secretName: {{ .Values.ciIntegrationDefaults.adminSecretName }}
+{{- end }}

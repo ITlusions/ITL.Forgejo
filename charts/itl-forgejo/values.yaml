@@ -533,6 +533,18 @@ ciIntegrationViewers: []
 # + audience mapper, matched by exactly ONE Authorized Integration on that claim - not one
 # azp-keyed Authorized Integration per client as before. See
 # templates/ci-integrations/package-read-access.yaml and docs/1-ci-integrations/1.2-security.md.
+# Read-only git access as a new optional client-scope on the EXISTING `forgejo` client
+# (templates/oidc/client.yaml) - not a new client, see
+# templates/oidc/git-pull-access.yaml's own comment for why this differs from packages.*'s
+# deliberate split. Resolves to a specific human account (per-person attribution, like
+# git.push already does), not a shared bot.
+gitPullAccess:
+  enabled: true
+  username: nwa0x54
+  scopeName: forgejo-git-pull
+  claimName: forgejo_scope
+  claimValue: read:repository
+
 packageReadAccess:
   enabled: true
   botUsername: itl-forgejo-packages-bot
@@ -541,6 +553,20 @@ packageReadAccess:
   scopeName: forgejo-packages-read
   claimName: forgejo_scope
   claimValue: read:package
+
+# Deliberately separate clients from packageReadAccess (not shared) - see
+# templates/ci-integrations/package-write-access.yaml's own comment for why. Covers pypi
+# publish AND docker push AND helm push (OCI) - confirmed live 2026-11-30 that Forgejo's
+# container registry uses this same write:package scope, not a separate one, so this one
+# scope covers all three package types without any registry-specific config.
+packageWriteAccess:
+  enabled: true
+  botUsername: itl-forgejo-packages-bot
+  ciClientId: forgejo-packages-write-ci
+  humanClientId: forgejo-packages-write
+  scopeName: forgejo-packages-write
+  claimName: forgejo_scope
+  claimValue: write:package
 
 # A fixed pool of forgejo-runner instances so Actions can execute workflows. Each pod runs a
 # privileged Docker-in-Docker sidecar + the runner - act_runner's native kubernetes://
