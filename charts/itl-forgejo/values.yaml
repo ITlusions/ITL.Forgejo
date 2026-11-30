@@ -422,6 +422,11 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.SDK
+    # Pilot migration off the static FORGEJO_PACKAGE_USERNAME/TOKEN secret (2026-11-30) - see
+    # ITL.ControlPlane.SDK's build-publish.yml. Old client-secret Authorized Integration/Keycloak
+    # client for this same clientId is left orphaned (no delete path - see provision()/cleanup()
+    # in reconcile_ci_integrations.py), harmless since it's simply unused going forward.
+    authStrategy: github-oidc
   - name: itl-network-provider-ci
     clientId: itl-network-provider-ci
     forgejoUsername: itl-network-provider-ci-bot
