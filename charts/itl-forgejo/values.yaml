@@ -39,6 +39,322 @@ organizations: []
 #     fullName: "ITlusions"
 #     visibility: private   # public, limited, or private
 
+# githubMirrors: pulls every repo in the real github.com/ITlusions org into this instance's
+# already-existing ITlusions org (not the lowercase placeholder in the `organizations:` example
+# above - no second org needed) as a read-only pull mirror, full data (issues/PRs/wiki/releases,
+# not just git refs - confirmed against this instance's own live /swagger.v1.json
+# MigrateRepoOptions schema: issues/pull_requests/releases/wiki/labels/milestones are all real
+# boolean fields on POST /api/v1/repos/migrate, service: "github"). Same idempotent
+# GET-then-POST-on-404 Job pattern as core/organizations-job.yaml. GitHub stays authoritative -
+# no push-back, no cutover. repos: generated once from `gh repo list ITlusions --json
+# name,isPrivate` (141 entries as of 2026-11-30), not hand-maintained - re-run that and replace
+# this list to pick up new/renamed/deleted repos; nothing here removes a mirror on its own if a
+# GitHub repo disappears.
+#
+# interval: 8h (not shortened for the heavier data scope) - the Job's own idempotency check is
+# what matters for freshness on new repos; mirror_interval only controls how often Forgejo
+# re-pulls git refs for already-migrated repos, not how fast the initial full migration runs.
+#
+# tokenSecretName: does NOT exist yet - create it by hand once you have a classic GitHub PAT
+# (scope: repo) minted at github.com/settings/tokens:
+#   kubectl create secret generic github-mirror-token -n forgejo --from-literal=token='<PAT>'
+# The Job checks for this Secret's existence itself and exits with a clear message instead of
+# crash-looping if it's missing - safe to leave githubMirrors.enabled: true before the Secret
+# exists.
+githubMirrors:
+  enabled: true
+  interval: "8h0m0s"
+  tokenSecretName: github-mirror-token
+  tokenSecretKey: token
+  # Where the mirrors come FROM (github.com/<sourceOrg>) vs. where they land in Forgejo
+  # (targetOrg) - kept as two separate keys even though both happen to be "ITlusions" today, so
+  # this doesn't silently break if either org is ever renamed independently of the other.
+  sourceOrg: ITlusions
+  targetOrg: ITlusions
+  repos:
+    - name: ".github"
+      private: false
+    - name: "[redacted]"
+      private: true
+    - name: "HNL-HVM"
+      private: true
+    - name: "ITL.Agents"
+      private: true
+    - name: "ITL.AIAct"
+      private: false
+    - name: "ITL.Amalia"
+      private: true
+    - name: "ITL.Amalia.EdgeSensor"
+      private: false
+    - name: "ITl.Amalia.POC.eBPF"
+      private: false
+    - name: "ITL.Amalia.TAPCollector"
+      private: false
+    - name: "ITL.ArgoCD"
+      private: false
+    - name: "ITL.AuthGateway"
+      private: false
+    - name: "ITL.Authorization"
+      private: false
+    - name: "ITL.AuthServices"
+      private: false
+    - name: "ITL.Azure.ComplianceScanner"
+      private: true
+    - name: "ITL.Bicep.Extensions.AzureDevOps"
+      private: false
+    - name: "ITL.Bind.Config"
+      private: true
+    - name: "ITL.Braincell"
+      private: false
+    - name: "ITL.BrainCell.Api"
+      private: false
+    - name: "ITL.Braincell.Cells"
+      private: false
+    - name: "ITL.BrainCell.Dashboard"
+      private: false
+    - name: "ITL.BrainCell.Ingest"
+      private: false
+    - name: "ITL.Braincell.LocalCache"
+      private: true
+    - name: "ITL.BrainCell.Mcp"
+      private: false
+    - name: "ITL.Braincell.SDK"
+      private: false
+    - name: "itl.cert-manager"
+      private: false
+    - name: "ITL.CertManager.CA"
+      private: true
+    - name: "ITL.Cilium"
+      private: false
+    - name: "ITL.Claude.PluginMarketplace"
+      private: false
+    - name: "ITL.CNPG"
+      private: false
+    - name: "ITL.Container.Registry"
+      private: false
+    - name: "ITL.ControlPlane.Admin"
+      private: false
+    - name: "ITL.ControlPlane.Api"
+      private: true
+    - name: "ITL.ControlPlane.Attestation"
+      private: false
+    - name: "ITL.ControlPlane.Attestation.Sdk"
+      private: false
+    - name: "ITL.ControlPlane.CLI"
+      private: false
+    - name: "ITL.ControlPlane.CLI.Plugins"
+      private: true
+    - name: "ITL.ControlPlane.Core"
+      private: true
+    - name: "ITL.ControlPlane.Dashboard"
+      private: false
+    - name: "ITL.ControlPlane.PolicyBuilder"
+      private: false
+    - name: "ITL.ControlPlane.Portal"
+      private: false
+    - name: "ITL.ControlPlane.ResourceProvider.Accelerator"
+      private: false
+    - name: "ITL.ControlPlane.ResourceProvider.Analytics"
+      private: false
+    - name: "ITL.ControlPlane.ResourceProvider.Compute"
+      private: true
+    - name: "ITL.ControlPlane.ResourceProvider.Container"
+      private: true
+    - name: "ITL.ControlPlane.ResourceProvider.IAM"
+      private: true
+    - name: "ITL.ControlPlane.ResourceProvider.Identity"
+      private: true
+    - name: "ITL.ControlPlane.ResourceProvider.Network"
+      private: false
+    - name: "ITL.ControlPlane.ResourceProvider.Storage"
+      private: true
+    - name: "ITL.ControlPlane.SDK"
+      private: false
+    - name: "ITL.ControlPlane.SDK.Client"
+      private: false
+    - name: "ITL.ControlPlane.Stack"
+      private: false
+    - name: "ITL.CV"
+      private: true
+    - name: "ITL.CVEProject"
+      private: false
+    - name: "ITL.DDns.Dashboard"
+      private: false
+    - name: "ITL.Dns.Agent"
+      private: false
+    - name: "ITL.Docs.Hub"
+      private: false
+    - name: "ITL.Docs.Projects.Boilerplate"
+      private: false
+    - name: "ITL.Docs.Projects.MigrateSecretManagement"
+      private: false
+    - name: "ITL.EdgeRouterBackup"
+      private: true
+    - name: "ITL.ESO"
+      private: false
+    - name: "ITL.ExternalDNS"
+      private: false
+    - name: "ITL.Fastapi.Common.AuditLog"
+      private: false
+    - name: "ITL.FMEServer"
+      private: false
+    - name: "ITL.Forgejo"
+      private: false
+    - name: "ITL.GeoServer"
+      private: false
+    - name: "ITL.Gitea"
+      private: false
+    - name: "ITL.Gitea.Actions.Runner"
+      private: false
+    - name: "ITL.Github"
+      private: false
+    - name: "ITL.GithubActions.Runner"
+      private: false
+    - name: "ITL.Headscale"
+      private: false
+    - name: "ITL.Headscale.UI"
+      private: false
+    - name: "ITL.Helm.Charts"
+      private: false
+    - name: "ITL.IB"
+      private: true
+    - name: "ITL.Identity.Platform"
+      private: false
+    - name: "ITL.Identity.Spire"
+      private: false
+    - name: "ITL.Istio"
+      private: false
+    - name: "ITL.Jupyterhub"
+      private: false
+    - name: "ITL.K8S"
+      private: false
+    - name: "ITL.K8s.CAPI"
+      private: false
+    - name: "ITL.K8s.MetricsServer"
+      private: false
+    - name: "ITL.K8s.ResourceExplorer"
+      private: false
+    - name: "ITL.Keycloak.Tenants"
+      private: false
+    - name: "ITL.Keycloak.Theme"
+      private: false
+    - name: "ITL.Kind"
+      private: false
+    - name: "ITL.Kind.NodeImages"
+      private: false
+    - name: "ITL.Kyverno"
+      private: false
+    - name: "ITL.Longhorn"
+      private: false
+    - name: "ITL.MarketDataProvider"
+      private: false
+    - name: "ITL.Matrix.Synapse"
+      private: false
+    - name: "ITL.MatrixAuthService"
+      private: true
+    - name: "ITL.Minio.Operator"
+      private: false
+    - name: "ITL.Minio.Python.Client"
+      private: false
+    - name: "ITL.Minio.Tenant"
+      private: false
+    - name: "ITL.Nextcloud"
+      private: true
+    - name: "ITL.OAuth2Proxy.EchoServer"
+      private: false
+    - name: "ITL.OLM"
+      private: false
+    - name: "ITL.Openproject.fork"
+      private: true
+    - name: "ITL.Operator.CoreDNS.Manager"
+      private: false
+    - name: "ITL.Others"
+      private: false
+    - name: "ITL.PHP2Shell.Hardening"
+      private: false
+    - name: "ITL.Platform.AKSBaseCharts"
+      private: false
+    - name: "ITL.Platform.SubscriptionVending"
+      private: false
+    - name: "ITL.Portal"
+      private: false
+    - name: "ITL.Portal.ServiceDiscovery"
+      private: false
+    - name: "ITL.Prefect.CVE.Nist"
+      private: false
+    - name: "ITL.Prefect.CVEProject"
+      private: false
+    - name: "ITL.Prefect.DemoFlows"
+      private: false
+    - name: "ITL.Prefect.Server"
+      private: false
+    - name: "ITL.Prefect.Worker"
+      private: false
+    - name: "ITL.Prometheus"
+      private: false
+    - name: "ITL.SCIM.Server"
+      private: false
+    - name: "ITL.SwingAgent"
+      private: false
+    - name: "ITL.Talos.Agent"
+      private: false
+    - name: "ITL.Talos.Flavors"
+      private: false
+    - name: "ITL.Talos.HardenedOS"
+      private: false
+    - name: "ITL.Talos.NetBoot"
+      private: false
+    - name: "ITL.Talos.Provisioner"
+      private: false
+    - name: "ITL.Tekton.Bootstrap"
+      private: false
+    - name: "ITL.Tekton.Operator"
+      private: false
+    - name: "ITL.Terranetes.Modules"
+      private: false
+    - name: "ITL.Tetragon"
+      private: false
+    - name: "ITL.Traefik"
+      private: false
+    - name: "ITL.Website"
+      private: true
+    - name: "ITL.Webull.CLI"
+      private: false
+    - name: "ITL.Wireguard"
+      private: false
+    - name: "ITLAuth"
+      private: false
+    - name: "itlusions.github.io"
+      private: false
+    - name: "[redacted]"
+      private: true
+    - name: "[redacted]"
+      private: true
+    - name: "prefect"
+      private: false
+    - name: "spotinfo-cli"
+      private: true
+    - name: "spotinfo-cli-plugins"
+      private: true
+    - name: "spotinfo-doks"
+      private: true
+    - name: "spotinfo-github-actions"
+      private: true
+    - name: "spotinfo-helm-charts"
+      private: true
+    - name: "spotinfo-plans"
+      private: true
+    - name: "spotinfo-qgis-plugins"
+      private: true
+    - name: "spotinfo-qgis-sdk"
+      private: true
+    - name: "spotinfo-sdk"
+      private: true
+    - name: "Tektoncd-Catalog"
+      private: false
+    - name: "webull-openapi-cli"
+      private: true
+
 # CI integrations, path 1 of 2: a values.yaml list, driven by Helm hooks in the same
 # `helm upgrade` (bot account -> Keycloak client -> org/team membership -> Authorized
 # Integration -> audience mapper). Each entry is independent - Forgejo's Authorized Integration

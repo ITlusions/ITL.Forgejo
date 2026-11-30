@@ -1,0 +1,109 @@
+{{- if .Values.githubMirrors.enabled }}
+# Pulls every repo in .Values.githubMirrors.repos into {{ .Values.githubMirrors.targetOrg }} as
+# a full-data pull mirror (issues/PRs/wiki/releases, not just git refs - MigrateRepoOptions
+# fields confirmed against this instance's own live /swagger.v1.json). Same idempotent
+# GET-then-POST-on-404 Helm hook Job shape as core/organizations-job.yaml, admin credentials
+# from the same mounted-Secret pattern (no env vars for secret values - see
+# admin-accounts/reconciler-accounts.yaml for why).
+#
+# tokenSecretName ({{ .Values.githubMirrors.tokenSecretName }}) does not exist until created by
+# hand (see values.yaml's own comment on githubMirrors for the exact kubectl command) - the
+# volume mount is `optional: true` so the Job still starts without it, and the script below
+# checks for the token file itself before processing any private repo, failing with one clear
+# message instead of a opaque missing-file error. Public repos migrate fine with no token at
+# all; only private ones need it (auth_token on the migrate call).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-github-mirrors
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "9"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 21600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-github-mirrors
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: github-mirrors
+          image: curlimages/curl:8.10.1
+          volumeMounts:
+            - name: admin-creds
+              mountPath: /var/run/secrets/admin
+              readOnly: true
+            - name: github-token
+              mountPath: /var/run/secrets/github
+              readOnly: true
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              ADMIN_USER="$(cat /var/run/secrets/admin/username)"
+              ADMIN_PASS="$(cat /var/run/secrets/admin/password)"
+              BASE="http://{{ .Release.Name }}-http.{{ .Release.Namespace }}.svc.cluster.local:3000"
+              TARGET_ORG="{{ .Values.githubMirrors.targetOrg }}"
+              MIRROR_INTERVAL="{{ .Values.githubMirrors.interval }}"
+              GH_TOKEN=""
+              if [ -f /var/run/secrets/github/{{ .Values.githubMirrors.tokenSecretKey }} ]; then
+                GH_TOKEN="$(cat /var/run/secrets/github/{{ .Values.githubMirrors.tokenSecretKey }})"
+              fi
+
+              echo "waiting for forgejo API..."
+              for i in $(seq 1 30); do
+                if curl -sf -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/user" > /dev/null; then
+                  break
+                fi
+                sleep 5
+              done
+
+              failures=0
+              {{- range .Values.githubMirrors.repos }}
+              repo_name="{{ .name }}"
+              is_private={{ .private }}
+              echo "=== $repo_name ==="
+              code=$(curl -s -o /dev/null -w "%{http_code}" -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/repos/$TARGET_ORG/$repo_name")
+              if [ "$code" = "200" ]; then
+                echo "  already mirrored (HTTP $code), skipping"
+              else
+                if [ "$is_private" = "true" ] && [ -z "$GH_TOKEN" ]; then
+                  echo "  FAILED: $repo_name is private but {{ $.Values.githubMirrors.tokenSecretName }}" >&2
+                  echo "  does not exist or has no '{{ $.Values.githubMirrors.tokenSecretKey }}' key - create it:" >&2
+                  echo "  kubectl create secret generic {{ $.Values.githubMirrors.tokenSecretName }} -n {{ $.Release.Namespace }} --from-literal={{ $.Values.githubMirrors.tokenSecretKey }}='<PAT>'" >&2
+                  failures=$((failures + 1))
+                else
+                  auth_field=""
+                  if [ -n "$GH_TOKEN" ]; then
+                    auth_field=",\"auth_token\":\"$GH_TOKEN\""
+                  fi
+                  resp=$(curl -s -w "\n%{http_code}" -u "$ADMIN_USER:$ADMIN_PASS" -X POST "$BASE/api/v1/repos/migrate" \
+                    -H "Content-Type: application/json" \
+                    -d "{\"clone_addr\":\"https://github.com/{{ $.Values.githubMirrors.sourceOrg }}/$repo_name.git\",\"repo_name\":\"$repo_name\",\"repo_owner\":\"$TARGET_ORG\",\"service\":\"github\",\"mirror\":true,\"mirror_interval\":\"$MIRROR_INTERVAL\",\"private\":$is_private,\"issues\":true,\"pull_requests\":true,\"releases\":true,\"wiki\":true,\"labels\":true,\"milestones\":true$auth_field}")
+                  status=$(echo "$resp" | tail -1)
+                  if [ "$status" = "201" ]; then
+                    echo "  migrated"
+                  else
+                    echo "  FAILED (HTTP $status): $(echo "$resp" | head -n -1)" >&2
+                    failures=$((failures + 1))
+                  fi
+                fi
+              fi
+              {{- end }}
+
+              echo "=== done, $failures failure(s) ==="
+              if [ "$failures" -gt 0 ]; then
+                exit 1
+              fi
+      volumes:
+        - name: admin-creds
+          secret:
+            secretName: forgejo-admin-secret
+        - name: github-token
+          secret:
+            secretName: {{ .Values.githubMirrors.tokenSecretName }}
+            optional: true
+{{- end }}
