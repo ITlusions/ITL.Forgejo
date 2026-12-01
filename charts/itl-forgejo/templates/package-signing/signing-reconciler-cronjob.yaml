@@ -27,21 +27,22 @@ spec:
             app.kubernetes.io/name: package-signing-reconciler
         spec:
           restartPolicy: Never
-          initContainers:
-            - name: cosign-bin
-              image: {{ .Values.packageSigning.cosignImage }}
-              command: ["sh", "-c", "cp /ko-app/cosign /shared/cosign"]
-              securityContext:
-                allowPrivilegeEscalation: false
-                capabilities:
-                  drop: ["ALL"]
-              volumeMounts:
-                - name: shared
-                  mountPath: /shared
           containers:
             - name: sign-packages
               image: python:3.12-slim
-              command: ["sh", "-c", "export PATH=/shared:$PATH && python /scripts/sign_packages.py"]
+              # cosign's own published image is fully distroless (no shell at all - confirmed
+              # live: "sh: executable file not found"), so it can't be used as a cp-from
+              # init container the way kubectl-bin elsewhere in this chart is. Downloading the
+              # plain static binary directly (python:3.12-slim has a real shell) avoids that
+              # entirely - no separate init container or shared volume needed.
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  python -c "import urllib.request; urllib.request.urlretrieve('https://github.com/sigstore/cosign/releases/download/{{ .Values.packageSigning.cosignVersion }}/cosign-linux-amd64', '/usr/local/bin/cosign')"
+                  chmod +x /usr/local/bin/cosign
+                  python /scripts/sign_packages.py
               env:
                 - name: FORGEJO_NAMESPACE
                   value: {{ .Release.Namespace | quote }}
@@ -56,8 +57,6 @@ spec:
                 capabilities:
                   drop: ["ALL"]
               volumeMounts:
-                - name: shared
-                  mountPath: /shared
                 - name: scripts
                   mountPath: /scripts
                   readOnly: true
@@ -68,8 +67,6 @@ spec:
                   mountPath: /var/run/secrets/creds
                   readOnly: true
           volumes:
-            - name: shared
-              emptyDir: {}
             - name: scripts
               configMap:
                 name: {{ .Release.Name }}-sign-packages
@@ -78,5 +75,9 @@ spec:
                 secretName: {{ .Values.packageSigning.secretName }}
             - name: creds
               secret:
-                secretName: {{ .Values.ciIntegrationDefaults.adminSecretName }}
+                # Forgejo admin basic-auth creds (username/password) - NOT
+                # ciIntegrationDefaults.adminSecretName, which is the Keycloak admin-bootstrap
+                # secret in a different namespace entirely. Same secret
+                # reconciler-cronjob.yaml's own "creds" volume already uses.
+                secretName: {{ .Release.Name }}-ci-integration-reconciler-secret
 {{- end }}

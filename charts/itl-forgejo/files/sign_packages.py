@@ -52,8 +52,30 @@ def http(method, path, data=None, headers=None):
         return e.code, e.read()
 
 
+def http_multipart_upload(path, filename, file_bytes):
+    # Something in front of Forgejo (confirmed not Forgejo's own generic.go/UploadStream,
+    # which accepts a raw body fine - this rejects it with "request Content-Type isn't
+    # multipart/form-data" before Forgejo ever sees it, most likely an ingress/WAF rule) only
+    # lets package uploads through as real multipart/form-data, not a raw PUT body.
+    boundary = "----itlpackagesigningboundary"
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+        f"Content-Type: application/octet-stream\r\n\r\n"
+    ).encode() + file_bytes + f"\r\n--{boundary}--\r\n".encode()
+    return http(
+        "PUT", path, data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+
+
 def list_wheel_files(package):
-    status, body = http("GET", f"/api/packages/{FORGEJO_ORG}/pypi/simple/{package}/")
+    # Without this Accept header Forgejo defaults to HTML (confirmed live) - PEP 691's own
+    # JSON media type, not plain "application/json".
+    status, body = http(
+        "GET", f"/api/packages/{FORGEJO_ORG}/pypi/simple/{package}/",
+        headers={"Accept": "application/vnd.pypi.simple.v1+json"},
+    )
     if status != 200:
         print(f"[{package}] could not list versions (HTTP {status}): {body!r}")
         return []
@@ -67,16 +89,41 @@ def signature_exists(package, version, wheel_filename):
     return status == 200
 
 
+COSIGN_KEY_PREFIX = "/tmp/cosign-import"
+COSIGN_KEY_PATH = f"{COSIGN_KEY_PREFIX}.key"
+
+
+def import_signing_key():
+    # cosign's sign-blob --key does NOT accept a plain x509 key at all (confirmed live, and
+    # against cosign's own keys.go source: LoadPrivateKey hard-rejects any PEM type other than
+    # its own "ENCRYPTED COSIGN PRIVATE KEY"/"ENCRYPTED SIGSTORE PRIVATE KEY", even unencrypted
+    # PKCS8 - "unsupported pem type"). cosign's own import-key-pair wraps cert-manager's SEC1
+    # EC key into that format once per run; COSIGN_PASSWORD="" keeps it non-interactive, same
+    # reason sign_blob below needs it.
+    env = {**os.environ, "COSIGN_PASSWORD": ""}
+    result = subprocess.run(
+        [
+            "cosign", "import-key-pair",
+            "--key", SIGNING_KEY_PATH,
+            "--output-key-prefix", COSIGN_KEY_PREFIX,
+        ],
+        capture_output=True, text=True, env=env,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"cosign import-key-pair failed: {result.stderr}")
+
+
 def sign_blob(local_path):
+    env = {**os.environ, "COSIGN_PASSWORD": ""}
     result = subprocess.run(
         [
             "cosign", "sign-blob",
-            "--key", SIGNING_KEY_PATH,
+            "--key", COSIGN_KEY_PATH,
             "--output-signature", "/tmp/out.sig",
             "--yes",
             local_path,
         ],
-        capture_output=True, text=True,
+        capture_output=True, text=True, env=env,
     )
     if result.returncode != 0:
         raise RuntimeError(f"cosign sign-blob failed: {result.stderr}")
@@ -104,10 +151,9 @@ def sign_and_upload(package, version, file_entry):
     signature = sign_blob(local_path)
     os.remove(local_path)
 
-    status, body = http(
-        "PUT",
+    status, body = http_multipart_upload(
         f"/api/packages/{FORGEJO_ORG}/generic/{package}-sig/{version}/{sig_name}",
-        data=signature,
+        sig_name, signature,
     )
     if status not in (200, 201):
         raise RuntimeError(f"Uploading {sig_name} failed: HTTP {status}: {body!r}")
@@ -115,6 +161,7 @@ def sign_and_upload(package, version, file_entry):
 
 
 def main():
+    import_signing_key()
     for package in PACKAGE_NAMES:
         for file_entry in list_wheel_files(package):
             wheel_filename = file_entry["filename"]

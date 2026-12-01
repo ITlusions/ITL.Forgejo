@@ -611,7 +611,10 @@ packageSigning:
   commonName: "ITlusions Package Signing"
   duration: 8760h   # 1 year - shorter-lived leaf than its intermediate, easy to rotate
   issuerName: itl-package-signing-ca-issuer
-  cosignImage: "ghcr.io/sigstore/cosign/cosign:v3.1.6"
+  # Pinned to v2.x, not v3 - confirmed live that v3's --output-signature now requires
+  # --new-bundle-format/--bundle (a JSON bundle, not a plain detached .sig). v2 still
+  # produces a plain signature file, which is what consumer-side verification expects.
+  cosignVersion: "v2.6.5"
 
 # A fixed pool of forgejo-runner instances so Actions can execute workflows. Each pod runs a
 # privileged Docker-in-Docker sidecar + the runner - act_runner's native kubernetes://
