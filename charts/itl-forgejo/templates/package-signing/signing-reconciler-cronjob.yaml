@@ -1,0 +1,82 @@
+{{- if .Values.packageSigning.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-sign-packages
+  namespace: {{ .Release.Namespace }}
+data:
+  sign_packages.py: |
+{{ .Files.Get "files/sign_packages.py" | indent 4 }}
+---
+# cosign's own key-pair generation isn't used here - the private key comes entirely from
+# cert-manager's Certificate output (leaf-cert.yaml), never generated or touched by this Job.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-package-signing-reconciler
+  namespace: {{ .Release.Namespace }}
+spec:
+  schedule: {{ .Values.packageSigning.schedule | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: package-signing-reconciler
+        spec:
+          restartPolicy: Never
+          initContainers:
+            - name: cosign-bin
+              image: {{ .Values.packageSigning.cosignImage }}
+              command: ["sh", "-c", "cp /ko-app/cosign /shared/cosign"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+          containers:
+            - name: sign-packages
+              image: python:3.12-slim
+              command: ["sh", "-c", "export PATH=/shared:$PATH && python /scripts/sign_packages.py"]
+              env:
+                - name: FORGEJO_NAMESPACE
+                  value: {{ .Release.Namespace | quote }}
+                - name: FORGEJO_RELEASE_NAME
+                  value: {{ .Release.Name | quote }}
+                - name: FORGEJO_ORG
+                  value: {{ .Values.packageSigning.forgejoOrg | quote }}
+                - name: PACKAGE_NAMES
+                  value: {{ .Values.packageSigning.packages | join "," | quote }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: signing-key
+                  mountPath: /var/run/secrets/package-signing
+                  readOnly: true
+                - name: creds
+                  mountPath: /var/run/secrets/creds
+                  readOnly: true
+          volumes:
+            - name: shared
+              emptyDir: {}
+            - name: scripts
+              configMap:
+                name: {{ .Release.Name }}-sign-packages
+            - name: signing-key
+              secret:
+                secretName: {{ .Values.packageSigning.secretName }}
+            - name: creds
+              secret:
+                secretName: {{ .Values.ciIntegrationDefaults.adminSecretName }}
+{{- end }}
