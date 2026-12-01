@@ -596,6 +596,23 @@ packageWriteAccess:
   claimName: forgejo_scope
   claimValue: write:package
 
+# Signs new wheel versions with a plain x509 key (not Sigstore/keyless - internal-only
+# releases, not meant to be publicly/independently verifiable) and uploads the detached .sig
+# to Forgejo's generic registry as <package>-sig/<version>/<wheel>.sig. The signing key
+# (ITL.CertManager.CA's itl-package-signing-ca-issuer) never leaves this namespace or touches
+# GitHub Actions - a scheduled in-cluster reconciler, not a webhook GitHub Actions calls into.
+packageSigning:
+  enabled: true
+  schedule: "*/10 * * * *"
+  forgejoOrg: ITlusions
+  packages:
+    - itlc
+  secretName: itl-package-signing-cert
+  commonName: "ITlusions Package Signing"
+  duration: 8760h   # 1 year - shorter-lived leaf than its intermediate, easy to rotate
+  issuerName: itl-package-signing-ca-issuer
+  cosignImage: "ghcr.io/sigstore/cosign/cosign:v3.1.6"
+
 # A fixed pool of forgejo-runner instances so Actions can execute workflows. Each pod runs a
 # privileged Docker-in-Docker sidecar + the runner - act_runner's native kubernetes://
 # per-job-pod mode was tried first and found unsupported by Forgejo's own runner build

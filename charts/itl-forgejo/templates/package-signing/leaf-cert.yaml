@@ -1,0 +1,27 @@
+{{- if .Values.packageSigning.enabled }}
+# Leaf code-signing certificate, issued by the dedicated itl-package-signing-ca-issuer
+# (ITL.CertManager.CA) - never the workload or database-client intermediate. "code signing"
+# is a real cert-manager Certificate.spec.usages enum value (confirmed against this
+# cluster's installed CRD, not assumed - it's "code signing" with a space, not the Go
+# constant's camelCase "codeSigning"). The private key stays in this Secret, in this
+# namespace, mounted only by the signing reconciler's own Job - never handed to CI.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.packageSigning.secretName }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.packageSigning.secretName }}
+  commonName: {{ .Values.packageSigning.commonName | quote }}
+  usages:
+    - "code signing"
+    - "digital signature"
+  duration: {{ .Values.packageSigning.duration | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ .Values.packageSigning.issuerName }}
+    kind: ClusterIssuer
+    group: cert-manager.io
+{{- end }}
