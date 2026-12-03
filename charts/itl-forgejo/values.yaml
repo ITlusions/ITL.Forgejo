@@ -470,6 +470,32 @@ ciIntegrationInstances:
     # has no token to use. KEYCLOAK_CI_CLIENT_ID/_SECRET set manually this one time instead
     # (2026-11-30) - the legitimate intended end-state the automation would have produced.
     configureGithub: false
+  - name: spotinfo-cli-ci
+    clientId: spotinfo-cli-ci
+    forgejoUsername: spotinfo-cli-ci-bot
+    org: SPOTinfo
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: spotinfo-cli
+    # No Keycloak client, no stored secret, no keypair at all - Forgejo trusts GitHub Actions'
+    # own ambient OIDC token directly (confirmed working end to end for itl-controlplane-sdk-ci,
+    # see docs/1-ci-integrations/1.9-signed-jwt-auth.md). The one known caveat is a transient
+    # failure window of up to CACHE_TTL (default 10m) right after GitHub rotates a signing key -
+    # a reliability footnote, not a security gap; retry the workflow run if it's ever hit.
+    authStrategy: github-oidc
+  - name: spotinfo-sdk-ci
+    clientId: spotinfo-sdk-ci
+    forgejoUsername: spotinfo-sdk-ci-bot
+    org: SPOTinfo
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: spotinfo-sdk
+    # Same github-oidc, no-secrets setup as spotinfo-cli-ci above.
+    authStrategy: github-oidc
 # - name: another-project-ci
 #   clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
