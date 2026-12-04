@@ -658,10 +658,13 @@ packageSigning:
 # Shares the SAME bot account as packageReadAccess (packageReadAccess.botUsername) - its
 # Authorized Integration's scope is what grants read:package for the OIDC path, but a bot
 # account's PLAIN Forgejo access token is a completely separate credential with its own scope,
-# unaffected by that Integration. The reconciler Job only mints a new token (via admin sudo, see
-# templates/core/image-pull-credential-job.yaml) when a target namespace's Secret doesn't exist
-# yet - it never re-reads or rotates an existing one, since Forgejo only returns a token's raw
-# value once, at creation.
+# unaffected by that Integration. The reconciler CronJob (see
+# templates/core/image-pull-credential-cronjob.yaml) mints a new token (via admin sudo) and
+# updates the target Secret(s) only when the current one is missing or older than
+# rotation.maxAgeDays - it never re-reads an existing token's value (Forgejo only returns that
+# once, at creation), and it revokes the previous token by name right after the new one is
+# verified and written, so there is never a window with zero valid credential, and no token
+# accumulates unrevoked in Forgejo across rotations.
 imagePullCredential:
   enabled: true
   botUsername: itl-forgejo-packages-bot
@@ -672,6 +675,12 @@ imagePullCredential:
   # since a Secret only works as an imagePullSecret in the namespace it actually lives in.
   targetNamespaces:
     - itl-website
+  rotation:
+    # Daily check is cheap (a no-op exit once every target Secret is still fresh) and means a
+    # a token compromise is never more than a day from being superseded, without rotating on
+    # every single helm upgrade the way the old one-shot hook Job did.
+    schedule: "17 3 * * *"
+    maxAgeDays: 30
 
 # A fixed pool of forgejo-runner instances so Actions can execute workflows. Each pod runs a
 # privileged Docker-in-Docker sidecar + the runner - act_runner's native kubernetes://

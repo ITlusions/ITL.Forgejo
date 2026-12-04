@@ -1,10 +1,18 @@
-"""Ensure a static, kubernetes.io/dockerconfigjson imagePullSecret exists in every target
-namespace, backed by a plain Forgejo access token minted (via admin sudo) for a bot account.
+"""Ensure a static, kubernetes.io/dockerconfigjson imagePullSecret exists and is fresh in every
+target namespace, backed by a plain Forgejo access token minted (via admin sudo) for a bot
+account. Runs on a schedule, not just once - see the CronJob's own comment for why.
 
-Idempotent on the TARGET SECRET, not on the Forgejo token: Forgejo only returns a personal
-access token's raw value once, at creation, so there is nothing to compare on a retry. A target
-namespace that already has the Secret is left untouched. A new token is minted - once, shared
-across every namespace still missing the Secret in this run - only if at least one does.
+Idempotent on the TARGET SECRET's age, not on the Forgejo token: Forgejo only returns a
+personal access token's raw value once, at creation, so there is nothing to compare on a
+retry. The Secret carries two annotations that make rotation possible without ever re-reading
+the token value back out: `forgejo-token-name` (so a later run can revoke it) and
+`forgejo-token-minted-at` (a Unix timestamp, so a later run knows whether it's still fresh).
+
+A namespace already holding a Secret younger than MAX_AGE_DAYS is left untouched. A new token
+is minted - once, shared across every namespace due for rotation in this run - only if at
+least one needs it, and every DISTINCT previous token name found across those namespaces is
+revoked only after the new token is verified and written everywhere it's needed - never before,
+so there is no window with zero valid credential.
 """
 
 import base64
@@ -28,9 +36,13 @@ TOKEN_NAME_PREFIX = os.environ["TOKEN_NAME_PREFIX"]
 SECRET_NAME = os.environ["SECRET_NAME"]
 REGISTRY = os.environ["REGISTRY"]
 TARGET_NAMESPACES = [ns for ns in os.environ["TARGET_NAMESPACES"].split(",") if ns]
+MAX_AGE_SECONDS = int(os.environ["MAX_AGE_DAYS"]) * 86400
 
 ADMIN_USER = read_secret_file("/var/run/secrets/admin/username")
 ADMIN_PASS = read_secret_file("/var/run/secrets/admin/password")
+
+ANNOTATION_TOKEN_NAME = "itlusions.com/forgejo-token-name"
+ANNOTATION_MINTED_AT = "itlusions.com/forgejo-token-minted-at"
 
 
 def basic_auth_header(user, password):
@@ -52,17 +64,43 @@ def http(method, url, auth=None, body=None):
         return exc.code, exc.read()
 
 
-def kubectl(*args, check=True):
-    result = subprocess.run(["kubectl", *args], capture_output=True, text=True)
+def kubectl(*args, check=True, input_text=None):
+    result = subprocess.run(
+        ["kubectl", *args], capture_output=True, text=True, input=input_text
+    )
     if check and result.returncode != 0:
         print(f"kubectl {' '.join(args)} failed: {result.stderr}", file=sys.stderr)
         sys.exit(1)
     return result
 
 
-def secret_exists(namespace):
-    result = kubectl("get", "secret", SECRET_NAME, "-n", namespace, check=False)
-    return result.returncode == 0
+def get_secret_annotations(namespace):
+    """Returns (exists, token_name_or_None, minted_at_or_None)."""
+    result = kubectl(
+        "get", "secret", SECRET_NAME, "-n", namespace,
+        "-o", "jsonpath={.metadata.annotations}", check=False,
+    )
+    if result.returncode != 0:
+        return False, None, None
+    try:
+        annotations = json.loads(result.stdout) if result.stdout.strip() else {}
+    except json.JSONDecodeError:
+        annotations = {}
+    return True, annotations.get(ANNOTATION_TOKEN_NAME), annotations.get(ANNOTATION_MINTED_AT)
+
+
+def needs_rotation(exists, minted_at):
+    if not exists:
+        return True
+    if minted_at is None:
+        # Pre-dates this annotation (e.g. the original one-shot Job's Secret) - rotate once to
+        # start tracking age properly, rather than assuming it's either fresh or stale.
+        return True
+    try:
+        age = time.time() - float(minted_at)
+    except ValueError:
+        return True
+    return age > MAX_AGE_SECONDS
 
 
 print(f"waiting for forgejo API at {FORGEJO_BASE}...")
@@ -75,12 +113,14 @@ else:
     print("forgejo API never became reachable", file=sys.stderr)
     sys.exit(1)
 
-missing = [ns for ns in TARGET_NAMESPACES if not secret_exists(ns)]
-if not missing:
-    print(f"{SECRET_NAME} already exists in every target namespace {TARGET_NAMESPACES} - nothing to do")
+current = {ns: get_secret_annotations(ns) for ns in TARGET_NAMESPACES}
+due = [ns for ns, (exists, _, minted_at) in current.items() if needs_rotation(exists, minted_at)]
+
+if not due:
+    print(f"{SECRET_NAME} is still fresh (< {MAX_AGE_SECONDS // 86400}d old) in every target namespace - nothing to do")
     sys.exit(0)
 
-print(f"{SECRET_NAME} missing in {missing} - minting a new token for {BOT_USERNAME}")
+print(f"{SECRET_NAME} needs (re)minting in {due}")
 
 token_name = f"{TOKEN_NAME_PREFIX}-{int(time.time())}"
 status, body = http(
@@ -93,8 +133,8 @@ if status != 201:
     print(f"token creation failed (HTTP {status}): {body.decode(errors='replace')}", file=sys.stderr)
     sys.exit(1)
 
-token_response = json.loads(body)
-token = token_response["sha1"]
+token = json.loads(body)["sha1"]
+minted_at = str(int(time.time()))
 print(f"minted token '{token_name}' for {BOT_USERNAME}")
 
 # Self-verify against the actual registry before writing anything - a token that can't
@@ -116,13 +156,40 @@ print(f"registry self-check against https://{REGISTRY}/v2/ returned HTTP {verify
 auth_b64 = base64.b64encode(f"x:{token}".encode()).decode()
 dockerconfigjson = json.dumps({"auths": {REGISTRY: {"username": "x", "password": token, "auth": auth_b64}}})
 
-for ns in missing:
+old_token_names = set()
+for ns in due:
+    exists, old_token_name, _ = current[ns]
+    if old_token_name:
+        old_token_names.add(old_token_name)
+
     print(f"writing {SECRET_NAME} into {ns}...")
-    kubectl(
+    manifest = kubectl(
         "create", "secret", "generic", SECRET_NAME,
         "-n", ns,
         f"--from-literal=.dockerconfigjson={dockerconfigjson}",
         "--type=kubernetes.io/dockerconfigjson",
+        "--dry-run=client", "-o", "json",
+    ).stdout
+    secret_obj = json.loads(manifest)
+    secret_obj.setdefault("metadata", {}).setdefault("annotations", {}).update({
+        ANNOTATION_TOKEN_NAME: token_name,
+        ANNOTATION_MINTED_AT: minted_at,
+    })
+    kubectl("apply", "-n", ns, "-f", "-", input_text=json.dumps(secret_obj))
+
+# Only now that the new token is live everywhere it's needed - revoke whatever it replaced.
+# Never revoke before the new one is written: that would leave a real window with no valid
+# credential if anything above failed partway through.
+for old_name in old_token_names:
+    print(f"revoking superseded token '{old_name}'...")
+    status, body = http(
+        "DELETE",
+        f"{FORGEJO_BASE}/api/v1/users/{BOT_USERNAME}/tokens/{old_name}?sudo={BOT_USERNAME}",
+        auth=(ADMIN_USER, ADMIN_PASS),
     )
+    if status != 204:
+        # Non-fatal: the new token already works, and an un-revoked old token is a cleanup
+        # issue, not a security gap worse than what this run already fixed.
+        print(f"  warning: revoke failed (HTTP {status}): {body.decode(errors='replace')}", file=sys.stderr)
 
 print("done")
