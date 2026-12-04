@@ -1,0 +1,94 @@
+{{- if .Values.githubWebhookAutomation.enabled }}
+# One-shot installer for the GitHub org webhook that feeds webhook-receiver.yaml - see
+# docs/1-ci-integrations/1.9-github-webhook-automation.md. Runs on every install/upgrade
+# (idempotent: install_github_webhook.py updates an existing hook for this URL instead of
+# duplicating it), so enabling the flag and running `helm upgrade` is the entire setup - no
+# separate manual "go click Add webhook in GitHub's UI" step.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-github-webhook-install
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "1"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  install_github_webhook.py: |
+{{ .Files.Get "files/install_github_webhook.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-github-webhook-install-{{ .Release.Revision }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "2"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: install
+          image: python:3.12-slim
+          command:
+            - "sh"
+            - "-c"
+            - |
+              set -eu
+              {{- if eq .Values.githubWebhookAutomation.authMode "github-app" }}
+              apt-get update -qq && apt-get install -y -qq --no-install-recommends openssl >/dev/null
+              {{- end }}
+              python /scripts/install_github_webhook.py
+          env:
+            - name: AUTH_MODE
+              value: {{ .Values.githubWebhookAutomation.authMode | quote }}
+            - name: REPO_ORG
+              value: {{ .Values.githubWebhookAutomation.repoOrg | quote }}
+            - name: WEBHOOK_URL
+              value: "https://{{ .Values.githubWebhookAutomation.ingressHost }}/webhook"
+            {{- if eq .Values.githubWebhookAutomation.authMode "github-app" }}
+            - name: GITHUB_APP_ID
+              value: {{ .Values.githubWebhookAutomation.githubApp.appId | quote }}
+            - name: GITHUB_APP_INSTALLATION_ID
+              value: {{ .Values.githubWebhookAutomation.githubApp.installationId | quote }}
+            {{- end }}
+            - name: WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubWebhookAutomation.webhookSecretName }}
+                  key: secret
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            {{- if eq .Values.githubWebhookAutomation.authMode "classic-pat" }}
+            - name: github-token
+              mountPath: /var/run/secrets/github-token
+              readOnly: true
+            {{- else }}
+            - name: github-app-key
+              mountPath: /var/run/secrets/github-app
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ .Release.Name }}-github-webhook-install
+        {{- if eq .Values.githubWebhookAutomation.authMode "classic-pat" }}
+        - name: github-token
+          secret:
+            # Same Secret/key as ciIntegrationDefaults.githubTokenSecretName - reusing the one
+            # PAT already required for configureGithub, per the standing instruction to use
+            # this same token for the webhook's own initial installation rather than
+            # provisioning a second credential just for this.
+            secretName: {{ .Values.ciIntegrationDefaults.githubTokenSecretName }}
+        {{- else }}
+        - name: github-app-key
+          secret:
+            secretName: {{ .Values.githubWebhookAutomation.githubApp.privateKeySecretName }}
+        {{- end }}
+{{- end }}

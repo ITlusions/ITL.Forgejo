@@ -410,6 +410,50 @@ ciIntegrationController:
   enabled: true
   schedule: "*/5 * * * *"
 
+# githubWebhookAutomation: feature-flagged, off by default. When enabled, GitHub POSTs a
+# "repository" (created) event for every new repo in repoOrg to a receiver this chart runs,
+# which auto-applies a CIIntegration CR for it (Option B of
+# docs/1-ci-integrations/1.4-onboarding-crd.md) instead of a human adding a values.yaml entry
+# or applying a CR by hand. See docs/1-ci-integrations/1.9-github-webhook-automation.md for
+# the full design, including why authMode: github-app is the closest thing to "secretless".
+githubWebhookAutomation:
+  enabled: false
+  # GitHub org to watch for new repos, and the Forgejo org the auto-created integrations
+  # publish/read packages under - two different systems, so two different names even when,
+  # as for SpotINFO, the GitHub repos live under "ITlusions" but the Forgejo org is "SPOTinfo".
+  repoOrg: ITlusions
+  forgejoOrg: SPOTinfo
+  # Only repos whose name matches this regex get an auto-created integration - "^spotinfo-" by
+  # default rather than every single repo in repoOrg, most of which have nothing to do with
+  # SpotINFO's package registry at all.
+  repoNamePattern: "^spotinfo-.*"
+  teamName: ci-publishers
+  # read:package, not write:package - an auto-provisioned integration starts with the least
+  # access that's actually useful (resolving dependencies in CI); upgrading a specific repo to
+  # write:package when it's ready to publish stays a deliberate, reviewed values.yaml/CR change.
+  defaultScope: read:package
+  # Public hostname the receiver is reachable at - required when enabled (no default: this
+  # chart doesn't own a spare hostname to assume on your behalf).
+  ingressHost: ""
+  # The Secret (key: "secret") GitHub signs its webhook payloads with and the receiver verifies
+  # against - not created by this chart, same one-time-manual-step category as
+  # ciIntegrationDefaults.adminSecretName. Generate with e.g. `openssl rand -hex 32`.
+  webhookSecretName: ""
+  # classic-pat: reuse ciIntegrationDefaults.githubTokenSecretName (the same PAT already used
+  #   by configureGithub) to create the org webhook on first install/upgrade - needs
+  #   admin:org_hook (classic) or org-level "Webhooks: write" (fine-grained) on top of whatever
+  #   configureGithub already needed from that token.
+  # github-app: no long-lived PAT for this at all - signs a short-lived (~10 min) JWT with a
+  #   GitHub App's private key, exchanges it for a ~1h installation token, uses that once. See
+  #   1.9's "secretless" section for why this, not a plain OAuth App, is the real answer here.
+  authMode: classic-pat
+  githubApp:
+    appId: ""
+    installationId: ""
+    # Secret (key: "private-key.pem") holding the App's PEM private key - only read when
+    # authMode is github-app.
+    privateKeySecretName: ""
+
 # One entry per CI consumer onboarded via the CRD path. Adding one here + `helm upgrade` is
 # all that's needed; the scheduled reconciler does the rest.
 ciIntegrationInstances:
