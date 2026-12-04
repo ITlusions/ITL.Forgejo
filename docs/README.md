@@ -83,6 +83,15 @@ for both reconcilers, and the three implemented strategies for narrowing it.
   dependency), `kyverno` (a `ClusterPolicy`, live-tested alternative), `tetragon` (an
   observability tripwire layered on top of either, not a substitute for them).
 
+## 6 - Security posture
+
+Where this chart's cybersecurity risk-management measures stand against NIS2 Article 21(2)'s
+ten categories, and the concrete, numbered backlog of what's still missing.
+
+- [6.1 - NIS2 mapping and backlog](6-security-posture/6.1-nis2-mapping.md) - a living inventory
+  (update it whenever a security-relevant change lands here or in `spotinfo-github-actions`),
+  not a one-time snapshot.
+
 ## Other
 
 - [github-mirror-sync-plan.md](github-mirror-sync-plan.md) - plan for mirroring/syncing with
