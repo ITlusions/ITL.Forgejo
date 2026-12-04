@@ -80,10 +80,11 @@ for both reconcilers, and the three implemented strategies for narrowing it.
 
 ## 6 - Image pull credential
 
-- [6.1 - The OIDC strategy, and why it's not kubelet-native](6-image-pull/6.1-oidc-strategy.md) -
-  `imagePullCredential.strategy: oidc` reuses packageReadAccess's own Keycloak client instead of
-  a Forgejo PAT, after two other OIDC paths (a kubelet credential-provider plugin, trusting this
-  cluster's own apiserver as an issuer) were investigated and found blocked.
+- [6.1 - The OIDC strategy](6-image-pull/6.1-oidc-strategy.md) - three distinct trust models
+  for `imagePullCredential.strategy: oidc`, not just named options: kubelet-native workload
+  identity (blocked, needs a node-level plugin), workload identity federation via this
+  cluster's own ServiceAccount-token issuer (architecturally sound, blocked by one missing RBAC
+  grant, not yet applied), and OAuth2 client credentials via Keycloak (implemented, live today).
 
 ## Other
 
