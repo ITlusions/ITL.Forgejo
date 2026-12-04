@@ -644,6 +644,35 @@ packageSigning:
   # produces a plain signature file, which is what consumer-side verification expects.
   cosignVersion: "v2.6.5"
 
+# Static kubernetes.io/dockerconfigjson imagePullSecret(s) for consumers whose Deployment
+# needs to PULL images from this instance's registry - a different problem from
+# packageReadAccess above, which mints short-lived GitHub-OIDC-derived tokens for CI jobs, not
+# for kubelet (which has no OIDC token to present and no generic way to exchange one against an
+# arbitrary self-hosted registry - confirmed 2026-12-04: KEP-4412
+# (ServiceAccountTokenForImagePull) is beta at this cluster's v1.37, GA targeted v1.38, and even
+# then kubelet only ever hands the token to a local credential-provider plugin binary, never to
+# the registry itself - no such plugin exists for Forgejo/Gitea/Harbor, only the three major
+# cloud providers ship one). A plain, static access token is therefore the only practical path
+# today, same as the already-existing itlwebsite-docker-io Docker Hub pull secret it replaces.
+#
+# Shares the SAME bot account as packageReadAccess (packageReadAccess.botUsername) - its
+# Authorized Integration's scope is what grants read:package for the OIDC path, but a bot
+# account's PLAIN Forgejo access token is a completely separate credential with its own scope,
+# unaffected by that Integration. The reconciler Job only mints a new token (via admin sudo, see
+# templates/core/image-pull-credential-job.yaml) when a target namespace's Secret doesn't exist
+# yet - it never re-reads or rotates an existing one, since Forgejo only returns a token's raw
+# value once, at creation.
+imagePullCredential:
+  enabled: false
+  botUsername: itl-forgejo-packages-bot
+  tokenNamePrefix: image-pull
+  secretName: forgejo-image-pull
+  registry: git.itlusions.com
+  # Namespaces to create/ensure the Secret in - each needs its own Role/RoleBinding below,
+  # since a Secret only works as an imagePullSecret in the namespace it actually lives in.
+  targetNamespaces:
+    - itl-website
+
 # A fixed pool of forgejo-runner instances so Actions can execute workflows. Each pod runs a
 # privileged Docker-in-Docker sidecar + the runner - act_runner's native kubernetes://
 # per-job-pod mode was tried first and found unsupported by Forgejo's own runner build
