@@ -16,9 +16,8 @@ usage.
 ## Open questions (need an answer before building)
 
 1. **Scope**: all 116 repos (98 public, 18 private), or just the
-   `ITL.*`-prefixed infra repos? The full list includes things like
-   `prefect`, `webull-openapi-cli`, `[redacted]`, `[redacted]`/`-legacy`,
-   `HNL-HVM`, `ITL.IB`, `ITL.CV` that may not belong here.
+   `ITL.*`-prefixed infra repos? The full list includes a number of
+   non-infra and personal repos that may not belong here.
 2. **Mirror interval**: default 8h okay, or faster/slower?
 
 ## Why a Helm hook Job, not a CRD or CLI command
