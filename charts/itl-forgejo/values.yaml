@@ -62,7 +62,17 @@ organizations: []
 # crash-looping if it's missing - safe to leave githubMirrors.enabled: true before the Secret
 # exists.
 githubMirrors:
-  enabled: true  # PAT Secret created 2026-11-30, permissions live-verified (public + private repo migration, both 201), explicit deploy decision made
+  # Disabled 2026-12-04: the live repos.csv ConfigMap has a literal "[redacted]" entry (a
+  # real private repo name that got scrubbed for sharing/committing this values.yaml, never
+  # restored to the actual name) - confirmed via the post-upgrade hook Job's own logs, it
+  # stopped right after printing "=== [redacted] ===" with exit code 3 and no further output,
+  # matching curl's own CURLE_URL_MALFORMAT (the literal [ ] characters break
+  # $BASE/api/v1/repos/$TARGET_ORG/$repo_name's URL construction, not a network/auth problem).
+  # `set -eu` means that one bad entry kills the whole Job before it reaches any repo after it
+  # in the list, so this wasn't "one repo fails, 140 others still migrate" - it was "nothing
+  # past position 2 in repos.csv ever ran". Re-enable once the real repo name replaces
+  # "[redacted]" in repos below (PAT Secret itself is still fine - live-verified 2026-11-30).
+  enabled: false
   interval: "8h0m0s"
   tokenSecretName: github-mirror-token
   tokenSecretKey: token
