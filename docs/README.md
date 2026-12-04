@@ -85,6 +85,10 @@ for both reconcilers, and the three implemented strategies for narrowing it.
   identity (blocked, needs a node-level plugin), workload identity federation via this
   cluster's own ServiceAccount-token issuer (architecturally sound, blocked by one missing RBAC
   grant, not yet applied), and OAuth2 client credentials via Keycloak (implemented, live today).
+- [6.2 - Package-type audit label](6-image-pull/6.2-package-type-audit-label.md) - a cosmetic
+  `package_type_audit` claim on the same token, explicitly NOT an access restriction (Forgejo
+  has no per-package-type scope at all) - purely so a later audit can see what a token was
+  issued for.
 
 ## Other
 

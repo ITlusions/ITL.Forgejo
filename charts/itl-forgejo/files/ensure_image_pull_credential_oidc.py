@@ -25,6 +25,9 @@ KEYCLOAK_URL = os.environ["KEYCLOAK_URL"]
 KEYCLOAK_REALM = os.environ["KEYCLOAK_REALM"]
 CLIENT_ID = os.environ["CLIENT_ID"]
 KEYCLOAK_SCOPE = os.environ["KEYCLOAK_SCOPE"]
+# Space-separated extra scope(s) to request alongside KEYCLOAK_SCOPE - e.g. the audit-only
+# package-type claim (see values.yaml's packageTypeAuditLabel). Optional: "" if none configured.
+EXTRA_KEYCLOAK_SCOPES = os.environ.get("EXTRA_KEYCLOAK_SCOPES", "").strip()
 CLIENT_SECRET_NAME = os.environ["CLIENT_SECRET_NAME"]
 CLIENT_SECRET_NAMESPACE = os.environ["CLIENT_SECRET_NAMESPACE"]
 SECRET_NAME = os.environ["SECRET_NAME"]
@@ -108,8 +111,10 @@ status, body, _ = http(
         # explicitly requested here. Confirmed live: omitting this produced a token Forgejo's
         # own /v2/token endpoint rejected outright ({"errors":[{"code":"UNAUTHORIZED"}]}), not
         # a vague/ambiguous failure - the token was simply missing what the Authorized
-        # Integration matches on.
-        "scope": KEYCLOAK_SCOPE,
+        # Integration matches on. EXTRA_KEYCLOAK_SCOPES (e.g. the audit-only package-type
+        # claim) rides along in the same space-separated scope parameter - it does NOT change
+        # what this token can access, only what shows up in it for later audit.
+        "scope": f"{KEYCLOAK_SCOPE} {EXTRA_KEYCLOAK_SCOPES}".strip(),
     },
 )
 if status != 200:

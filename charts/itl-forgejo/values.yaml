@@ -705,6 +705,19 @@ imagePullCredential:
     # Keycloak omits its claim/audience mapper entirely. Confirmed live (2026-12-04): omitting
     # this produced a token Forgejo's own /v2/token endpoint rejected outright.
     keycloakScope: forgejo-packages-read
+    # Purely cosmetic, audit-only claim (package_type_audit=container) riding along on the same
+    # token - NOT an access restriction. Forgejo's own permission model has exactly one scope
+    # for every package type (no read:container/read:pypi/read:helm - see
+    # docs/1-ci-integrations/1.2-security.md), so this token works against every package type
+    # read:package already covers regardless of this label. Its only purpose is showing up in
+    # Keycloak/Forgejo logs and the resulting access token so a later audit can see what a token
+    # was ISSUED FOR, not what it is actually restricted to - see
+    # docs/6-image-pull/6.2-package-type-audit-label.md.
+    packageTypeAuditLabel:
+      enabled: true
+      scopeName: forgejo-packages-read-container-audit
+      claimName: package_type_audit
+      claimValue: container
     # Every 3 minutes - well under Keycloak's own default access-token lifetime (a few
     # minutes), so the Secret is never more than one interval away from a fresh token, and a
     # single missed run still has margin before the current one actually expires.
