@@ -439,15 +439,19 @@ githubWebhookAutomation:
   # against - not created by this chart, same one-time-manual-step category as
   # ciIntegrationDefaults.adminSecretName. Generate with e.g. `openssl rand -hex 32`.
   webhookSecretName: ""
+  # github-app (default): no long-lived PAT for this at all - signs a short-lived (~10 min) JWT
+  #   with a GitHub App's private key, exchanges it for a ~1h installation token, uses that
+  #   once to create/update the org webhook. See 1.10's "secretless" section for why this, not
+  #   a plain OAuth App, is the real answer here - preferred over classic-pat specifically to
+  #   avoid adding a long-lived PAT just for this one call.
   # classic-pat: reuse ciIntegrationDefaults.githubTokenSecretName (the same PAT already used
-  #   by configureGithub) to create the org webhook on first install/upgrade - needs
-  #   admin:org_hook (classic) or org-level "Webhooks: write" (fine-grained) on top of whatever
-  #   configureGithub already needed from that token.
-  # github-app: no long-lived PAT for this at all - signs a short-lived (~10 min) JWT with a
-  #   GitHub App's private key, exchanges it for a ~1h installation token, uses that once. See
-  #   1.9's "secretless" section for why this, not a plain OAuth App, is the real answer here.
-  authMode: classic-pat
+  #   by configureGithub) instead - needs admin:org_hook (classic) or org-level "Webhooks:
+  #   write" (fine-grained) on top of whatever configureGithub already needed from that token.
+  authMode: github-app
   githubApp:
+    # Required when authMode is github-app - create the App under the target GitHub org
+    # (Settings > Developer settings > GitHub Apps), grant it only "Webhooks: write" at the
+    # organization permission level, install it on repoOrg, then fill these in.
     appId: ""
     installationId: ""
     # Secret (key: "private-key.pem") holding the App's PEM private key - only read when

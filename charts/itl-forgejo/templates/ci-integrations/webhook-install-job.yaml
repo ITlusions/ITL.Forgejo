@@ -1,6 +1,6 @@
 {{- if .Values.githubWebhookAutomation.enabled }}
 # One-shot installer for the GitHub org webhook that feeds webhook-receiver.yaml - see
-# docs/1-ci-integrations/1.9-github-webhook-automation.md. Runs on every install/upgrade
+# docs/1-ci-integrations/1.10-github-webhook-automation.md. Runs on every install/upgrade
 # (idempotent: install_github_webhook.py updates an existing hook for this URL instead of
 # duplicating it), so enabling the flag and running `helm upgrade` is the entire setup - no
 # separate manual "go click Add webhook in GitHub's UI" step.
