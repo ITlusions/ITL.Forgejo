@@ -427,6 +427,24 @@ ciIntegrationInstances:
     # client for this same clientId is left orphaned (no delete path - see provision()/cleanup()
     # in reconcile_ci_integrations.py), harmless since it's simply unused going forward.
     authStrategy: github-oidc
+  - name: itl-website-ci
+    clientId: itl-website-ci
+    forgejoUsername: itl-website-ci-bot
+    org: ITlusions
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: ITL.Website
+    # Replaces the Docker Hub DOCKER_USERNAME/DOCKER_PASSWORD push step in
+    # .github/workflows/build-and-push.yaml (that Docker Hub credential had expired/broken,
+    # 2026-12-04 - see that repo's own CI run history). Same secretless github-oidc pattern as
+    # itl-controlplane-sdk-ci above, not the client-secret default - no Keycloak client secret
+    # ever stored in GitHub. This is the WRITE side only (CI push); the cluster's own image PULL
+    # at deploy time is a separate, static credential problem (kubelet has no GitHub OIDC token
+    # to present) and is not covered by this entry - see the imagePullSecrets note in
+    # itl.website's own chart values once that side is built.
+    authStrategy: github-oidc
   - name: itl-network-provider-ci
     clientId: itl-network-provider-ci
     forgejoUsername: itl-network-provider-ci-bot
