@@ -644,43 +644,62 @@ packageSigning:
   # produces a plain signature file, which is what consumer-side verification expects.
   cosignVersion: "v2.6.5"
 
-# Static kubernetes.io/dockerconfigjson imagePullSecret(s) for consumers whose Deployment
-# needs to PULL images from this instance's registry - a different problem from
-# packageReadAccess above, which mints short-lived GitHub-OIDC-derived tokens for CI jobs, not
-# for kubelet (which has no OIDC token to present and no generic way to exchange one against an
+# kubernetes.io/dockerconfigjson imagePullSecret(s) for consumers whose Deployment needs to
+# PULL images from this instance's registry - a different problem from packageReadAccess above,
+# which mints short-lived GitHub-OIDC-derived tokens for GITHUB ACTIONS CI jobs, not for kubelet
+# (which has no OIDC token of its own to present, and no generic way to exchange one against an
 # arbitrary self-hosted registry - confirmed 2026-12-04: KEP-4412
 # (ServiceAccountTokenForImagePull) is beta at this cluster's v1.37, GA targeted v1.38, and even
 # then kubelet only ever hands the token to a local credential-provider plugin binary, never to
 # the registry itself - no such plugin exists for Forgejo/Gitea/Harbor, only the three major
-# cloud providers ship one). A plain, static access token is therefore the only practical path
-# today, same as the already-existing itlwebsite-docker-io Docker Hub pull secret it replaces.
+# cloud providers ship one; see docs/6-image-pull/6.1-oidc-strategy.md).
 #
-# Shares the SAME bot account as packageReadAccess (packageReadAccess.botUsername) - its
-# Authorized Integration's scope is what grants read:package for the OIDC path, but a bot
-# account's PLAIN Forgejo access token is a completely separate credential with its own scope,
-# unaffected by that Integration. The reconciler CronJob (see
-# templates/core/image-pull-credential-cronjob.yaml) mints a new token (via admin sudo) and
-# updates the target Secret(s) only when the current one is missing or older than
-# rotation.maxAgeDays - it never re-reads an existing token's value (Forgejo only returns that
-# once, at creation), and it revokes the previous token by name right after the new one is
-# verified and written, so there is never a window with zero valid credential, and no token
-# accumulates unrevoked in Forgejo across rotations.
+# Two strategies, both implemented:
+#
+# - `static-token` (the original, default-safe choice): a plain, long-lived Forgejo access
+#   token for packageReadAccess.botUsername, minted via admin sudo impersonation and rotated on
+#   a schedule (rotation.*). See templates/core/image-pull-credential-cronjob.yaml.
+# - `oidc`: no Forgejo PAT and no admin-sudo call at all. Reuses the SAME shared Keycloak
+#   client packageReadAccess already has for CI (packageReadAccess.ciClientId,
+#   forgejo-packages-read-ci by default) - its Authorized Integration already trusts Keycloak as
+#   an issuer today for GitHub Actions CI; this strategy just makes an in-cluster CronJob use
+#   that exact same client_credentials grant instead. The resulting Keycloak access token is
+#   short-lived by Keycloak's own token lifetime (typically a few minutes, not 30 days) and
+#   written straight into the Secret - refreshed on oidc.schedule, well under that lifetime.
+#   Needs no new Keycloak client, no apiserver/control-plane change, and no node/kubelet change
+#   - see docs/6-image-pull/6.1-oidc-strategy.md for the two OTHER OIDC paths that were
+#   investigated and found blocked (a kubelet-native credential-provider plugin, and trusting
+#   this cluster's own apiserver as an OIDC issuer) before landing on reusing Keycloak instead.
 imagePullCredential:
   enabled: true
-  botUsername: itl-forgejo-packages-bot
-  tokenNamePrefix: image-pull
+  strategy: static-token  # static-token | oidc
   secretName: forgejo-image-pull
   registry: git.itlusions.com
   # Namespaces to create/ensure the Secret in - each needs its own Role/RoleBinding below,
   # since a Secret only works as an imagePullSecret in the namespace it actually lives in.
   targetNamespaces:
     - itl-website
-  rotation:
-    # Daily check is cheap (a no-op exit once every target Secret is still fresh) and means a
-    # a token compromise is never more than a day from being superseded, without rotating on
-    # every single helm upgrade the way the old one-shot hook Job did.
-    schedule: "17 3 * * *"
-    maxAgeDays: 30
+  # strategy: static-token only.
+  staticToken:
+    botUsername: itl-forgejo-packages-bot
+    tokenNamePrefix: image-pull
+    rotation:
+      # Daily check is cheap (a no-op exit once every target Secret is still fresh) and means a
+      # token compromise is never more than a day from being superseded, without rotating on
+      # every single helm upgrade the way the old one-shot hook Job did.
+      schedule: "17 3 * * *"
+      maxAgeDays: 30
+  # strategy: oidc only. Reuses packageReadAccess's own Keycloak client - no separate client
+  # is created for this strategy.
+  oidc:
+    keycloakUrl: "https://sts.itlusions.com"
+    keycloakRealm: itlusions
+    clientSecretName: forgejo-packages-read-ci-client-secret
+    clientSecretNamespace: itl-keycloak
+    # Every 3 minutes - well under Keycloak's own default access-token lifetime (a few
+    # minutes), so the Secret is never more than one interval away from a fresh token, and a
+    # single missed run still has margin before the current one actually expires.
+    schedule: "*/3 * * * *"
 
 # A fixed pool of forgejo-runner instances so Actions can execute workflows. Each pod runs a
 # privileged Docker-in-Docker sidecar + the runner - act_runner's native kubernetes://

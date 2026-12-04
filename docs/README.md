@@ -78,6 +78,13 @@ for both reconcilers, and the three implemented strategies for narrowing it.
   dependency), `kyverno` (a `ClusterPolicy`, live-tested alternative), `tetragon` (an
   observability tripwire layered on top of either, not a substitute for them).
 
+## 6 - Image pull credential
+
+- [6.1 - The OIDC strategy, and why it's not kubelet-native](6-image-pull/6.1-oidc-strategy.md) -
+  `imagePullCredential.strategy: oidc` reuses packageReadAccess's own Keycloak client instead of
+  a Forgejo PAT, after two other OIDC paths (a kubelet credential-provider plugin, trusting this
+  cluster's own apiserver as an issuer) were investigated and found blocked.
+
 ## Other
 
 - [github-mirror-sync-plan.md](github-mirror-sync-plan.md) - plan for mirroring/syncing with
