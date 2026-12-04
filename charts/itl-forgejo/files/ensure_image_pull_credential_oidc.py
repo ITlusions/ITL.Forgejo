@@ -22,6 +22,7 @@ import urllib.request
 
 KEYCLOAK_URL = os.environ["KEYCLOAK_URL"]
 KEYCLOAK_REALM = os.environ["KEYCLOAK_REALM"]
+CLIENT_ID = os.environ["CLIENT_ID"]
 CLIENT_SECRET_NAME = os.environ["CLIENT_SECRET_NAME"]
 CLIENT_SECRET_NAMESPACE = os.environ["CLIENT_SECRET_NAMESPACE"]
 SECRET_NAME = os.environ["SECRET_NAME"]
@@ -56,14 +57,13 @@ def http(method, url, headers=None, form_body=None):
         return exc.code, exc.read()
 
 
-client_id = read_secret_key(CLIENT_SECRET_NAME, CLIENT_SECRET_NAMESPACE, "client-id")
 client_secret = read_secret_key(CLIENT_SECRET_NAME, CLIENT_SECRET_NAMESPACE, "client-secret")
 
 status, body = http(
     "POST",
     f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/token",
     headers={"Content-Type": "application/x-www-form-urlencoded"},
-    form_body={"grant_type": "client_credentials", "client_id": client_id, "client_secret": client_secret},
+    form_body={"grant_type": "client_credentials", "client_id": CLIENT_ID, "client_secret": client_secret},
 )
 if status != 200:
     print(f"Keycloak token request failed (HTTP {status}): {body.decode(errors='replace')}", file=sys.stderr)

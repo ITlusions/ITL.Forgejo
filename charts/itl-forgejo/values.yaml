@@ -672,7 +672,7 @@ packageSigning:
 #   this cluster's own apiserver as an OIDC issuer) before landing on reusing Keycloak instead.
 imagePullCredential:
   enabled: true
-  strategy: static-token  # static-token | oidc
+  strategy: oidc  # static-token | oidc
   secretName: forgejo-image-pull
   registry: git.itlusions.com
   # Namespaces to create/ensure the Secret in - each needs its own Role/RoleBinding below,
@@ -694,6 +694,10 @@ imagePullCredential:
   oidc:
     keycloakUrl: "https://sts.itlusions.com"
     keycloakRealm: itlusions
+    # Matches packageReadAccess.ciClientId - the clientId itself isn't a secret (it's the
+    # KeycloakOIDCClient's own metadata.name), only client-secret below is. The Secret this
+    # chart creates for it (package-read-access.yaml) carries just that one key.
+    clientId: forgejo-packages-read-ci
     clientSecretName: forgejo-packages-read-ci-client-secret
     clientSecretNamespace: itl-keycloak
     # Every 3 minutes - well under Keycloak's own default access-token lifetime (a few
