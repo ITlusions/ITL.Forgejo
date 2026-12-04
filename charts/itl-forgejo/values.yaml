@@ -700,6 +700,11 @@ imagePullCredential:
     clientId: forgejo-packages-read-ci
     clientSecretName: forgejo-packages-read-ci-client-secret
     clientSecretNamespace: itl-keycloak
+    # Matches packageReadAccess.scopeName - attached as an OPTIONAL client-scope
+    # (set_packages_read_scope.py), so it must be requested explicitly in the token request or
+    # Keycloak omits its claim/audience mapper entirely. Confirmed live (2026-12-04): omitting
+    # this produced a token Forgejo's own /v2/token endpoint rejected outright.
+    keycloakScope: forgejo-packages-read
     # Every 3 minutes - well under Keycloak's own default access-token lifetime (a few
     # minutes), so the Secret is never more than one interval away from a fresh token, and a
     # single missed run still has margin before the current one actually expires.

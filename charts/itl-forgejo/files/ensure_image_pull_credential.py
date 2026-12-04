@@ -18,10 +18,12 @@ so there is no window with zero valid credential.
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 
@@ -50,18 +52,52 @@ def basic_auth_header(user, password):
     return "Basic " + base64.b64encode(raw).decode()
 
 
-def http(method, url, auth=None, body=None):
+def http(method, url, auth=None, body=None, headers=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method)
     if auth:
         req.add_header("Authorization", basic_auth_header(*auth))
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(req) as resp:
-            return resp.status, resp.read()
+            return resp.status, resp.read(), dict(resp.headers)
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read()
+        return exc.code, exc.read(), dict(exc.headers)
+
+
+def verify_registry_token(registry, token):
+    """The real docker-registry-v2 auth flow, not a single Basic-auth probe: a bare /v2/ ping
+    returning 401 is EXPECTED (that's the challenge, not a failure). The only way to know the
+    credential actually works is to follow the challenge to its token endpoint and then use
+    the real scoped bearer token it returns against a real registry read."""
+    ping_status, _, ping_headers = http("GET", f"https://{registry}/v2/")
+    challenge = ping_headers.get("Www-Authenticate", ping_headers.get("WWW-Authenticate", ""))
+    realm_match = re.search(r'realm="([^"]+)"', challenge)
+    service_match = re.search(r'service="([^"]+)"', challenge)
+    if not realm_match:
+        return ping_status == 200, f"no WWW-Authenticate challenge on /v2/ (HTTP {ping_status})"
+
+    realm = realm_match.group(1)
+    service = service_match.group(1) if service_match else ""
+    auth_header = "Basic " + base64.b64encode(f"x:{token}".encode()).decode()
+    token_url = f"{realm}?service={urllib.parse.quote(service)}&scope={urllib.parse.quote('registry:catalog:*')}"
+    token_status, token_body, _ = http("GET", token_url, headers={"Authorization": auth_header})
+    if token_status != 200:
+        return False, f"token exchange at {realm} failed (HTTP {token_status}): {token_body.decode(errors='replace')}"
+
+    bearer = json.loads(token_body).get("token")
+    if not bearer:
+        return False, f"token exchange at {realm} returned no 'token' field: {token_body.decode(errors='replace')}"
+
+    catalog_status, catalog_body, _ = http(
+        "GET", f"https://{registry}/v2/_catalog", headers={"Authorization": f"Bearer {bearer}"}
+    )
+    if catalog_status != 200:
+        return False, f"/v2/_catalog with the exchanged bearer token returned HTTP {catalog_status}: {catalog_body.decode(errors='replace')}"
+    return True, "/v2/_catalog returned HTTP 200 with a real exchanged bearer token"
 
 
 def kubectl(*args, check=True, input_text=None):
@@ -105,7 +141,7 @@ def needs_rotation(exists, minted_at):
 
 print(f"waiting for forgejo API at {FORGEJO_BASE}...")
 for _ in range(30):
-    status, _ = http("GET", f"{FORGEJO_BASE}/api/v1/user", auth=(ADMIN_USER, ADMIN_PASS))
+    status, _, _ = http("GET", f"{FORGEJO_BASE}/api/v1/user", auth=(ADMIN_USER, ADMIN_PASS))
     if status == 200:
         break
     time.sleep(5)
@@ -123,7 +159,7 @@ if not due:
 print(f"{SECRET_NAME} needs (re)minting in {due}")
 
 token_name = f"{TOKEN_NAME_PREFIX}-{int(time.time())}"
-status, body = http(
+status, body, _ = http(
     "POST",
     f"{FORGEJO_BASE}/api/v1/users/{BOT_USERNAME}/tokens?sudo={BOT_USERNAME}",
     auth=(ADMIN_USER, ADMIN_PASS),
@@ -139,19 +175,15 @@ print(f"minted token '{token_name}' for {BOT_USERNAME}")
 
 # Self-verify against the actual registry before writing anything - a token that can't
 # authenticate is worse than no Secret at all (fails loudly here instead of silently later as
-# an opaque ImagePullBackOff).
-verify_status, verify_body = http("GET", f"https://{REGISTRY}/v2/", auth=("x", token))
-if verify_status not in (200, 401):
-    # 401 alone (no WWW-Authenticate challenge handling here) can still mean "reachable, auth
-    # rejected for a reason other than the credential" on some registries - but any status
-    # outside 200/401 means something is wrong before auth is even evaluated.
-    print(
-        f"registry self-check against https://{REGISTRY}/v2/ returned unexpected HTTP {verify_status}: "
-        f"{verify_body.decode(errors='replace')}",
-        file=sys.stderr,
-    )
+# an opaque ImagePullBackOff). Follows the real docker-registry-v2 challenge/exchange flow, not
+# a single Basic-auth probe - see verify_registry_token's own docstring for why that matters
+# (confirmed live against the oidc strategy's own token: a bare 401 on /v2/ is NOT, by itself,
+# proof a credential works).
+ok, detail = verify_registry_token(REGISTRY, token)
+if not ok:
+    print(f"registry self-check failed: {detail}", file=sys.stderr)
     sys.exit(1)
-print(f"registry self-check against https://{REGISTRY}/v2/ returned HTTP {verify_status} - proceeding")
+print(f"registry self-check passed: {detail}")
 
 auth_b64 = base64.b64encode(f"x:{token}".encode()).decode()
 dockerconfigjson = json.dumps({"auths": {REGISTRY: {"username": "x", "password": token, "auth": auth_b64}}})
@@ -182,7 +214,7 @@ for ns in due:
 # credential if anything above failed partway through.
 for old_name in old_token_names:
     print(f"revoking superseded token '{old_name}'...")
-    status, body = http(
+    status, body, _ = http(
         "DELETE",
         f"{FORGEJO_BASE}/api/v1/users/{BOT_USERNAME}/tokens/{old_name}?sudo={BOT_USERNAME}",
         auth=(ADMIN_USER, ADMIN_PASS),
