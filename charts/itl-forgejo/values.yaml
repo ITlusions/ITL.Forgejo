@@ -496,6 +496,20 @@ ciIntegrationInstances:
     repoName: spotinfo-sdk
     # Same github-oidc, no-secrets setup as spotinfo-cli-ci above.
     authStrategy: github-oidc
+  - name: spotinfo-cli-read-ci
+    clientId: spotinfo-cli-read-ci
+    forgejoUsername: spotinfo-cli-read-ci-bot
+    org: SPOTinfo
+    teamName: ci-publishers
+    scope: read:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: spotinfo-cli
+    # spot-cli's own read-only, self-contained integration for resolving its spotinfo-sdk
+    # dependency from SPOTinfo's Forgejo registry during CI - scoped to this one repo rather
+    # than an ITlusions-org-wide grant, per the standing rule that SpotINFO's own CI stays
+    # self-contained and never piggybacks on a shared ITlusions trust boundary.
+    authStrategy: github-oidc
 # - name: another-project-ci
 #   clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
