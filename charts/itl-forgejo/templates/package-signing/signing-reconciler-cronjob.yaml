@@ -29,7 +29,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: sign-packages
-              image: python:3.12-slim
+              image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
               # cosign's own published image is fully distroless (no shell at all - confirmed
               # live: "sh: executable file not found"), so it can't be used as a cp-from
               # init container the way kubectl-bin elsewhere in this chart is. Downloading the

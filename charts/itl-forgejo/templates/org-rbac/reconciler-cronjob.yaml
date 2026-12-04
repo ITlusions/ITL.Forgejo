@@ -40,7 +40,7 @@ spec:
                 - name: shared
                   mountPath: /shared
             - name: gh-bin
-              image: curlimages/curl:8.10.1
+              image: curlimages/curl:8.10.1@sha256:d9b4541e214bcd85196d6e92e2753ac6d0ea699f0af5741f8c6cccbfcf00ef4b
               command:
                 - "sh"
                 - "-c"
@@ -55,7 +55,7 @@ spec:
                   mountPath: /shared
           containers:
             - name: reconcile
-              image: python:3.12-slim
+              image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
               command: ["sh", "-c", "export PATH=/shared:$PATH && python /scripts/reconcile_org_rbac.py"]
               env:
                 - name: CR_NAMESPACE
