@@ -663,7 +663,7 @@ packageSigning:
 # yet - it never re-reads or rotates an existing one, since Forgejo only returns a token's raw
 # value once, at creation.
 imagePullCredential:
-  enabled: false
+  enabled: true
   botUsername: itl-forgejo-packages-bot
   tokenNamePrefix: image-pull
   secretName: forgejo-image-pull
