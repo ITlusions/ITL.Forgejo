@@ -1,0 +1,10 @@
+{{ wizard|safe }}
+<h1>Already set up</h1>
+<div class="card">
+<p>A GitHub App is already configured (id <code>{{ app_id }}</code>, Secret
+<code>{{ secret_name }}</code>) - re-running the create flow would make a SECOND,
+separate App, so this just re-shows the install step below (e.g. for an org added to
+<code>allowedOrgs</code> since the App was created; delete the Secret first if you actually
+mean to replace the App itself).</p>
+{{ checklist|safe }}
+</div>

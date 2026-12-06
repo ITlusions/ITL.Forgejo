@@ -1,0 +1,10 @@
+<div class="page-head">
+  <div><h1>Audit log</h1><p class="muted" style="margin:6px 0 0;">Changes made through this portal.</p></div>
+  <div class="actions"><a class="btn btn-outline" href="/manage/audit.csv"><i class="bi bi-download"></i>Export CSV</a></div>
+</div>
+<div class="card" style="padding:0;"><table class="data">
+<thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th></tr></thead>
+<tbody>{% for e in entries %}<tr><td>{{ e["when"]|safe }}</td><td><code>{{ e["who"] }}</code></td>
+<td><b style="color:var(--ink)">{{ e["action"] }}</b></td><td>{{ e["target"] }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No changes recorded yet - entries appear here from the first change made through the portal.</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="muted small">Keeps the latest {{ max_entries }} entries.</p>

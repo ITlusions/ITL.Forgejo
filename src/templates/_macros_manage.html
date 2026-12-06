@@ -1,0 +1,33 @@
+{#- Small building blocks shared by the manage pages. -#}
+
+{% macro tile(label, value, sub, color="") -%}
+<div class="tile{{ color }}"><div class="tile-label">{{ label }}</div><div class="tile-value">{{ value }}</div>
+    <div class="tile-sub">{{ sub }}</div></div>
+{%- endmacro %}
+
+{% macro attention_row(item) -%}
+<div class="attn"><i class="bi {{ item.icon }}"></i>
+  <div class="a-body"><div class="a-title">{{ item.title }}</div><div class="a-sub">{{ item.sub }}</div></div>
+  <div class="small"><a href="{{ item.href }}"{% if item.href.startswith('http') %} target="_blank"{% endif %}>{{ item.action }}</a></div></div>
+{%- endmacro %}
+
+{% macro list_row(href, label, when_html) -%}
+<div class="list-row"><a href="{{ href }}">{{ label }}</a><span class="muted">{{ when_html }}</span></div>
+{%- endmacro %}
+
+{% macro dist_row(name, count, percent) -%}
+<div class="dist"><div class="dist-head"><span>{{ name }}</span><span>{{ count }}</span></div>
+<div class="dist-track"><div class="dist-fill" style="width:{{ percent }}%"></div></div></div>
+{%- endmacro %}
+
+{% macro essential(label, value_html) -%}
+<div><dt>{{ label }}</dt><dd>{{ value_html }}</dd></div>
+{%- endmacro %}
+
+{% macro check_row(ok, label, value) -%}
+<div class="check-row"><i class="bi {% if ok %}bi-check-circle-fill ok{% elif ok is sameas false %}bi-x-circle-fill bad{% else %}bi-question-circle warn{% endif %}"></i><span class="c-label">{{ label }}</span><span class="c-value">{{ value }}</span></div>
+{%- endmacro %}
+
+{% macro hidden_ci(ns, name) -%}
+<input type="hidden" name="ns" value="{{ ns }}"><input type="hidden" name="name" value="{{ name }}">
+{%- endmacro %}

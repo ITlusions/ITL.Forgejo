@@ -1,0 +1,2 @@
+{# A label/value pair of the facts grid. The value is the caller block, so escaping stays per value. #}
+{% macro fact(label) %}<div><dt>{{ label }}</dt><dd>{{ caller() }}</dd></div>{% endmacro %}

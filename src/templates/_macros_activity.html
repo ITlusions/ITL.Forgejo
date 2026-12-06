@@ -1,0 +1,3 @@
+{% macro chip(key, label, n, want) -%}
+<a class="btn btn-sm{{ ' btn-primary' if want == key else ' btn-outline' }}" href="/manage/activity{{ '?outcome=' ~ key if key else '' }}">{{ label }} {{ n }}</a>
+{%- endmacro %}

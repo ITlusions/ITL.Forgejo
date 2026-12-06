@@ -1,0 +1,3 @@
+{% from "_macros_manage.html" import check_row %}
+<div class="checks" style="max-width:760px;">{% for check in checks %}{{ check_row(check.ok, check.label, check.value) }}{% endfor %}</div>
+<div class="d-section" style="max-width:760px;"><h3>Test workflow</h3>{% include "account_diagnostics.html" %}</div>

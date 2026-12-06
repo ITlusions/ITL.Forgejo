@@ -78,6 +78,18 @@ for both reconcilers, and the three implemented strategies for narrowing it.
   dependency), `kyverno` (a `ClusterPolicy`, live-tested alternative), `tetragon` (an
   observability tripwire layered on top of either, not a substitute for them).
 
+## 6 - Image pull credential
+
+- [6.1 - The OIDC strategy](6-image-pull/6.1-oidc-strategy.md) - three distinct trust models
+  for `imagePullCredential.strategy: oidc`, not just named options: kubelet-native workload
+  identity (blocked, needs a node-level plugin), workload identity federation via this
+  cluster's own ServiceAccount-token issuer (architecturally sound, blocked by one missing RBAC
+  grant, not yet applied), and OAuth2 client credentials via Keycloak (implemented, live today).
+- [6.2 - Package-type audit label](6-image-pull/6.2-package-type-audit-label.md) - a cosmetic
+  `package_type_audit` claim on the same token, explicitly NOT an access restriction (Forgejo
+  has no per-package-type scope at all) - purely so a later audit can see what a token was
+  issued for.
+
 ## Other
 
 - [github-mirror-sync-plan.md](github-mirror-sync-plan.md) - plan for mirroring/syncing with

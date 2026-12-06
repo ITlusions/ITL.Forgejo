@@ -1,0 +1,8 @@
+{{ wizard|safe }}
+<h1>&#10003; App created</h1>
+<div class="card">
+<p><b>{{ app_name }}</b> (id <code>{{ app_id }}</code>) is live - its credentials are stored, nothing
+to copy-paste. One step left, and GitHub has no API to automate it (installing an App is a
+deliberate, separate consent action from creating one) - but you can do every org in one go:</p>
+{{ checklist|safe }}
+</div>

@@ -1,0 +1,25 @@
+{% from "_macros_packages.html" import fact %}
+<div class="card" style="margin-top:14px;"><dl class="ess" style="--cols:4;">
+{% call fact('Chart version') %}<code>{{ meta.get("version", "—") }}</code>{% endcall %}
+{% call fact('App version') %}<code>{{ meta.get("appVersion", "—") }}</code>{% endcall %}
+{% call fact('Type') %}{{ meta.get("type", "application") }}{% endcall %}
+{% call fact('Kubernetes') %}{{ meta.get("kubeVersion", "any") }}{% endcall %}
+{% call fact('Description') %}{{ meta.get("description", "—") }}{% endcall %}
+{% call fact('Maintainers') %}{{ chart.maintainers | map(attribute="name", default="") | join(", ") or "—" }}{% endcall %}
+{% call fact('Keywords') %}{{ chart.keywords | join(", ") or "—" }}{% endcall %}
+{% call fact('Chart.lock') %}{{ "present" if chart.has_lock else "missing" }}{% endcall %}
+</dl></div>
+<div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Dependencies</h3>{{ diagram|safe }}<div style="margin-top:12px;">
+{% if chart.deps %}<table class="data"><thead><tr><th>Dependency</th><th>Constraint</th><th>Locked</th><th>Repository</th><th>Condition</th></tr></thead>
+<tbody>{% for d in chart.deps %}<tr><td><b>{{ d.get("name", "") }}</b>{% if d.get("alias") %} <span class="muted small">as {{ d["alias"] }}</span>{% endif %}</td>
+<td><code>{{ d.get("version", "") }}</code></td><td><code>{{ d.get("resolved", "") or "—" }}</code></td>
+<td class="muted" style="overflow-wrap:anywhere;">{{ d.get("repository", "") or "local" }}</td><td class="muted">{{ d.get("condition", "") or "—" }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="muted" style="margin:0;">This chart has no dependencies.</p>{% endif %}
+</div>
+<p class="muted small" style="margin-bottom:0;">One level: the chart's direct dependencies, with the version Chart.lock resolved.</p></div>
+{% if values_line_count %}
+<div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Default values <span class="muted small">{{ chart["values_keys"] | length }} top-level keys · {{ values_line_count }} lines</span></h3>
+<table class="data"><thead><tr><th>Key</th><th>Default</th></tr></thead><tbody>{% for k, v in chart["values_keys"] %}<tr><td><code>{{ k }}</code></td><td class="muted"><code>{{ v[:80] }}</code></td></tr>{% endfor %}</tbody></table>
+<details style="margin-top:12px;"><summary class="small" style="cursor:pointer;">Show the full values.yaml</summary>
+<pre class="code" style="margin:8px 0 0;max-height:60vh;overflow:auto;white-space:pre;">{{ values_shown }}</pre></details></div>
+{% else %}<div class="card" style="margin-top:14px;"><p style="margin:0;">No values.yaml next to this Chart.yaml.</p></div>{% endif %}

@@ -1,0 +1,51 @@
+{% from "_macros_manage.html" import essential %}
+<div class="page-head">
+  <div><div class="eyebrow">Manage</div><h1>Overview</h1></div>
+  <div class="actions">
+    <a class="btn btn-outline" href="/manage/reprovision"><i class="bi bi-arrow-repeat"></i>Re-provision</a>
+    <form method="post" action="/manage/managers/sync-owners" style="margin:0;"><button class="btn btn-outline" type="submit"><i class="bi bi-people"></i>Sync org owners</button></form>
+    {% if slug %}<a class="btn btn-outline" href="https://github.com/apps/{{ slug }}" target="_blank"><i class="bi bi-github"></i>Open App on GitHub</a>{% endif %}
+  </div>
+</div>
+<div class="band"><dl class="ess" style="--cols:5; margin:0;">
+  {{ essential("GitHub App", slug or manifest_name) }}
+  {{ essential("App ID", app_id or "—") }}
+  {{ essential("Allowed orgs", orgs|join(", ") or "—") }}
+  {{ essential("CR namespace", cr_namespace) }}
+  {{ essential("Webhook events", "repository") }}
+  {{ essential("Default auth", default_auth_strategy) }}
+  {{ essential("Managers", manager_count) }}
+  {{ essential("Integrations", integration_summary) }}
+</dl></div>
+<div class="grid-2" style="margin-top:0;">
+{%- if configured -%}
+<div class="card"><div class="card-title"><h3>GitHub App</h3></div>
+<p style="margin:0 0 8px;"><span class="pill pill-green">Configured</span>
+  <span class="small">webhook <code>{{ public_base_url }}/github-webhook</code></span></p>
+<p class="muted small">Credentials stored in Secret <code>{{ credentials_secret_name }}</code>.</p>
+<button class="btn btn-ghost" type="button" data-open="removeApp">Remove App configuration</button></div>
+{% set remove_body %}
+<p class="danger-note">This forgets the stored App credentials (Secret <code>{{ credentials_secret_name }}</code>)
+so setup can configure a new App. New repos stop being onboarded until then.</p>
+<p class="small">It does <b>not</b> touch existing CIIntegrations, and does not delete or uninstall the App on GitHub -
+do that on github.com if you mean to retire it.</p>
+{{ confirm_field(slug or manifest_name, "removeAppBtn") }}
+{%- endset %}
+{% set remove_foot -%}
+<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-danger" type="submit" id="removeAppBtn">Remove configuration</button>
+{%- endset %}
+{{ modal("removeApp", "Remove App configuration", remove_body, remove_foot, action="/manage/app/remove") }}
+{%- else -%}
+<div class="card"><div class="card-title"><h3>GitHub App</h3></div>
+<p><span class="pill pill-amber">Not configured</span></p>
+<p class="muted small">No App credentials stored yet - nothing is being onboarded automatically.</p>
+<a class="btn" href="/setup">Run setup &rarr;</a></div>
+{%- endif -%}
+<div class="card"><div class="card-title"><h3>Installations</h3></div>
+{% for row in org_rows -%}
+<div class="list-row"><code>{{ row.org }}</code>{% if row.installed is sameas true %}<span class="pill pill-green">Installed</span>{% elif row.installed is sameas false %}<span class="pill pill-amber">Not installed</span>{% else %}<span class="pill pill-neutral">Unknown</span>{% endif %}</div>
+{%- else -%}
+<p class="muted">No allowed orgs configured.</p>
+{%- endfor %}
+{%- for button in install_buttons %}<a class="btn" style="margin-top:10px;" href="{{ button.href }}" target="_blank">Install on {{ button.org }} &rarr;</a> {% endfor %}</div>
+</div>

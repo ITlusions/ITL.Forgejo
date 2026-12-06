@@ -1,0 +1,26 @@
+{% from "_macros_packages.html" import fact %}
+{% macro dep_row(d) %}<tr><td><b>{{ d["name"] }}</b><span class="muted">{% if d["extras"] %}[{{ d["extras"] }}]{% endif %}</span></td><td><code>{{ d["spec"] or "any" }}</code></td><td class="muted">{{ d["marker"] or "—" }}</td></tr>{% endmacro %}
+{% macro dep_table(deps) %}<table class="data"><thead><tr><th>Dependency</th><th>Constraint</th><th>Marker</th></tr></thead><tbody>{% for d in deps %}{{ dep_row(d) }}{% endfor %}</tbody></table>{% endmacro %}
+<div class="card" style="margin-top:14px;"><dl class="ess" style="--cols:4;">
+{% call fact('Requires Python') %}<code>{{ proj["requires_python"] or "—" }}</code>{% endcall %}
+{% call fact('License') %}{{ proj["license"] or "—" }}{% endcall %}
+{% call fact('Authors') %}{{ proj["authors"] | join(", ") or "—" }}{% endcall %}
+{% call fact('Build backend') %}<code>{{ proj["backend"] or "—" }}</code>{% endcall %}
+{% call fact('Description') %}{{ proj["description"] or "—" }}{% endcall %}
+{% call fact('Defined in') %}{{ proj["format"] }}{% endcall %}
+{% call fact('Classifiers') %}{{ proj["classifiers"] }}{% endcall %}
+{% call fact('Build requires') %}{{ proj["build_requires"] | join(", ") or "—" }}{% endcall %}
+</dl></div>
+<div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Dependencies</h3>{{ diagram|safe }}<div style="margin-top:12px;">
+{% if proj["deps"] %}{{ dep_table(proj["deps"]) }}{% else %}<p class="muted" style="margin:0;">No runtime dependencies.</p>{% endif %}</div>
+{% for group, deps in proj["optional"].items() %}<h4 style="margin:14px 0 6px;">extra: {{ group }}</h4>{{ dep_table(deps) }}{% endfor %}
+{% if proj["scripts"] %}<h3>Entry points</h3><table class="data"><thead><tr><th>Command</th><th>Target</th></tr></thead><tbody>{% for k, v in proj["scripts"].items() %}<tr><td><code>{{ k }}</code></td><td><code>{{ v }}</code></td></tr>{% endfor %}</tbody></table>{% endif %}</div>
+{% if row.published %}
+{% if files %}
+<div class="card" style="margin-top:14px;padding:0;"><div style="padding:12px 16px;border-bottom:1px solid var(--line);"><b>Published files</b> <span class="muted small">version {{ row.published_version }}</span></div><table class="data"><thead><tr><th>File</th><th>Python · ABI · platform</th><th>Size</th><th>Checksum</th></tr></thead>
+<tbody>{% for f in files %}{% set info = file_infos[f.get("name", "")] %}<tr><td><code>{{ f.get("name", "") }}</code></td><td>{% if info["kind"] == "wheel" %}{{ info["python"] }} · {{ info["abi"] }} · {{ info["platform"] }}{% if info["pure"] %} <span class="pill pill-green">pure python</span>{% endif %}{% else %}{{ info["kind"] }}{% endif %}</td>
+<td class="muted">{{ "%.0f" | format((f.get("size", 0) | int) / 1024) }} KB</td><td class="muted"><code>{{ (f.get("sha256") or f.get("md5") or "")[:16] }}</code></td></tr>{% endfor %}</tbody></table></div>
+{% else %}
+<div class="card" style="margin-top:14px;border-left:3px solid var(--amber);">Published files (wheel and sdist details) unavailable: {{ files_error or "none listed" }}</div>
+{% endif %}
+{% endif %}

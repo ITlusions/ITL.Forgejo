@@ -1,0 +1,26 @@
+{% from "_macros_manage.html" import hidden_ci %}
+<a class="back" href="/manage/integrations"><i class="bi bi-arrow-left"></i> Integrations</a>
+<div class="detail-head">
+  <div>
+    <h1>{{ name }} {{ phase_pill(phase) }}</h1>
+    <div class="detail-sub"><i class="bi {{ provider_icon }}"></i>{{ repo_label }}</div>
+  </div>
+  <div class="actions" style="margin-top:6px;">{% if open_repo_url %}<a class="btn btn-outline" href="{{ open_repo_url }}" target="_blank"><i class="bi bi-box-arrow-up-right"></i>Open repo</a>{% endif %}{% if not pending_delete %}<button class="btn btn-outline" type="button" data-open="deleteCi" style="color:var(--red);"><i class="bi bi-trash3"></i>Delete</button>{% endif %}</div>
+</div>
+<nav class="tabs">{% for tab in tabs %}<a class="tab{{ ' active' if tab.active else '' }}" href="{{ account_url(ns, name, tab.key) }}"><i class="bi {{ tab.icon }}"></i>{{ tab.label }}</a>{% endfor %}</nav>
+<div class="tab-body">{% if pending_delete %}<div class="banner wait"><i class="bi bi-trash3"></i><div><b>Deletion pending</b> &middot; requested by {{ deleted_by }} {{ deleted_ago }}. The reconciler revokes this identity's access and removes it on its next run.</div></div>{% endif %}{% include tab_template %}</div>
+{% if not pending_delete %}
+{% set delete_body %}
+<p class="danger-note">This revokes the identity's CI access for real: on its next run the reconciler removes
+<code>{{ bot_user }}</code> from its Forgejo teams, disables its login
+{% if deletes_keycloak_client %}and deletes its Keycloak client {% endif %}before
+deleting this CIIntegration. Pipelines using it stop being able to publish or pull.</p>
+{{ hidden_ci(ns, name) }}
+<label class="field" style="margin-top:12px;"><span>Type <b style="color:var(--ink)">{{ name }}</b> to confirm</span>
+  <input type="text" name="confirm" autocomplete="off" data-confirm="{{ name }}" data-confirm-button="deleteCiBtn"></label>
+{%- endset %}
+{% set delete_foot -%}
+<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-danger" type="submit" id="deleteCiBtn">Delete integration</button>
+{%- endset %}
+{{ modal("deleteCi", "Delete " ~ name, delete_body, delete_foot, action="/manage/accounts/delete") }}
+{% endif %}

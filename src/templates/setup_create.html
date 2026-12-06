@@ -1,0 +1,53 @@
+{{ wizard|safe }}
+<h1>Create the {{ manifest_name }} GitHub App</h1>
+<div class="card">
+<p>This creates a new GitHub App owned by the <b>{{ owner_org }}</b> org, with the webhook and
+permissions already filled in from this chart's own configuration - name, webhook URL, the
+single <code>metadata: read</code> permission, and the <code>repository</code> event. Review
+on GitHub's own confirmation page next, then click "Create GitHub App" there. GitHub redirects
+back here afterward and this flow finishes automatically - nothing to copy-paste.</p>
+<p style="background:#fff8e6; border:1px solid #ffe4a3; border-radius:8px; padding:.9rem 1rem;">
+<b>One thing the manifest can't pre-fill:</b> GitHub has no manifest field or API for an App's
+logo - it's upload-only. On the confirmation page you're about to see, there's a logo upload
+widget near the top; grab
+<a href="{{ icon_url }}" target="_blank">the same icon used on itlusions.nl</a> and drop it in
+there before clicking "Create GitHub App", so the App doesn't end up with GitHub's default
+icon.</p>
+<form action="https://github.com/organizations/{{ owner_org }}/settings/apps/new" method="post">
+  <input type="hidden" name="manifest" value="{{ manifest_attr|safe }}">
+  <button class="btn" type="submit">Review and create on GitHub</button>
+</form>
+</div>
+
+<p style="margin-top:16px;"><button class="btn btn-outline" type="button" data-open="importCreds"><i class="bi bi-box-arrow-in-down"></i>Already have an App? Import its credentials</button></p>
+<dialog class="modal" id="importCreds" style="width:min(600px, calc(100vw - 32px));">
+  <div class="modal-head"><h3>Import App credentials</h3><button class="x" type="button" data-close aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
+  <div class="modal-body">
+  <p class="muted small">For when someone else already created the App
+  (another operator, a secrets pipeline, or you creating it directly on github.com yourself)
+  and you just need to hand its credentials to this cluster - no browser click-through, no
+  GitHub login needed here at all. Paste the six values GitHub gave at creation time.</p>
+  <form method="post" action="/setup/import">
+    <p><input type="text" name="app_id" placeholder="App ID" required style="width:100%;"></p>
+    <p><input type="text" name="client_id" placeholder="Client ID" required style="width:100%;"></p>
+    <p><input type="text" name="client_secret" placeholder="Client secret" required style="width:100%;"></p>
+    <p><input type="text" name="webhook_secret" placeholder="Webhook secret" required style="width:100%;"></p>
+    <p><input type="text" name="slug" placeholder="App slug (from its github.com/apps/&lt;slug&gt; URL)" required style="width:100%;"></p>
+    <p>
+      <input type="file" accept=".pem,.key,.txt" id="pemFile" style="margin-bottom:.4rem;">
+      <span class="muted">- drop the private key .pem file here, or paste its text directly below</span>
+    </p>
+    <p><textarea name="pem" id="pemText" placeholder="-----BEGIN RSA PRIVATE KEY-----..." required rows="6" style="width:100%; font-family:monospace; font-size:.8rem;"></textarea></p>
+    <script>
+      document.getElementById("pemFile").addEventListener("change", function (e) {
+        var file = e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () { document.getElementById("pemText").value = reader.result; };
+        reader.readAsText(file);
+      });
+    </script>
+    <div class="modal-foot" style="margin:16px -18px -16px;"><button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn" type="submit">Import credentials</button></div>
+  </form>
+  </div>
+</dialog>

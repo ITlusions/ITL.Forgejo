@@ -1,0 +1,23 @@
+{% from "_macros_managers.html" import add_manager_script %}
+<div class="page-head"><h1>Managers ({{ managers|length }})</h1>
+  <div class="actions"><button class="btn" type="button" data-open="addManager"><i class="bi bi-person-plus"></i>Add manager</button></div></div>
+<div style="max-width:720px;">
+<p class="muted small" style="margin-top:0;">Who may open /setup and /manage. Checked against the identity the SSO
+gateway vouches for (email, or GitHub login). An entry can be a person or a whole GitHub team
+(<code>team:org/team-slug</code>) - team membership is checked live on GitHub.</p>
+<div class="card" style="padding:0;">
+<table class="data"><thead><tr><th>Identity</th><th></th></tr></thead><tbody>{% for m in managers %}<tr>
+  <td>{% if m.startswith(team_prefix) %}<i class="bi bi-people muted"></i> <code>{{ m }}</code>{% else %}<code>{{ m }}</code>{% endif %}{% if m == identity %} <span class="muted small">(you)</span>{% endif %}</td>
+  <td style="text-align:right;"><form method="post" action="/manage/managers/remove" style="margin:0;">
+    <input type="hidden" name="identity" value="{{ m }}">
+    <button class="btn btn-ghost btn-sm" type="submit" {% if managers|length <= 1 %}disabled title='at least one manager must remain'{% endif %}>Remove</button>
+  </form></td>
+</tr>{% endfor %}</tbody></table>
+</div>
+<form method="post" action="/manage/managers/sync-owners" style="margin-top:12px;">
+  <button class="btn btn-ghost" type="submit">Sync GitHub org owners now &rarr;</button>
+  <span class="muted small">Adds every org owner across {{ orgs }} - needs the App's members:read permission.</span>
+</form>
+</div>
+{{ modal|safe }}
+{{ add_manager_script(managers_json) }}

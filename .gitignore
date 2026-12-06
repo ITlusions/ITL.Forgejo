@@ -3,3 +3,11 @@ charts/itl-forgejo/charts/*.tgz
 
 # Local test/debug rendering output
 /tmp-render*.yaml
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml

@@ -1,0 +1,23 @@
+# Patterns to ignore when building packages.
+.git/
+.gitignore
+.bzr/
+.bzrignore
+.hg/
+.hgignore
+.svn/
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.project
+.idea/
+*.tmproj
+.vscode/
+# Documentation files living alongside templates - not Kubernetes manifests.
+templates/ci-integrations/README.md
+templates/ci-integrations/*/README.md
+templates/ci-integrations/*/*/README.md
+templates/default-org-rbac/README.md
+templates/security/README.md

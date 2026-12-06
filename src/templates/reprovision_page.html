@@ -1,0 +1,41 @@
+<div class="page-head"><div><h1>Re-provision a repo manually</h1>
+<p class="muted" style="margin:6px 0 0;">For a repo that existed before the App was installed, or whose webhook
+was missed - applies the same default CIIntegration CR <code>/github-webhook</code> would have, skipping any
+repo that already has one.</p></div></div>
+{% if not repo_count -%}
+<div class="card"><p class="muted" style="margin:0;">No repos found via GitHub for any configured org - the App may not be installed yet (see <a href="/manage/overview">Overview</a>), or the lookup failed.</p></div>
+{%- else -%}
+<form method="post" action="/manage/reprovision">
+<div class="picker">
+  <div class="picker-head"><span>Select repos to re-provision ({{ repo_count }})</span>
+    <label class="check small"><input type="checkbox" onclick="
+      var c = this.checked; this.closest('.picker').querySelectorAll('input[name=org_repo]').forEach(function (cb) { cb.checked = c; });
+    "> Select all</label></div>
+  <div class="picker-body">{% for group in groups %}<div class="picker-group">{{ group.org }}</div>{% for repo in group.repos %}<label class="picker-row"><input type="checkbox" name="org_repo" value="{{ group.org }}/{{ repo.name }}" data-exists="{{ '1' if repo.onboarded else '' }}">{{ repo.name }}{% if repo.onboarded %} <span class="muted small">&middot; onboarded</span>{% endif %}</label>{% endfor %}{% endfor %}</div>
+</div>
+<button class="btn" type="button" style="margin-top:12px;" id="previewBtn">Re-provision selected</button>
+{% set preview_foot -%}
+<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn" type="submit" id="previewConfirm">Re-provision</button>
+{%- endset -%}
+{{ modal("reprovisionPreview", "Re-provision preview", '<div id="previewBody"></div>'|safe, preview_foot) }}
+</form>
+{% raw %}<script>
+(function () {
+  var dlg = document.getElementById("reprovisionPreview");
+  document.getElementById("previewBtn").addEventListener("click", function () {
+    var picked = Array.from(document.querySelectorAll("input[name=org_repo]:checked"));
+    var fresh = picked.filter(function (cb) { return !cb.dataset.exists; });
+    var known = picked.filter(function (cb) { return cb.dataset.exists; });
+    function rows(list, label, cls) {
+      return list.map(function (cb) { return "<div><span>" + cb.value + '</span><span class="pill ' + cls + '">' + label + "</span></div>"; }).join("");
+    }
+    document.getElementById("previewBody").innerHTML = picked.length
+      ? "<p>" + fresh.length + " new integration" + (fresh.length === 1 ? "" : "s") + ", " + known.length + " already onboarded (skipped, left unchanged).</p>"
+        + '<div class="preview-list">' + rows(fresh, "new", "pill-green") + rows(known, "skipped", "pill-neutral") + "</div>"
+      : '<p class="muted">No repos selected.</p>';
+    document.getElementById("previewConfirm").disabled = fresh.length === 0;
+    dlg.showModal();
+  });
+})();
+</script>{% endraw %}
+{%- endif %}
