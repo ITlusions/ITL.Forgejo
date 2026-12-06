@@ -663,13 +663,35 @@ ciIntegrationViewers: []
 
 # Auto-onboarding: a GitHub org webhook (event "repository", action "created") POSTed here
 # auto-creates a default, single-repo CIIntegration CR (authStrategy: defaultAuthStrategy) for
-# the new repo - see templates/ci-integrations/webhook-receiver/README.md for the full setup
+# the new repo - see templates/ci-portal/README.md for the full setup
 # (registering the webhook, the shared secret both sides need). Off by default: needs
 # webhookSecretName and ingress.host set first, and a real webhook registered org-side.
 ciWebhookReceiver:
   enabled: false
   port: 8080
-  # One GitHub App, installed independently across every org here - not one App per org.
+  # The CI portal image (src/ in this repo), published by the repo's own pipeline. The value key keeps
+  # its original name ciWebhookReceiver so existing releases upgrade without
+  # changing their values. The image listens on 8080.
+  image:
+    repository: git.itlusions.com/itlusions/ci-portal
+    tag: v0.2.0
+    pullPolicy: IfNotPresent
+  # The registry rejects the nodes' anonymous token requests (401), so the pod pulls with the Secret that
+  # imagePullCredential writes into this namespace.
+  imagePullSecrets:
+    - name: forgejo-image-pull
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  # The Packages page. owners: Forgejo owners to list (default: githubApp.ownerOrg). tokenSecretName: a
+  # Secret in this namespace with a read-only Forgejo token under the key "token" (user in every owner
+  # org, scopes read:package and read:organization); without it Forgejo answers the registry API with 403.
+  packages:
+    owners: []
+    tokenSecretName: ""  # One GitHub App, installed independently across every org here - not one App per org.
   # Installing on an additional org beyond the first is a plain "Install" click on the App's
   # own settings page (GitHub-native, needs no code here) - this list only controls which
   # orgs' events this receiver actually ACTS on, as a safety net independent of which orgs the
@@ -689,7 +711,7 @@ ciWebhookReceiver:
   # GET /setup (once, by a human with org-admin on ownerOrg) walks through GitHub's App
   # Manifest flow and writes the resulting id/private key/webhook secret into
   # credentialsSecretName itself - no copy-pasting credentials by hand, no separate PAT/OAuth
-  # App needed. See templates/ci-integrations/webhook-receiver/README.md.
+  # App needed. See templates/ci-portal/README.md.
   githubApp:
     credentialsSecretName: ci-github-app-credentials
     manifestName: "ITlusions CI Onboarding"
@@ -841,6 +863,9 @@ imagePullCredential:
   # since a Secret only works as an imagePullSecret in the namespace it actually lives in.
   targetNamespaces:
     - itl-website
+    # The CI portal pod pulls its own image from this registry: the registry's token endpoint answers
+    # the nodes' anonymous requests with 401, so it needs this Secret too.
+    - forgejo
   # strategy: static-token only.
   staticToken:
     botUsername: itl-forgejo-packages-bot

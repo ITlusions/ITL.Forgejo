@@ -1,0 +1,147 @@
+{{- if .Values.ciWebhookReceiver.enabled }}
+{{- $image := default dict .Values.ciWebhookReceiver.image }}
+{{- $packages := default dict .Values.ciWebhookReceiver.packages }}
+{{- $resources := default dict .Values.ciWebhookReceiver.resources }}
+# The CI onboarding portal: the Flask app in src/, built and published by the repo's pipeline as
+# git.itlusions.com/itlusions/ci-portal. It receives GitHub's `repository` webhook (auto-creates a
+# CIIntegration), serves the /setup wizard and the /manage portal. See README.md.
+#
+# One replica on purpose: the audit lock and the package-scan cache live in process memory.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-ci-portal
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ci-portal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ci-portal
+    spec:
+      serviceAccountName: {{ .Release.Name }}-ci-portal
+      {{- with $.Values.ciWebhookReceiver.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: portal
+          image: "{{ default "git.itlusions.com/itlusions/ci-portal" $image.repository }}:{{ default "v0.2.0" $image.tag }}"
+          imagePullPolicy: {{ default "IfNotPresent" $image.pullPolicy }}
+          # The image listens on 8080 (gunicorn is started with that fixed address).
+          ports:
+            - name: http
+              containerPort: {{ .Values.ciWebhookReceiver.port }}
+          env:
+            - name: PORT
+              value: {{ .Values.ciWebhookReceiver.port | quote }}
+            - name: CR_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: RELEASE_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: ALLOWED_ORGS
+              value: {{ .Values.ciWebhookReceiver.allowedOrgs | join "," | quote }}
+            - name: DEFAULT_AUTH_STRATEGY
+              value: {{ .Values.ciWebhookReceiver.defaultAuthStrategy | quote }}
+            - name: DEFAULT_TEAM_NAME
+              value: {{ .Values.ciWebhookReceiver.defaultTeamName | quote }}
+            - name: DEFAULT_SCOPE
+              value: {{ .Values.ciWebhookReceiver.defaultScope | quote }}
+            # New integrations get configureGithub: true once the reconciler has a GitHub token,
+            # so the audience variable round trip happens without a manual step.
+            - name: DEFAULT_CONFIGURE_GITHUB
+              value: {{ if .Values.ciIntegrationDefaults.githubTokenSecretName }}"true"{{ else }}"false"{{ end }}
+            - name: SKIP_FORKS
+              value: {{ .Values.ciWebhookReceiver.skipForks | quote }}
+            - name: SKIP_ARCHIVED
+              value: {{ .Values.ciWebhookReceiver.skipArchived | quote }}
+            - name: CREDENTIALS_SECRET_NAME
+              value: {{ .Values.ciWebhookReceiver.githubApp.credentialsSecretName | quote }}
+            - name: CREDENTIALS_DIR
+              value: /var/run/secrets/github-app
+            - name: MANAGERS_CONFIGMAP_NAME
+              value: {{ printf "%s-ci-webhook-managers" .Release.Name | quote }}
+            - name: AUDIT_CONFIGMAP_NAME
+              value: {{ printf "%s-ci-webhook-audit" .Release.Name | quote }}
+            - name: MANIFEST_NAME
+              value: {{ .Values.ciWebhookReceiver.githubApp.manifestName | quote }}
+            - name: HOMEPAGE_URL
+              value: {{ .Values.ciWebhookReceiver.githubApp.homepageUrl | quote }}
+            - name: OWNER_ORG
+              value: {{ .Values.ciWebhookReceiver.githubApp.ownerOrg | quote }}
+            # Package discovery reads the Forgejo registry through the in-cluster Service (the
+            # NetworkPolicy only allows this, not the public hostname).
+            - name: FORGEJO_API_URL
+              value: {{ printf "http://%s-http.%s.svc.cluster.local:3000" .Release.Name .Release.Namespace | quote }}
+            {{- if $packages.owners }}
+            # Forgejo owners whose packages the Packages page lists (default: the GitHub owner org).
+            - name: FORGEJO_PACKAGES_OWNERS
+              value: {{ $packages.owners | join "," | quote }}
+            {{- end }}
+            {{- if $packages.tokenSecretName }}
+            - name: FORGEJO_PACKAGES_TOKEN_FILE
+              value: /var/run/secrets/forgejo-packages/token
+            {{- end }}
+            - name: PUBLIC_BASE_URL
+              value: {{ printf "https://%s" .Values.ciWebhookReceiver.ingress.host | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: {{ default "25m" (default dict $resources.requests).cpu }}
+              memory: {{ default "128Mi" (default dict $resources.requests).memory }}
+            limits:
+              memory: {{ default "384Mi" (default dict $resources.limits).memory }}
+          volumeMounts:
+            # gunicorn's control socket and Python's temp files; the image's root filesystem is read-only.
+            - name: tmp
+              mountPath: /tmp
+            - name: github-app-credentials
+              mountPath: /var/run/secrets/github-app
+              readOnly: true
+            {{- if $packages.tokenSecretName }}
+            - name: forgejo-packages-token
+              mountPath: /var/run/secrets/forgejo-packages
+              readOnly: true
+            {{- end }}
+          # The image has no shell or curl, so these are plain HTTP probes.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: github-app-credentials
+          # optional: true - this Secret does not exist yet before /setup's callback writes it on
+          # first run, and a missing-but-optional Secret volume mounts as an empty directory instead
+          # of blocking the pod from starting. The app tells "not configured yet" from a real error
+          # at request time (services/credentials.py).
+          secret:
+            secretName: {{ .Values.ciWebhookReceiver.githubApp.credentialsSecretName }}
+            optional: true
+        {{- if $packages.tokenSecretName }}
+        - name: forgejo-packages-token
+          # A read-only Forgejo token (key "token") so the Packages page can list the registry;
+          # Forgejo answers anonymous registry API calls with 403.
+          secret:
+            secretName: {{ $packages.tokenSecretName }}
+        {{- end }}
+{{- end }}

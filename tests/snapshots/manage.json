@@ -1,0 +1,467 @@
+{
+ "tests/manage/test_pages.py::test_account_bare_path_is_404#1": 404,
+ "tests/manage/test_pages.py::test_account_bare_path_is_404#2": "sha256:907ba78b4545338d3539 len:9",
+ "tests/manage/test_pages.py::test_account_bare_path_is_404#3": [],
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[False]#1": 200,
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[False]#2": "sha256:dea42a9b0644879cfa08 len:40046",
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[False]#3": [],
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[None]#1": 200,
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[None]#2": "sha256:892b022235f0f73b96fd len:40043",
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[None]#3": [],
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[True]#1": 200,
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[True]#2": "sha256:e57b12216a7416abf04e len:40045",
+ "tests/manage/test_pages.py::test_account_diagnose_app_installed_states[True]#3": [],
+ "tests/manage/test_pages.py::test_account_diagnose_workflow_without_read_audience#1": 200,
+ "tests/manage/test_pages.py::test_account_diagnose_workflow_without_read_audience#2": "sha256:ba0f742c1790bcb887e5 len:40079",
+ "tests/manage/test_pages.py::test_account_diagnose_workflow_without_read_audience#3": [],
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#1": 200,
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#2": "sha256:7771afc6014db0aa5c90 len:36732",
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#3": [],
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#4": 200,
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#5": "sha256:fced4d22623dceab26d5 len:37968",
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#6": [],
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#7": 200,
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#8": "sha256:10e3d5d6577b7e876235 len:42050",
+ "tests/manage/test_pages.py::test_account_long_and_quoted_names#9": [],
+ "tests/manage/test_pages.py::test_account_not_found#1": 404,
+ "tests/manage/test_pages.py::test_account_not_found#2": "sha256:e4d212b98fee662a31f6 len:59",
+ "tests/manage/test_pages.py::test_account_not_found#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[-itl-portal-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[-itl-portal-ci]#2": "sha256:289751744ebb0d3cedbf len:35087",
+ "tests/manage/test_pages.py::test_account_tabs[-itl-portal-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[-itl-website-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[-itl-website-ci]#2": "sha256:3235716bc84a6bc9fcd6 len:35510",
+ "tests/manage/test_pages.py::test_account_tabs[-itl-website-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[-itlc-plugins-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[-itlc-plugins-ci]#2": "sha256:ec1c135a68a07a461498 len:35316",
+ "tests/manage/test_pages.py::test_account_tabs[-itlc-plugins-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[-org-wide-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[-org-wide-ci]#2": "sha256:7f3f7c85acd80a5c62c6 len:35099",
+ "tests/manage/test_pages.py::test_account_tabs[-org-wide-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[-signed-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[-signed-ci]#2": "sha256:cfd8de1b06c4edb85cc5 len:34154",
+ "tests/manage/test_pages.py::test_account_tabs[-signed-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itl-portal-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itl-portal-ci]#2": "sha256:289751744ebb0d3cedbf len:35087",
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itl-portal-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itl-website-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itl-website-ci]#2": "sha256:3235716bc84a6bc9fcd6 len:35510",
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itl-website-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itlc-plugins-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itlc-plugins-ci]#2": "sha256:ec1c135a68a07a461498 len:35316",
+ "tests/manage/test_pages.py::test_account_tabs[bogus-itlc-plugins-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[bogus-org-wide-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[bogus-org-wide-ci]#2": "sha256:7f3f7c85acd80a5c62c6 len:35099",
+ "tests/manage/test_pages.py::test_account_tabs[bogus-org-wide-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[bogus-signed-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[bogus-signed-ci]#2": "sha256:cfd8de1b06c4edb85cc5 len:34154",
+ "tests/manage/test_pages.py::test_account_tabs[bogus-signed-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itl-portal-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itl-portal-ci]#2": "sha256:8b8000e204f8c107e392 len:35259",
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itl-portal-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itl-website-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itl-website-ci]#2": "sha256:575aa1c666c11bbb2f55 len:40227",
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itl-website-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itlc-plugins-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itlc-plugins-ci]#2": "sha256:458dadf990bf72155d2f len:35734",
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-itlc-plugins-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-org-wide-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-org-wide-ci]#2": "sha256:801b31e848ea2222542a len:40192",
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-org-wide-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-signed-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-signed-ci]#2": "sha256:5f977137c2abd2a62f76 len:34571",
+ "tests/manage/test_pages.py::test_account_tabs[diagnose-signed-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[edit-itl-portal-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[edit-itl-portal-ci]#2": "sha256:dd7a2e6cce5763ddd6f0 len:35574",
+ "tests/manage/test_pages.py::test_account_tabs[edit-itl-portal-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[edit-itl-website-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[edit-itl-website-ci]#2": "sha256:e64e130f26489c56cafc len:35717",
+ "tests/manage/test_pages.py::test_account_tabs[edit-itl-website-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[edit-itlc-plugins-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[edit-itlc-plugins-ci]#2": "sha256:4525fdeca6040f078abe len:35709",
+ "tests/manage/test_pages.py::test_account_tabs[edit-itlc-plugins-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[edit-org-wide-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[edit-org-wide-ci]#2": "sha256:a18ab737850325ce2c3f len:35511",
+ "tests/manage/test_pages.py::test_account_tabs[edit-org-wide-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[edit-signed-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[edit-signed-ci]#2": "sha256:c707399edf49551a1660 len:34538",
+ "tests/manage/test_pages.py::test_account_tabs[edit-signed-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[overview-itl-portal-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[overview-itl-portal-ci]#2": "sha256:289751744ebb0d3cedbf len:35087",
+ "tests/manage/test_pages.py::test_account_tabs[overview-itl-portal-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[overview-itl-website-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[overview-itl-website-ci]#2": "sha256:3235716bc84a6bc9fcd6 len:35510",
+ "tests/manage/test_pages.py::test_account_tabs[overview-itl-website-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[overview-itlc-plugins-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[overview-itlc-plugins-ci]#2": "sha256:ec1c135a68a07a461498 len:35316",
+ "tests/manage/test_pages.py::test_account_tabs[overview-itlc-plugins-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[overview-org-wide-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[overview-org-wide-ci]#2": "sha256:7f3f7c85acd80a5c62c6 len:35099",
+ "tests/manage/test_pages.py::test_account_tabs[overview-org-wide-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[overview-signed-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[overview-signed-ci]#2": "sha256:cfd8de1b06c4edb85cc5 len:34154",
+ "tests/manage/test_pages.py::test_account_tabs[overview-signed-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[repo-itl-portal-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[repo-itl-portal-ci]#2": "sha256:37caebe3788ee178431a len:36801",
+ "tests/manage/test_pages.py::test_account_tabs[repo-itl-portal-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[repo-itl-website-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[repo-itl-website-ci]#2": "sha256:dc62e5ff154b65ab99f1 len:36715",
+ "tests/manage/test_pages.py::test_account_tabs[repo-itl-website-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[repo-itlc-plugins-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[repo-itlc-plugins-ci]#2": "sha256:90431a4dfe5ba5fa6351 len:36504",
+ "tests/manage/test_pages.py::test_account_tabs[repo-itlc-plugins-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[repo-org-wide-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[repo-org-wide-ci]#2": "sha256:1a2bef06dc83658c3a3b len:34730",
+ "tests/manage/test_pages.py::test_account_tabs[repo-org-wide-ci]#3": [],
+ "tests/manage/test_pages.py::test_account_tabs[repo-signed-ci]#1": 200,
+ "tests/manage/test_pages.py::test_account_tabs[repo-signed-ci]#2": "sha256:1a75250375682d60fd9f len:35255",
+ "tests/manage/test_pages.py::test_account_tabs[repo-signed-ci]#3": [],
+ "tests/manage/test_pages.py::test_dashboard_all_ready_and_all_clear#1": 200,
+ "tests/manage/test_pages.py::test_dashboard_all_ready_and_all_clear#2": "sha256:9e5fcc19ca65e8ef3150 len:34042",
+ "tests/manage/test_pages.py::test_dashboard_all_ready_and_all_clear#3": [],
+ "tests/manage/test_pages.py::test_dashboard_edge_data#1": 200,
+ "tests/manage/test_pages.py::test_dashboard_edge_data#2": "sha256:209fd500a279b98f2b23 len:35600",
+ "tests/manage/test_pages.py::test_dashboard_edge_data#3": [],
+ "tests/manage/test_pages.py::test_dashboard_empty#1": 200,
+ "tests/manage/test_pages.py::test_dashboard_empty#2": "sha256:03b4fae88a83313179ed len:33799",
+ "tests/manage/test_pages.py::test_dashboard_empty#3": [],
+ "tests/manage/test_pages.py::test_dashboard_typical[/manage?x=1]#1": 200,
+ "tests/manage/test_pages.py::test_dashboard_typical[/manage?x=1]#2": "sha256:c41aa17b53bc7718ecd8 len:36435",
+ "tests/manage/test_pages.py::test_dashboard_typical[/manage?x=1]#3": [],
+ "tests/manage/test_pages.py::test_dashboard_typical[/manage]#1": 200,
+ "tests/manage/test_pages.py::test_dashboard_typical[/manage]#2": "sha256:c41aa17b53bc7718ecd8 len:36435",
+ "tests/manage/test_pages.py::test_dashboard_typical[/manage]#3": [],
+ "tests/manage/test_pages.py::test_integrations_empty#1": 200,
+ "tests/manage/test_pages.py::test_integrations_empty#2": "sha256:b3a7e8bf85b8a437e5bc len:33796",
+ "tests/manage/test_pages.py::test_integrations_empty#3": [],
+ "tests/manage/test_pages.py::test_integrations_typical_and_filter#1": 200,
+ "tests/manage/test_pages.py::test_integrations_typical_and_filter#2": "sha256:2ce1d331f66bec73dd6a len:36480",
+ "tests/manage/test_pages.py::test_integrations_typical_and_filter#3": [],
+ "tests/manage/test_pages.py::test_integrations_typical_and_filter#4": 200,
+ "tests/manage/test_pages.py::test_integrations_typical_and_filter#5": "sha256:8c698319a44c82e5f813 len:36506",
+ "tests/manage/test_pages.py::test_integrations_typical_and_filter#6": [],
+ "tests/manage/test_pages.py::test_overview_configured#1": 200,
+ "tests/manage/test_pages.py::test_overview_configured#2": "sha256:47157c42af11b8d135be len:34707",
+ "tests/manage/test_pages.py::test_overview_configured#3": [],
+ "tests/manage/test_pages.py::test_overview_no_orgs_no_slug#1": 200,
+ "tests/manage/test_pages.py::test_overview_no_orgs_no_slug#2": "sha256:977668f94c06ff34ac28 len:34559",
+ "tests/manage/test_pages.py::test_overview_no_orgs_no_slug#3": [],
+ "tests/manage/test_pages.py::test_overview_not_configured_multiple_orgs#1": 200,
+ "tests/manage/test_pages.py::test_overview_not_configured_multiple_orgs#2": "sha256:a032e7d452a9b1fda6fd len:33344",
+ "tests/manage/test_pages.py::test_overview_not_configured_multiple_orgs#3": [],
+ "tests/manage/test_pages.py::test_reprovision_no_repos#1": 200,
+ "tests/manage/test_pages.py::test_reprovision_no_repos#2": "sha256:976739b62b8280e1c3e7 len:32528",
+ "tests/manage/test_pages.py::test_reprovision_no_repos#3": [],
+ "tests/manage/test_pages.py::test_reprovision_picker#1": 200,
+ "tests/manage/test_pages.py::test_reprovision_picker#2": "sha256:6668a1ab58c8ad718c43 len:34805",
+ "tests/manage/test_pages.py::test_reprovision_picker#3": [],
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#1": 403,
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#2": "sha256:0d32890c0246c59b2f7f len:147",
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#3": [],
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#4": 403,
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#5": "sha256:df3f9a26ffd70a98cba8 len:26856",
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#6": [],
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#7": 403,
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#8": "sha256:df3f9a26ffd70a98cba8 len:26856",
+ "tests/manage/test_pages.py::test_unauthenticated_and_unauthorized#9": [],
+ "tests/manage/test_posts.py::test_add_repo_failure#1": 200,
+ "tests/manage/test_posts.py::test_add_repo_failure#2": "sha256:6339b254b3097a454531 len:36641",
+ "tests/manage/test_posts.py::test_add_repo_failure#3": [
+  [
+   "patch",
+   "forgejo",
+   "itl-website-ci",
+   {
+    "repoName": null,
+    "repoNames": [
+     "ITL.Website",
+     "New"
+    ]
+   }
+  ]
+ ],
+ "tests/manage/test_posts.py::test_add_repo_folds_existing_repo#1": 200,
+ "tests/manage/test_posts.py::test_add_repo_folds_existing_repo#2": "sha256:c14bd74d8b82c2a964ed len:36753",
+ "tests/manage/test_posts.py::test_add_repo_folds_existing_repo#3": [
+  [
+   "patch",
+   "forgejo",
+   "itl-website-ci",
+   {
+    "repoName": null,
+    "repoNames": [
+     "ITL.Website",
+     "New.Repo"
+    ]
+   }
+  ],
+  [
+   "audit",
+   "manager@example.test",
+   "Added repo",
+   "itl-website-ci → New.Repo"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_add_repo_folds_existing_repo#4": 200,
+ "tests/manage/test_posts.py::test_add_repo_folds_existing_repo#5": "sha256:7c06bcdb48b4301fbb38 len:36591",
+ "tests/manage/test_posts.py::test_add_repo_folds_existing_repo#6": [
+  [
+   "patch",
+   "forgejo",
+   "itl-portal-ci",
+   {
+    "repoName": null,
+    "repoNames": [
+     "Another",
+     "ITL.Portal"
+    ]
+   }
+  ],
+  [
+   "audit",
+   "manager@example.test",
+   "Added repo",
+   "itl-portal-ci → Another"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_add_repo_validation#1": 400,
+ "tests/manage/test_posts.py::test_add_repo_validation#2": "sha256:d980b558e35d20132126 len:35",
+ "tests/manage/test_posts.py::test_add_repo_validation#3": [],
+ "tests/manage/test_posts.py::test_add_repo_validation#4": 404,
+ "tests/manage/test_posts.py::test_add_repo_validation#5": "sha256:126a4efea5448d57a3fb len:57",
+ "tests/manage/test_posts.py::test_add_repo_validation#6": [],
+ "tests/manage/test_posts.py::test_add_repo_validation#7": 200,
+ "tests/manage/test_posts.py::test_add_repo_validation#8": "sha256:9d56ce050c81b1c64327 len:36599",
+ "tests/manage/test_posts.py::test_add_repo_validation#9": [],
+ "tests/manage/test_posts.py::test_delete_confirmation_mismatch#1": 200,
+ "tests/manage/test_posts.py::test_delete_confirmation_mismatch#2": "sha256:b0fa3b02c77956ddb3f9 len:35376",
+ "tests/manage/test_posts.py::test_delete_confirmation_mismatch#3": [],
+ "tests/manage/test_posts.py::test_delete_confirmation_mismatch#4": 404,
+ "tests/manage/test_posts.py::test_delete_confirmation_mismatch#5": "sha256:54594a24336fbec1c2c5 len:49",
+ "tests/manage/test_posts.py::test_delete_confirmation_mismatch#6": [],
+ "tests/manage/test_posts.py::test_delete_success_and_failure#1": 200,
+ "tests/manage/test_posts.py::test_delete_success_and_failure#2": "sha256:396491c376fdb6183180 len:36097",
+ "tests/manage/test_posts.py::test_delete_success_and_failure#3": [
+  [
+   "delete",
+   "forgejo",
+   "itl-website-ci",
+   "manager@example.test"
+  ],
+  [
+   "audit",
+   "manager@example.test",
+   "Requested deletion",
+   "itl-website-ci"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_delete_success_and_failure#4": 200,
+ "tests/manage/test_posts.py::test_delete_success_and_failure#5": "sha256:c3bb91ec0bc613c1d129 len:35980",
+ "tests/manage/test_posts.py::test_delete_success_and_failure#6": [
+  [
+   "delete",
+   "forgejo",
+   "itl-website-ci",
+   "manager@example.test"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_edit_failure_and_unknown_cr#1": 200,
+ "tests/manage/test_posts.py::test_edit_failure_and_unknown_cr#2": "sha256:34bea5e2bb6b15b55e5a len:35852",
+ "tests/manage/test_posts.py::test_edit_failure_and_unknown_cr#3": [
+  [
+   "patch",
+   "forgejo",
+   "itl-website-ci",
+   {
+    "accessLevel": "write",
+    "authStrategy": "",
+    "configureForgejo": false,
+    "configureGithub": false,
+    "scope": "",
+    "skipReadAccess": false,
+    "teamName": ""
+   }
+  ]
+ ],
+ "tests/manage/test_posts.py::test_edit_failure_and_unknown_cr#4": 404,
+ "tests/manage/test_posts.py::test_edit_failure_and_unknown_cr#5": "sha256:126a4efea5448d57a3fb len:57",
+ "tests/manage/test_posts.py::test_edit_failure_and_unknown_cr#6": [
+  [
+   "patch",
+   "forgejo",
+   "ghost-ci",
+   {
+    "accessLevel": "write",
+    "authStrategy": "",
+    "configureForgejo": false,
+    "configureGithub": false,
+    "scope": "",
+    "skipReadAccess": false,
+    "teamName": ""
+   }
+  ]
+ ],
+ "tests/manage/test_posts.py::test_edit_no_changes_and_defaults#1": 200,
+ "tests/manage/test_posts.py::test_edit_no_changes_and_defaults#2": "sha256:92a260d214342e8669d9 len:35905",
+ "tests/manage/test_posts.py::test_edit_no_changes_and_defaults#3": [
+  [
+   "patch",
+   "forgejo",
+   "itl-website-ci",
+   {
+    "accessLevel": "write",
+    "authStrategy": "github-oidc",
+    "configureForgejo": false,
+    "configureGithub": true,
+    "scope": "write:package",
+    "skipReadAccess": false,
+    "teamName": "ci-publishers"
+   }
+  ],
+  [
+   "audit",
+   "manager@example.test",
+   "Patched spec",
+   "itl-website-ci: no changes"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_edit_requires_ns_and_name#1": 400,
+ "tests/manage/test_posts.py::test_edit_requires_ns_and_name#2": "sha256:45b1ceecff61cbffdd0b len:29",
+ "tests/manage/test_posts.py::test_edit_requires_ns_and_name#3": [],
+ "tests/manage/test_posts.py::test_edit_saves_and_audits_changes#1": 200,
+ "tests/manage/test_posts.py::test_edit_saves_and_audits_changes#2": "sha256:92a260d214342e8669d9 len:35905",
+ "tests/manage/test_posts.py::test_edit_saves_and_audits_changes#3": [
+  [
+   "patch",
+   "forgejo",
+   "itl-website-ci",
+   {
+    "accessLevel": "read",
+    "authStrategy": "signed-jwt",
+    "configureForgejo": true,
+    "configureGithub": false,
+    "scope": "read:package",
+    "skipReadAccess": false,
+    "teamName": "ci-publishers"
+   }
+  ],
+  [
+   "audit",
+   "manager@example.test",
+   "Patched spec",
+   "itl-website-ci: authStrategy → signed-jwt, scope → read:package, accessLevel → read, configureGithub → False, configureForgejo → True"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_grant_access_success_back_to_origin_page#1": 200,
+ "tests/manage/test_posts.py::test_grant_access_success_back_to_origin_page#2": "sha256:276cbd0a1152183068a8 len:36771",
+ "tests/manage/test_posts.py::test_grant_access_success_back_to_origin_page#3": [
+  [
+   "patch",
+   "forgejo",
+   "itl-portal-ci",
+   {
+    "accessLevel": "read",
+    "repoName": null,
+    "repoNames": [
+     "ITL.Portal",
+     "ITL.Website"
+    ]
+   }
+  ],
+  [
+   "audit",
+   "manager@example.test",
+   "Granted access",
+   "itl-portal-ci → ITL.Website (read)"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_grant_access_validation#1": 400,
+ "tests/manage/test_posts.py::test_grant_access_validation#10": 200,
+ "tests/manage/test_posts.py::test_grant_access_validation#11": "sha256:ff29813d59b5953956e0 len:36756",
+ "tests/manage/test_posts.py::test_grant_access_validation#12": [],
+ "tests/manage/test_posts.py::test_grant_access_validation#2": "sha256:1979cd345278005d2f16 len:28",
+ "tests/manage/test_posts.py::test_grant_access_validation#3": [],
+ "tests/manage/test_posts.py::test_grant_access_validation#4": 400,
+ "tests/manage/test_posts.py::test_grant_access_validation#5": "sha256:1979cd345278005d2f16 len:28",
+ "tests/manage/test_posts.py::test_grant_access_validation#6": [],
+ "tests/manage/test_posts.py::test_grant_access_validation#7": 200,
+ "tests/manage/test_posts.py::test_grant_access_validation#8": "sha256:b4ae9b8c38e320737826 len:36622",
+ "tests/manage/test_posts.py::test_grant_access_validation#9": [],
+ "tests/manage/test_posts.py::test_grant_access_without_origin_shows_integrations#1": 200,
+ "tests/manage/test_posts.py::test_grant_access_without_origin_shows_integrations#2": "sha256:92fdb30d9d994847731d len:36102",
+ "tests/manage/test_posts.py::test_grant_access_without_origin_shows_integrations#3": [
+  [
+   "patch",
+   "forgejo",
+   "itl-portal-ci",
+   {
+    "accessLevel": "write",
+    "repoName": null,
+    "repoNames": [
+     "ITL.Portal",
+     "ITL.Website"
+    ]
+   }
+  ],
+  [
+   "audit",
+   "manager@example.test",
+   "Granted access",
+   "itl-portal-ci → ITL.Website (write)"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_grant_access_without_origin_shows_integrations#4": 200,
+ "tests/manage/test_posts.py::test_grant_access_without_origin_shows_integrations#5": "sha256:8278da5436e62842d35a len:35987",
+ "tests/manage/test_posts.py::test_grant_access_without_origin_shows_integrations#6": [
+  [
+   "patch",
+   "forgejo",
+   "itl-portal-ci",
+   {
+    "accessLevel": "write",
+    "repoName": null,
+    "repoNames": [
+     "ITL.Portal",
+     "ITL.Website"
+    ]
+   }
+  ]
+ ],
+ "tests/manage/test_posts.py::test_post_requires_manager#1": 403,
+ "tests/manage/test_posts.py::test_post_requires_manager#10": 403,
+ "tests/manage/test_posts.py::test_post_requires_manager#11": "sha256:df3f9a26ffd70a98cba8 len:26856",
+ "tests/manage/test_posts.py::test_post_requires_manager#12": [],
+ "tests/manage/test_posts.py::test_post_requires_manager#13": 403,
+ "tests/manage/test_posts.py::test_post_requires_manager#14": "sha256:df3f9a26ffd70a98cba8 len:26856",
+ "tests/manage/test_posts.py::test_post_requires_manager#15": [],
+ "tests/manage/test_posts.py::test_post_requires_manager#16": 403,
+ "tests/manage/test_posts.py::test_post_requires_manager#17": "sha256:0d32890c0246c59b2f7f len:147",
+ "tests/manage/test_posts.py::test_post_requires_manager#18": [],
+ "tests/manage/test_posts.py::test_post_requires_manager#2": "sha256:df3f9a26ffd70a98cba8 len:26856",
+ "tests/manage/test_posts.py::test_post_requires_manager#3": [],
+ "tests/manage/test_posts.py::test_post_requires_manager#4": 403,
+ "tests/manage/test_posts.py::test_post_requires_manager#5": "sha256:df3f9a26ffd70a98cba8 len:26856",
+ "tests/manage/test_posts.py::test_post_requires_manager#6": [],
+ "tests/manage/test_posts.py::test_post_requires_manager#7": 403,
+ "tests/manage/test_posts.py::test_post_requires_manager#8": "sha256:df3f9a26ffd70a98cba8 len:26856",
+ "tests/manage/test_posts.py::test_post_requires_manager#9": [],
+ "tests/manage/test_posts.py::test_reprovision_mixed_selection#1": 200,
+ "tests/manage/test_posts.py::test_reprovision_mixed_selection#2": "sha256:ef30602499c665f87f87 len:35087",
+ "tests/manage/test_posts.py::test_reprovision_mixed_selection#3": [
+  [
+   "audit",
+   "manager@example.test",
+   "Re-provisioned",
+   "ITlusions/Fresh"
+  ],
+  [
+   "audit",
+   "manager@example.test",
+   "Re-provisioned",
+   "ITlusions/Spaced"
+  ]
+ ],
+ "tests/manage/test_posts.py::test_reprovision_nothing_selected#1": 200,
+ "tests/manage/test_posts.py::test_reprovision_nothing_selected#2": "sha256:8d63a60fe48c15fe0a3d len:34849",
+ "tests/manage/test_posts.py::test_reprovision_nothing_selected#3": []
+}

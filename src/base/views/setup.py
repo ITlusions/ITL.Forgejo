@@ -22,7 +22,7 @@ from base.services import audit, credentials, github
 
 
 def _raw_query_params() -> dict:
-    """The legacy receiver split the raw query string by hand without percent-decoding; keep that
+    """Split the raw query string by hand without percent-decoding, as the first version did; keep that
     (a manifest `code` is plain hex, and `step` is a fixed word)."""
     query = request.query_string.decode()
     return dict(p.split("=", 1) for p in query.split("&") if "=" in p)

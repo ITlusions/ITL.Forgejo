@@ -1,0 +1,185 @@
+{
+ "tests/services/test_reference_behaviour.py::test_list_and_get_ciintegrations#1": [
+  {
+   "accessLevel": "write",
+   "age": "2026-01-02T03:04:05Z",
+   "audience": "aud",
+   "authStrategy": "",
+   "clientId": "a-ci",
+   "deleteRequested": false,
+   "lastReconcileTime": "",
+   "message": "ok",
+   "name": "a-ci",
+   "namespace": "forgejo",
+   "org": "ITlusions",
+   "phase": "Ready",
+   "repoName": "ITL.Website",
+   "repoNames": [
+    "x"
+   ],
+   "repoOrg": "",
+   "repoProvider": "",
+   "scope": "",
+   "teamName": "t"
+  },
+  {
+   "accessLevel": "write",
+   "age": "2026-01-02T03:04:05Z",
+   "audience": "aud",
+   "authStrategy": "",
+   "clientId": "b-ci",
+   "deleteRequested": true,
+   "lastReconcileTime": "",
+   "message": "ok",
+   "name": "b-ci",
+   "namespace": "forgejo",
+   "org": "ITlusions",
+   "phase": "Ready",
+   "repoName": "ITL.Website",
+   "repoNames": [],
+   "repoOrg": "",
+   "repoProvider": "",
+   "scope": "",
+   "teamName": ""
+  }
+ ],
+ "tests/services/test_reference_behaviour.py::test_list_and_get_ciintegrations#2": {
+  "apiVersion": "ci.itl.io/v1alpha1",
+  "kind": "CIIntegration",
+  "metadata": {
+   "creationTimestamp": "2026-01-02T03:04:05Z",
+   "name": "a-ci",
+   "namespace": "forgejo",
+   "resourceVersion": "7"
+  },
+  "spec": {
+   "clientId": "a-ci",
+   "org": "ITlusions",
+   "repoName": "ITL.Website",
+   "repoNames": [
+    "x"
+   ],
+   "teamName": "t"
+  },
+  "status": {
+   "audience": "aud",
+   "message": "ok",
+   "phase": "Ready"
+  }
+ },
+ "tests/services/test_reference_behaviour.py::test_list_and_get_ciintegrations#3": null,
+ "tests/services/test_reference_behaviour.py::test_list_and_get_ciintegrations#4": true,
+ "tests/services/test_reference_behaviour.py::test_list_and_get_ciintegrations#5": false,
+ "tests/services/test_reference_behaviour.py::test_managers_and_audit_reads#1": null,
+ "tests/services/test_reference_behaviour.py::test_managers_and_audit_reads#2": [
+  "a",
+  "b"
+ ],
+ "tests/services/test_reference_behaviour.py::test_managers_and_audit_reads#3": [],
+ "tests/services/test_reference_behaviour.py::test_managers_and_audit_reads#4": [
+  {
+   "who": "x"
+  }
+ ],
+ "tests/services/test_reference_behaviour.py::test_run_deletion_rules#1": [
+  [
+   "r1",
+   "r2"
+  ],
+  [
+   "r3",
+   "other",
+   "missing"
+  ]
+ ],
+ "tests/services/test_reference_behaviour.py::test_run_deletion_rules#2": [
+  "r1",
+  "r2"
+ ],
+ "tests/services/test_reference_behaviour.py::test_runs_listing_and_details#1": [
+  {
+   "completionTime": "",
+   "name": "r3",
+   "outcome": "running",
+   "reason": "",
+   "startTime": "s3"
+  },
+  {
+   "completionTime": "",
+   "name": "r2",
+   "outcome": "failed",
+   "reason": "exit 2 · Error",
+   "startTime": "s2"
+  },
+  {
+   "completionTime": "c1",
+   "name": "r1",
+   "outcome": "succeeded",
+   "reason": "",
+   "startTime": "s1"
+  }
+ ],
+ "tests/services/test_reference_behaviour.py::test_runs_listing_and_details#2": [
+  {
+   "completionTime": "",
+   "name": "r3",
+   "outcome": "running",
+   "reason": "",
+   "startTime": "s3"
+  },
+  {
+   "completionTime": "",
+   "name": "r2",
+   "outcome": "failed",
+   "reason": "exit 2 · Error",
+   "startTime": "s2"
+  }
+ ],
+ "tests/services/test_reference_behaviour.py::test_runs_listing_and_details#3": {
+  "attempts": 0,
+  "completionTime": "c1",
+  "conditions": [],
+  "created": "2026-01-01T00:00:00Z",
+  "exit": "",
+  "failedPods": 0,
+  "logs": "",
+  "message": "",
+  "name": "r1",
+  "outcome": "succeeded",
+  "pod": "",
+  "podPhase": "",
+  "startTime": "s1"
+ },
+ "tests/services/test_reference_behaviour.py::test_runs_listing_and_details#4": {
+  "attempts": 1,
+  "completionTime": "",
+  "conditions": [],
+  "created": "2026-01-02T00:00:00Z",
+  "exit": "exit code 2 (Error)",
+  "failedPods": 1,
+  "logs": "boom\n",
+  "message": "",
+  "name": "r2",
+  "outcome": "failed",
+  "pod": "r2-abc",
+  "podPhase": "Failed",
+  "startTime": "s2"
+ },
+ "tests/services/test_reference_behaviour.py::test_runs_listing_and_details#5": {
+  "attempts": 0,
+  "completionTime": "",
+  "conditions": [],
+  "created": "2026-01-03T00:00:00Z",
+  "exit": "",
+  "failedPods": 0,
+  "logs": "",
+  "message": "",
+  "name": "r3",
+  "outcome": "running",
+  "pod": "",
+  "podPhase": "",
+  "startTime": "s3"
+ },
+ "tests/services/test_reference_behaviour.py::test_runs_listing_and_details#6": null,
+ "tests/services/test_reference_behaviour.py::test_runs_listing_and_details#7": null
+}

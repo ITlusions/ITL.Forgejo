@@ -18,5 +18,5 @@ def first_difference(a: str, b: str, context: int = 80) -> str:
     na, nb = normalize(a), normalize(b)
     for i, (x, y) in enumerate(zip(na, nb)):
         if x != y:
-            return f"at {i}: legacy ...{na[max(0, i - context):i + context]}... new ...{nb[max(0, i - context):i + context]}..."
+            return f"at {i}: reference ...{na[max(0, i - context):i + context]}... new ...{nb[max(0, i - context):i + context]}..."
     return "one document is a prefix of the other" if na != nb else "identical"

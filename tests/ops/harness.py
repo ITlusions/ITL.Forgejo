@@ -1,23 +1,15 @@
-"""Side-by-side harness: the legacy handler and the Flask app get the same stubbed data and the
-same frozen clock, then their output is compared."""
+"""Harness: the Flask app gets stubbed data and a frozen clock, and its output is compared with the stored
+references in tests/snapshots/ops.json."""
 
-import io
 from datetime import UTC, datetime
 
-import htmlcmp
-import legacy
 import pytest
+from snapshots import Snapshots
 
+snap = Snapshots("ops")
 IDENTITY = "manager@example.test"
 HEADERS = {"X-Auth-Request-Email": IDENTITY}
 NOW = datetime(2026, 12, 6, 12, 0, 0, tzinfo=UTC)
-
-OP_NAMES = (
-    "list_recent_reconciler_runs", "get_reconciler_run", "delete_reconciler_runs", "read_audit", "append_audit",
-    "read_managers", "write_managers", "list_webhook_deliveries", "redeliver_webhook", "read_credential",
-    "list_org_owners", "list_org_directory", "list_ciintegrations", "github_app_configured", "app_installed_on",
-    "resolve_org_ids",
-)
 
 
 class FrozenDatetime(datetime):
@@ -69,49 +61,9 @@ class World:
             raise RuntimeError(self.data["redeliver_error"])
 
 
-def _fake_handler_class():
-    legacy_module = legacy.load()
-
-    class Fake(legacy_module.Handler):
-        def __init__(self, path, headers, body=b""):
-            self.path = path
-            self.headers = {**headers, "Content-Length": str(len(body))}
-            self.rfile = io.BytesIO(body)
-            self.wfile = io.BytesIO()
-            self.out = None
-            self.sent_headers = {}
-
-        def _respond(self, status, message, content_type="text/plain"):
-            self.out = (status, message, content_type)
-
-        def send_response(self, code, message=None):
-            self.status = code
-
-        def send_header(self, key, value):
-            self.sent_headers[key] = value
-
-        def end_headers(self):
-            pass
-
-    return Fake
-
-
-def legacy_request(world, method, path, body=b"", headers=None):
-    """Returns (status, text, content_type, extra headers)."""
-    legacy_module = legacy.load()
-    for name in OP_NAMES:
-        setattr(legacy_module, name, world.funcs[name])
-    handler = _fake_handler_class()(path, HEADERS if headers is None else headers, body)
-    getattr(handler, "do_" + method)()
-    if handler.out is None:
-        return handler.status, handler.wfile.getvalue().decode(), handler.sent_headers["Content-Type"], handler.sent_headers
-    status, text, content_type = handler.out
-    return status, text, content_type, {}
-
-
 @pytest.fixture
-def worlds(monkeypatch):
-    """Factory: ``legacy_world, new_world = worlds(**data)``; both frozen to the same instant."""
+def world(monkeypatch):
+    """Factory: ``world(**data)`` patches the data functions of the app and freezes its clock."""
     import base.layout
     import base.portal
     import base.services.audit
@@ -121,12 +73,10 @@ def worlds(monkeypatch):
     import base.services.managers
     import base.services.runs
 
-    legacy_module = legacy.load()
-    monkeypatch.setattr(legacy_module, "datetime", FrozenDatetime)
     monkeypatch.setattr(base.layout, "datetime", FrozenDatetime)
 
     def make(**data):
-        old, new = World(**data), World(**data)
+        new = World(**data)
         targets = {
             "list_recent_reconciler_runs": [base.services.runs], "get_reconciler_run": [base.services.runs],
             "delete_reconciler_runs": [base.services.runs], "read_audit": [base.services.audit],
@@ -144,7 +94,7 @@ def worlds(monkeypatch):
         for name, modules in targets.items():
             for module in modules:
                 monkeypatch.setattr(module, name, new.funcs[name])
-        return old, new
+        return new
 
     return make
 
@@ -156,7 +106,6 @@ def client():
     return create_app(validate=False).test_client()
 
 
-def assert_same_html(legacy_text, new_text):
+def check_html(text):
     # Jinja escapes quotes as &#34; and &#39;, html.escape as &quot; and &#x27;: same characters.
-    new_text = new_text.replace("&#34;", "&quot;").replace("&#39;", "&#x27;")
-    assert htmlcmp.same(legacy_text, new_text), htmlcmp.first_difference(legacy_text, new_text)
+    snap.check(text.replace("&#34;", "&quot;").replace("&#39;", "&#x27;"), html=True)

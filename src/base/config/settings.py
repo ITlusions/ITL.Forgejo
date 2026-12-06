@@ -1,6 +1,6 @@
 """Runtime configuration, read from the environment once at import.
 
-The chart's Deployment sets these (templates/ci-integrations/webhook-receiver/deployment.yaml).
+The chart's Deployment sets these (charts/itl-forgejo/templates/ci-portal/deployment.yaml).
 Required settings default to an empty string here so modules can be imported in tests;
 ``validate()`` is called at startup and fails fast when one is missing.
 """

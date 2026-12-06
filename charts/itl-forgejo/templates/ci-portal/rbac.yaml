@@ -1,0 +1,121 @@
+{{- if .Values.ciWebhookReceiver.enabled }}
+# Identity and permissions of the CI portal pod. The portal talks to the Kubernetes API itself (official
+# client, no kubectl), so every permission it needs is listed here. Deliberately reuses the existing
+# ci-integration-operator ClusterRole (same one ciIntegrationAdmins binds to) for CIIntegration
+# access: creating a CIIntegration is exactly the privileged action that role exists to gate.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-ci-portal
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-portal
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-portal
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: ClusterRole
+  name: ci-integration-operator
+  apiGroup: rbac.authorization.k8s.io
+---
+# The GitHub App's own credentials Secret, written by /setup's callback and removed by /manage's
+# "Remove App configuration". "create" cannot be resourceName-scoped (the API server does not know
+# the name at authorization time); get/update/patch/delete are, so they cover exactly the one Secret.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-portal-app-credentials
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ .Values.ciWebhookReceiver.githubApp.credentialsSecretName | quote }}]
+    verbs: ["get", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-portal-app-credentials
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-portal
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-portal-app-credentials
+  apiGroup: rbac.authorization.k8s.io
+---
+# The managers list (who may use /setup and /manage) and the audit log. ConfigMaps, not Secrets: the
+# content is not sensitive. The ConfigMap names are kept from the earlier receiver on purpose, so the
+# existing managers and audit history carry over.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-portal-managers
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ printf "%s-ci-webhook-managers" .Release.Name | quote }}, {{ printf "%s-ci-webhook-audit" .Release.Name | quote }}]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-portal-managers
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-portal
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-portal-managers
+  apiGroup: rbac.authorization.k8s.io
+---
+# The Activity page: list reconciler Jobs, open a run's pod and log tail, remove finished runs.
+# ci-integration-operator grants nothing on Jobs, so this is its own narrow Role. `delete` on Jobs
+# cannot be limited by resourceName (reconciler Job names are generated), so the portal only ever
+# deletes Jobs that carry the reconciler's own label and are not running (services/runs.py).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-portal-jobs-read
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-portal-jobs-read
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-portal
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-portal-jobs-read
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

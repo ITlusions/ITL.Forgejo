@@ -1,9 +1,7 @@
 """Request helpers shared by every view: responses, form parsing, the SSO and manager gate, and
 the /manage page registry.
 
-These mirror the handler helpers of the legacy single-file receiver (``self._respond``,
-``self._read_form``, ``self._require_manager``, ``self._show``) so a ported view reads like the
-original. Views are plain synchronous functions; gunicorn runs them on threads, so blocking calls
+Views read like request handlers: ``respond``, ``read_form``, ``require_manager`` and ``show``. Views are plain synchronous functions; gunicorn runs them on threads, so blocking calls
 to Kubernetes, GitHub and Forgejo are fine.
 
 Typical /manage page::
@@ -45,7 +43,7 @@ def respond(status: int, message: str, content_type: str = "text/plain") -> Resp
 
 
 def read_form() -> dict:
-    """Last value wins for a repeated key, as in the legacy receiver."""
+    """Last value wins for a repeated key, as the first version of the portal did."""
     raw = request.get_data(as_text=True)
     return {
         k: urllib.parse.unquote_plus(v)

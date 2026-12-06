@@ -1,5 +1,5 @@
-from ops.harness import HEADERS, assert_same_html, legacy_request
-from ops.test_activity import check_post
+from ops.harness import check_html
+from ops.test_activity import check_post, get_page
 
 DELIVERIES = [
     {"id": 1, "delivered_at": "2026-12-06T11:59:30Z", "event": "repository", "action": "created", "subject": "ITlusions/ITL.Docs",
@@ -29,30 +29,27 @@ DELIVERIES = [
 ]
 
 
-def get(worlds, client, **data):
-    old, _new = worlds(**data)
-    status, text, _c, _ = legacy_request(old, "GET", "/manage/webhooks")
-    response = client.get("/manage/webhooks", headers=HEADERS)
-    assert status == response.status_code == 200
-    assert_same_html(text, response.get_data(as_text=True))
+def show(world, client, **data):
+    status, text = get_page(world, client, "/manage/webhooks", **data)
+    assert status == 200
+    check_html(text)
+
+def test_webhooks_all_result_kinds(world, client):
+    show(world, client, deliveries=DELIVERIES, credentials={"slug": "itl-ci-onboarding"})
 
 
-def test_webhooks_all_result_kinds(worlds, client):
-    get(worlds, client, deliveries=DELIVERIES, credentials={"slug": "itl-ci-onboarding"})
+def test_webhooks_empty_and_unavailable(world, client):
+    show(world, client, deliveries=[])
+    show(world, client, deliveries=None)
+    show(world, client, deliveries=None, credentials={"slug": "  itl-ci-onboarding "})
 
 
-def test_webhooks_empty_and_unavailable(worlds, client):
-    get(worlds, client, deliveries=[])
-    get(worlds, client, deliveries=None)
-    get(worlds, client, deliveries=None, credentials={"slug": "  itl-ci-onboarding "})
-
-
-def test_redeliver_ok(worlds, client):
-    calls = check_post(worlds, client, "/manage/webhooks/redeliver", "id=10", deliveries=DELIVERIES)
+def test_redeliver_ok(world, client):
+    calls = check_post(world, client, "/manage/webhooks/redeliver", "id=10", deliveries=DELIVERIES)
     assert calls[0] == ("redeliver", "10")
     assert calls[1][2] == "Redelivered webhook"
 
 
-def test_redeliver_failure_renders_flash(worlds, client):
-    check_post(worlds, client, "/manage/webhooks/redeliver", "id=10", deliveries=DELIVERIES, redeliver_error="GitHub said no")
-    check_post(worlds, client, "/manage/webhooks/redeliver", "", deliveries=DELIVERIES, redeliver_error="empty id")
+def test_redeliver_failure_renders_flash(world, client):
+    check_post(world, client, "/manage/webhooks/redeliver", "id=10", deliveries=DELIVERIES, redeliver_error="GitHub said no")
+    check_post(world, client, "/manage/webhooks/redeliver", "", deliveries=DELIVERIES, redeliver_error="empty id")

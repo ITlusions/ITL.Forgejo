@@ -1,11 +1,12 @@
-"""Golden-test harness for the manage area: one fake world, installed on the legacy module and on the
-new services, then the same request driven through the legacy Handler and the Flask test client."""
+"""Harness for the manage area: one fake world installed on the services, a request driven through the Flask
+test client, and the result compared with the stored reference."""
 
-import io
+import json
 from datetime import UTC, datetime
 
-import htmlcmp
-import legacy
+from snapshots import Snapshots
+
+snap = Snapshots("manage")
 
 IDENTITY = "manager@example.test"
 FROZEN_NOW = datetime(2026, 12, 6, 4, 0, 0, tzinfo=UTC)
@@ -54,7 +55,7 @@ def summarize(cr):
 
 
 class World:
-    """Every external lookup and side effect, with a call log per implementation."""
+    """Every external lookup and side effect, with a call log per request."""
 
     def __init__(self):
         self.crs = []
@@ -69,7 +70,7 @@ class World:
         self.patch_error = None
         self.delete_error = None
         self.provision = {}  # "org/repo" -> (created, message) or an Exception
-        self.log = []  # (side-effect, args) in call order, reset per implementation
+        self.log = []  # (side-effect, args) in call order, reset per request
 
     def _crs(self):
         return {(c["metadata"]["namespace"], c["metadata"]["name"]): c for c in self.crs}
@@ -114,12 +115,6 @@ class World:
 
     def install(self, monkeypatch):
         fns = self.functions()
-        old = legacy.load()
-        for name, fn in fns.items():
-            monkeypatch.setattr(old, name, fn)
-        monkeypatch.setattr(old, "ALLOWED_ORGS", self.orgs)
-        monkeypatch.setattr(old, "datetime", FrozenDatetime)
-
         from base import layout, portal
         from base.services import (
             audit,
@@ -149,30 +144,6 @@ class World:
         monkeypatch.setattr(dashboard, "datetime", FrozenDatetime)
 
 
-def _build_legacy_handler(path, body, headers):
-    module = legacy.load()
-
-    class Fake(module.Handler):
-        def __init__(self):
-            self.path = path
-            self.headers = dict(headers, **{"Content-Length": str(len(body))})
-            self.rfile = io.BytesIO(body)
-            self.out = None
-
-        def _respond(self, status, message, content_type="text/plain"):
-            self.out = (status, message)
-
-    return Fake()
-
-
-def run_legacy(world, method, path, body=b"", identity=IDENTITY):
-    world.log.clear()
-    headers = {"X-Auth-Request-Email": identity} if identity else {}
-    handler = _build_legacy_handler(path, body, headers)
-    getattr(handler, "do_" + method)()
-    return handler.out, list(world.log)
-
-
 def run_new(world, client, method, path, body=b"", identity=IDENTITY):
     world.log.clear()
     headers = {"X-Auth-Request-Email": identity} if identity else {}
@@ -188,12 +159,10 @@ def _entities(text):
     return text.replace("&#34;", "&quot;").replace("&#39;", "&#x27;")
 
 
-def assert_golden(world, client, method, path, body=b"", identity=IDENTITY):
-    """Same status, same HTML and the same side effects (patches, audit entries) as the legacy handler."""
-    (old_status, old_body), old_log = run_legacy(world, method, path, body, identity)
-    (new_status, new_body), new_log = run_new(world, client, method, path, body, identity)
-    assert new_status == old_status
-    assert htmlcmp.same(_entities(old_body), _entities(new_body)), htmlcmp.first_difference(
-        _entities(old_body), _entities(new_body))
-    assert new_log == old_log
-    return new_body, new_log
+def assert_matches_reference(world, client, method, path, body=b"", identity=IDENTITY):
+    """Same status, same HTML and the same side effects (patches, audit entries) as the stored reference."""
+    (status, page), log = run_new(world, client, method, path, body, identity)
+    snap.check(status)
+    snap.check(_entities(page), html=True)
+    snap.check(json.loads(json.dumps(log)))
+    return page, log

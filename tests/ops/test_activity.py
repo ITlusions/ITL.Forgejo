@@ -1,4 +1,4 @@
-from ops.harness import HEADERS, assert_same_html, legacy_request
+from ops.harness import HEADERS, check_html, snap
 
 RUN_LONG = "ci-integration-reconciler-" + "x" * 60
 RUNS = [
@@ -19,86 +19,76 @@ DETAIL_RUNNING = {**DETAIL, "name": "ci-integration-reconciler-3", "outcome": "r
                   "podPhase": "", "exit": "", "conditions": [], "message": "", "attempts": 0, "failedPods": 0, "logs": ""}
 
 
-def both(worlds, client, path, **data):
-    old, _new = worlds(**data)
-    status, text, _ctype, _ = legacy_request(old, "GET", path)
+def get_page(world, client, path, **data):
+    world(**data)
     response = client.get(path, headers=HEADERS)
-    return (status, text), (response.status_code, response.get_data(as_text=True))
+    return response.status_code, response.get_data(as_text=True)
 
 
-def test_activity_empty(worlds, client):
-    legacy_out, new_out = both(worlds, client, "/manage/activity")
-    assert legacy_out[0] == new_out[0] == 200
-    assert_same_html(legacy_out[1], new_out[1])
+def test_activity_empty(world, client):
+    status, text = get_page(world, client, "/manage/activity")
+    assert status == 200
+    check_html(text)
 
 
-def test_activity_all_and_filters(worlds, client):
+def test_activity_all_and_filters(world, client):
     for query in ("", "?outcome=failed", "?outcome=succeeded", "?outcome=running", "?outcome=bogus"):
-        legacy_out, new_out = both(worlds, client, "/manage/activity" + query, runs=RUNS)
-        assert legacy_out[0] == new_out[0] == 200
-        assert_same_html(legacy_out[1], new_out[1])
+        status, text = get_page(world, client, "/manage/activity" + query, runs=RUNS)
+        assert status == 200
+        check_html(text)
 
 
-def test_activity_run_detail(worlds, client):
+def test_activity_run_detail(world, client):
     for detail in (DETAIL, DETAIL_RUNNING):
         path = "/manage/activity/run?name=" + detail["name"]
-        legacy_out, new_out = both(worlds, client, path, run_details={detail["name"]: detail})
-        assert legacy_out[0] == new_out[0] == 200
-        assert_same_html(legacy_out[1], new_out[1])
+        status, text = get_page(world, client, path, run_details={detail["name"]: detail})
+        assert status == 200
+        check_html(text)
 
 
-def test_activity_run_missing(worlds, client):
-    legacy_out, new_out = both(worlds, client, "/manage/activity/run?name=gone")
-    assert legacy_out[0] == new_out[0] == 404
-    assert_same_html(legacy_out[1], new_out[1])
+def test_activity_run_missing(world, client):
+    status, text = get_page(world, client, "/manage/activity/run?name=gone")
+    assert status == 404
+    check_html(text)
 
 
-def test_activity_run_without_query_is_plain_404(worlds, client):
-    legacy_out, new_out = both(worlds, client, "/manage/activity/run")
-    assert legacy_out == new_out == (404, "not found")
+def test_activity_run_without_query_is_plain_404(world, client):
+    assert get_page(world, client, "/manage/activity/run") == (404, "not found")
 
 
-def post(worlds, client, path, body, **data):
-    old, new = worlds(**data)
-    status, text, _ctype, _ = legacy_request(old, "POST", path, body=body.encode())
+def check_post(world, client, path, body, **data):
+    new = world(**data)
     response = client.post(path, data=body, headers={**HEADERS, "Content-Type": "application/x-www-form-urlencoded"})
-    return (old, status, text), (new, response.status_code, response.get_data(as_text=True))
-
-
-def check_post(worlds, client, path, body, **data):
-    (old, ls, lt), (new, ns, nt) = post(worlds, client, path, body, **data)
-    assert ls == ns == 200
-    assert_same_html(lt, nt)
-    assert old.calls == new.calls
+    assert response.status_code == 200
+    check_html(response.get_data(as_text=True))
+    snap.check([list(call) for call in new.calls])
     return new.calls
 
 
-def test_delete_selected(worlds, client):
-    calls = check_post(worlds, client, "/manage/activity/delete", "name=ci-integration-reconciler-2&name=ci-integration-reconciler-1",
+def test_delete_selected(world, client):
+    calls = check_post(world, client, "/manage/activity/delete", "name=ci-integration-reconciler-2&name=ci-integration-reconciler-1",
                        runs=RUNS)
     assert calls[0] == ("delete_runs", ["ci-integration-reconciler-2", "ci-integration-reconciler-1"])
     assert calls[1][2] == "Removed reconciler runs"
 
 
-def test_delete_single_and_skipped(worlds, client):
-    check_post(worlds, client, "/manage/activity/delete", "name=ci-integration-reconciler-3", runs=RUNS,
+def test_delete_single_and_skipped(world, client):
+    check_post(world, client, "/manage/activity/delete", "name=ci-integration-reconciler-3", runs=RUNS,
                delete_result=([], ["ci-integration-reconciler-3"]))
-    check_post(worlds, client, "/manage/activity/delete", "name=a&name=b", runs=RUNS, delete_result=(["a"], ["b"]))
+    check_post(world, client, "/manage/activity/delete", "name=a&name=b", runs=RUNS, delete_result=(["a"], ["b"]))
 
 
-def test_delete_nothing_selected(worlds, client):
-    check_post(worlds, client, "/manage/activity/delete", "", runs=RUNS)
+def test_delete_nothing_selected(world, client):
+    check_post(world, client, "/manage/activity/delete", "", runs=RUNS)
 
 
-def test_clear_skips_running(worlds, client):
-    calls = check_post(worlds, client, "/manage/activity/clear", "", runs=RUNS)
+def test_clear_skips_running(world, client):
+    calls = check_post(world, client, "/manage/activity/clear", "", runs=RUNS)
     assert "ci-integration-reconciler-3" not in calls[0][1]
     assert len(calls[0][1]) == 3
 
 
-def test_not_a_manager_is_rejected_like_legacy(worlds, client):
-    old, _new = worlds(managers=["someone@else.nl"])
-    status, text, _c, _ = legacy_request(old, "GET", "/manage/activity")
-    response = client.get("/manage/activity", headers=HEADERS)
-    assert status == response.status_code == 403
-    assert_same_html(text, response.get_data(as_text=True))
+def test_not_a_manager_is_rejected_with_the_reference_page(world, client):
+    status, text = get_page(world, client, "/manage/activity", managers=["someone@else.nl"])
+    assert status == 403
+    check_html(text)

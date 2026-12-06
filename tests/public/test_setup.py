@@ -1,13 +1,11 @@
-import htmlcmp
-import legacy
 import pytest
+from snapshots import Snapshots
 
 from base import layout, portal
 from base.app import create_app
 from base.services import audit, credentials, github
 
-from .test_public import FakeHandler
-
+snap = Snapshots("public")
 EMAIL = {"X-Auth-Request-Email": "manager@example.test"}
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 
@@ -18,37 +16,22 @@ def client():
 
 
 def stub_both(monkeypatch, configured, org_ids=None):
-    mod = legacy.load()
     ids = org_ids or {}
-    for target in (mod,):
-        monkeypatch.setattr(target, "github_app_configured", lambda: configured)
-        monkeypatch.setattr(target, "read_credential", lambda key: {"app_id": " 6078637 "}.get(key))
-        monkeypatch.setattr(target, "resolve_org_ids", lambda orgs: ids)
-        monkeypatch.setattr(target, "read_managers", lambda: ["manager@example.test"])
     monkeypatch.setattr(credentials, "github_app_configured", lambda: configured)
     monkeypatch.setattr(credentials, "read_credential", lambda key: {"app_id": " 6078637 "}.get(key))
     monkeypatch.setattr(layout, "github_app_configured", lambda: configured)
     monkeypatch.setattr(layout, "resolve_org_ids", lambda orgs: ids)
     monkeypatch.setattr(portal, "read_managers", lambda: ["manager@example.test"])
-    return mod
-
-
-def legacy_get(mod, path):
-    handler = FakeHandler(path)
-    handler.do_GET()
-    return handler.out
-
 
 @pytest.mark.parametrize("configured", [False, True])
 @pytest.mark.parametrize("query", ["", "?step=create", "?step=other", "?step=create&x=1"])
 @pytest.mark.parametrize("org_ids", [{}, {"ITlusions": 123}])
-def test_setup_matches_legacy(client, monkeypatch, configured, query, org_ids):
-    mod = stub_both(monkeypatch, configured, org_ids)
-    status, expected = legacy_get(mod, "/setup" + query)
+def test_setup_matches_reference(client, monkeypatch, configured, query, org_ids):
+    stub_both(monkeypatch, configured, org_ids)
     response = client.get("/setup" + query, headers=EMAIL)
     actual = response.get_data(as_text=True)
-    assert response.status_code == status == 200
-    assert htmlcmp.same(expected, actual), htmlcmp.first_difference(expected, actual)
+    snap.check(response.status_code)
+    snap.check(actual, html=True)
 
 
 def test_setup_requires_identity(client, monkeypatch):
@@ -78,21 +61,13 @@ def test_import_stores_credentials_and_audits(client, monkeypatch):
     assert "https://github.com/apps/my-app/installations/new" in body
 
 
-def test_import_page_matches_legacy(client, monkeypatch):
-    mod = stub_both(monkeypatch, False)
+def test_import_page_matches_reference(client, monkeypatch):
+    stub_both(monkeypatch, False)
     monkeypatch.setattr(github, "store_app_credentials", lambda creds: None)
     monkeypatch.setattr(audit, "append_audit", lambda *args: None)
     form = "app_id=1&client_id=c&client_secret=s&webhook_secret=w&slug=my-app&pem=KEY"
-    fields = dict(p.split("=") for p in form.split("&"))
-    monkeypatch.setattr(mod, "store_app_credentials", lambda creds: None)
-    monkeypatch.setattr(mod, "append_audit", lambda *args: None)
-    handler = FakeHandler("/setup/import")
-    handler._read_form = lambda: fields
-    handler._handle_setup_import()
-    expected = handler.out[1]
     actual = client.post("/setup/import", data=form, headers={**EMAIL, **FORM}).get_data(as_text=True)
-    assert htmlcmp.same(expected, actual), htmlcmp.first_difference(expected, actual)
-
+    snap.check(actual, html=True)
 
 def test_import_reports_missing_fields(client, monkeypatch):
     stub_both(monkeypatch, False)
@@ -119,19 +94,14 @@ def test_callback_without_code(client):
     assert response.get_data(as_text=True).startswith("missing ?code=")
 
 
-def test_callback_creates_app_and_matches_legacy(client, monkeypatch):
-    mod = stub_both(monkeypatch, False)
-    for target in (mod, github):
-        monkeypatch.setattr(target, "exchange_manifest_code", lambda code: dict(CONVERSION))
-        monkeypatch.setattr(target, "store_app_credentials", lambda creds: None)
-    monkeypatch.setattr(mod, "append_audit", lambda *args: None)
+def test_callback_creates_app_and_matches_reference(client, monkeypatch):
+    stub_both(monkeypatch, False)
+    monkeypatch.setattr(github, "exchange_manifest_code", lambda code: dict(CONVERSION))
+    monkeypatch.setattr(github, "store_app_credentials", lambda creds: None)
     monkeypatch.setattr(audit, "append_audit", lambda *args: None)
-    status, expected = legacy_get(mod, "/github-app-callback?code=abc123")
     response = client.get("/github-app-callback?code=abc123")
-    actual = response.get_data(as_text=True)
-    assert response.status_code == status == 200
-    assert htmlcmp.same(expected, actual), htmlcmp.first_difference(expected, actual)
-
+    snap.check(response.status_code)
+    snap.check(response.get_data(as_text=True), html=True)
 
 def test_callback_is_not_manager_gated_and_audits_fallback_actor(client, monkeypatch):
     stub_both(monkeypatch, False)

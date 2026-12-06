@@ -1,8 +1,8 @@
-"""Source file parsers: pure functions, compared with the legacy module where it makes sense."""
-
-import legacy
+"""Source file parsers: pure functions, with explicit expectations and stored references for the large structures."""
 
 from base.services import package_parsers as parsers
+
+from .support import digest, jsonable, snap
 
 DOCKERFILE = """# syntax=docker/dockerfile:1
 ARG PY=3.13
@@ -86,7 +86,7 @@ Home = "https://example.com"
 """
 
 SETUP_PY = """from setuptools import setup
-setup(name='legacy-lib', version='0.3', description='old', python_requires='>=3.8',
+setup(name='old-lib', version='0.3', description='old', python_requires='>=3.8',
       install_requires=['six', 'attrs>=21'])
 """
 
@@ -115,9 +115,8 @@ def test_dockerfile_warnings():
     assert parsers.parse_dockerfile("")["stages"] == []
 
 
-def test_dockerfile_matches_legacy():
-    m = legacy.load()
-    assert parsers.parse_dockerfile(DOCKERFILE) == m.parse_dockerfile(DOCKERFILE)
+def test_dockerfile_matches_reference():
+    snap.check(jsonable(parsers.parse_dockerfile(DOCKERFILE)))
 
 
 def test_helm_chart_lock_and_values():
@@ -141,9 +140,8 @@ def test_helm_chart_without_lock_or_values():
     assert chart["values_keys"] == []
 
 
-def test_helm_matches_legacy():
-    m = legacy.load()
-    assert parsers.parse_helm_chart(CHART, LOCK, VALUES) == m.parse_helm_chart(CHART, LOCK, VALUES)
+def test_helm_matches_reference():
+    snap.check(jsonable(parsers.parse_helm_chart(CHART, LOCK, VALUES)))
 
 
 def test_pyproject_parsing():
@@ -167,14 +165,13 @@ def test_poetry_project():
 
 def test_setup_py_parsing():
     proj = parsers.parse_python_project(SETUP_PY, "pkg/setup.py")
-    assert (proj["name"], proj["version"], proj["format"], proj["requires_python"]) == ("legacy-lib", "0.3", "setup.py", ">=3.8")
+    assert (proj["name"], proj["version"], proj["format"], proj["requires_python"]) == ("old-lib", "0.3", "setup.py", ">=3.8")
     assert [d["name"] for d in proj["deps"]] == ["six", "attrs"]
 
 
-def test_python_matches_legacy():
-    m = legacy.load()
-    assert parsers.parse_python_project(PYPROJECT, "pyproject.toml") == m.parse_python_project(PYPROJECT, "pyproject.toml")
-    assert parsers.parse_python_project(SETUP_PY, "setup.py") == m.parse_python_project(SETUP_PY, "setup.py")
+def test_python_matches_reference():
+    for text, name in ((PYPROJECT, "pyproject.toml"), (SETUP_PY, "setup.py")):
+        snap.check(jsonable(parsers.parse_python_project(text, name)))
 
 
 def test_wheel_filenames():
@@ -209,11 +206,11 @@ def test_source_kind():
     assert parsers._source_kind("README.md") == ""
 
 
-def test_diagrams_match_legacy():
+def test_diagrams_match_reference():
     from base.services import package_diagrams as diagrams
-    m = legacy.load()
     deps = [("redis", "oci:// registry.example.com", "19.0.0"), ("a" * 60, "local", ""), ("<x>", "d", "t" * 30)]
-    assert diagrams.dependency_diagram_svg("chart", "v1", deps) == m.dependency_diagram_svg("chart", "v1", deps)
-    assert diagrams.dependency_diagram_svg("empty", "v?", []) == m.dependency_diagram_svg("empty", "v?", [])
     stages = parsers.parse_dockerfile(DOCKERFILE)["stages"]
-    assert diagrams.dockerfile_diagram_svg(stages) == m.dockerfile_diagram_svg(stages)
+    svgs = [diagrams.dependency_diagram_svg("chart", "v1", deps), diagrams.dependency_diagram_svg("empty", "v?", []),
+            diagrams.dockerfile_diagram_svg(stages)]
+    for svg in svgs:
+        snap.check(digest(svg))

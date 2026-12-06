@@ -1,6 +1,6 @@
 """Who may use /manage: the managers ConfigMap.
 
-Behaviour matches the legacy receiver; reads and writes go through the Kubernetes client.
+reads and writes go through the Kubernetes client.
 """
 
 import json
@@ -18,10 +18,10 @@ def read_managers():
     read_credential) since this is checked on every single /setup and /manage request - no
     propagation lag to account for, and the data is small enough that polling the API per
     request is fine."""
-    # Any API failure reads as "no ConfigMap", matching the legacy kubectl call with check=False.
+    # Any API failure reads as "no ConfigMap", as the first version did with kubectl and check=False.
     try:
         cm = kube.get_kube().get_configmap(RELEASE_NAMESPACE, MANAGERS_CONFIGMAP_NAME)
-    except Exception:  # noqa: BLE001 - legacy parity, see docstring
+    except Exception:  # noqa: BLE001 - keeps the original behaviour, see docstring
         return None
     out = ((cm or {}).get("data") or {}).get("managers.json", "")
     if not out.strip():

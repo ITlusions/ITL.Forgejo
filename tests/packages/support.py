@@ -1,16 +1,21 @@
-"""Shared helpers: drive the legacy Handler and the Flask app with the same fake scan data."""
+"""Shared helpers: drive the Flask app with fake scan data and compare against the stored references."""
 
+import hashlib
+import json
 import time
 from datetime import UTC, datetime
 
-import legacy
 import pytest
+from snapshots import Snapshots
 
 from base.app import create_app
 
 EMAIL = "manager@example.test"
 HEADERS = {"X-Auth-Request-Email": EMAIL}
 NOW = datetime(2026, 12, 6, 12, 0, 0, tzinfo=UTC)
+
+# One instance for the whole area: every instance saves its own copy of the file.
+snap = Snapshots("packages")
 
 
 class FrozenDatetime(datetime):
@@ -44,39 +49,6 @@ def typical_rows():
     ]
 
 
-def make_legacy_handler(m, path, headers=None):
-    """A legacy Handler without a socket: collects what it would have sent."""
-    class Fake(m.Handler):
-        def __init__(self):
-            self.path = path
-            self.headers = HEADERS if headers is None else headers
-            self.out = None
-            self.redirect = None
-
-        def _respond(self, status, message, content_type="text/plain"):
-            self.out = (status, message)
-
-        def send_response(self, code):
-            self.redirect = [code]
-
-        def send_header(self, key, value):
-            self.redirect.append((key, value))
-
-        def end_headers(self):
-            pass
-    return Fake()
-
-@pytest.fixture()
-def lm(monkeypatch):
-    """The legacy module with network, scan thread and clock stubbed."""
-    m = legacy.load()
-    monkeypatch.setattr(m, "read_managers", lambda: [EMAIL])
-    monkeypatch.setattr(m, "ensure_package_scan", lambda force=False: None)
-    monkeypatch.setattr(m, "datetime", FrozenDatetime)
-    monkeypatch.setattr(m, "append_audit", lambda *a: None)
-    return m
-
-
 @pytest.fixture()
 def client(monkeypatch):
     import base.layout
@@ -90,21 +62,22 @@ def client(monkeypatch):
     return create_app(validate=False).test_client()
 
 
-def set_scan(monkeypatch, lm, data, running=False, done=0, total=0):
-    """Same cached scan state on both sides."""
+def set_scan(monkeypatch, data, running=False, done=0, total=0):
+    """Seed the cached scan state."""
     import base.services.packages as svc
     state = {"at": time.time(), "running": running, "data": data, "started": 0.0, "done": done, "total": total}
-    monkeypatch.setattr(lm, "_package_scan", dict(state))
     monkeypatch.setattr(svc, "_package_scan", dict(state))
 
 
-def legacy_get(lm, path):
-    handler = make_legacy_handler(lm, path)
-    handler.do_GET()
-    return handler.out
+def jsonable(value):
+    """Tuples become lists, as they do in the stored file."""
+    return json.loads(json.dumps(value))
+
+
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:20] + f" len:{len(text)}"
 
 
 def normalize_quotes(text: str) -> str:
-    """html.escape writes &#x27; and &quot; where Jinja writes &#39; and &#34;; same characters."""
+    """Jinja writes &#39; and &#34; where the stored pages have &#x27; and &quot;; same characters."""
     return text.replace("&#x27;", "&#39;").replace("&quot;", "&#34;")
-

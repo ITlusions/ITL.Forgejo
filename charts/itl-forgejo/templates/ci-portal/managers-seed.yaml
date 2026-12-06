@@ -1,0 +1,15 @@
+{{- if and .Values.ciWebhookReceiver.enabled .Values.ciWebhookReceiver.managers }}
+{{- $existingManagers := lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-ci-webhook-managers" .Release.Name) }}
+{{- if not $existingManagers }}
+# Seed only: a values-driven initial manager list for a zero-touch deploy, rendered once through this
+# `lookup` guard and never again. The portal's own /manage Managers section is the source of truth
+# afterwards, so a later `helm upgrade` must never overwrite changes made through that page.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-ci-webhook-managers" .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+data:
+  managers.json: {{ .Values.ciWebhookReceiver.managers | toJson | quote }}
+{{- end }}
+{{- end }}

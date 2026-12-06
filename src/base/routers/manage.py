@@ -37,7 +37,7 @@ def post_reprovision():
 
 @bp.get("/manage/accounts")
 def manage_account():
-    # The legacy receiver only matched "/manage/accounts?...", so the bare path was a 404.
+    # Only "/manage/accounts?..." is a page; the bare path is a plain 404.
     if not request.query_string:
         return respond(404, "not found")
     return accounts.account_detail()

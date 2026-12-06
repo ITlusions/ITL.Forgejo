@@ -1,4 +1,4 @@
-"""Test environment: the same settings the legacy receiver tests use, set before `base` is imported."""
+"""Test environment: the settings the app reads, set before `base` is imported."""
 
 import os
 import sys
