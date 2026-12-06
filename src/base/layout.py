@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from base.config.settings import ALLOWED_ORGS, MANIFEST_NAME
 from base.services.credentials import github_app_configured
 from base.services.github import app_jwt, install_url_for_org, resolve_org_ids
+from base.version import label as version_label
 
 _PAGE_STYLE = """
   <link href="https://fonts.googleapis.com" rel="preconnect">
@@ -547,11 +548,18 @@ def _sidebar_html(active: str) -> str:
     def link(key, href, label, icon):
         cls = "side-link active" if key == active else "side-link"
         return f'<a class="{cls}" href="{href}"><i class="bi {icon}"></i><span>{label}</span></a>'
+    # Only shown for a build that set a version, so a local run renders the same as before.
+    build = version_label()
+    build_html = (
+        f'<div class="side-label" style="margin-top:auto;text-transform:none;opacity:.7">{html.escape(build)}</div>'
+        if build else ""
+    )
     return (
         '<nav class="sidebar">'
         + "".join(link(*item) for item in _NAV)
         + '<div class="side-label">Settings</div>'
         + "".join(link(*item) for item in _NAV_SETTINGS)
+        + build_html
         + "</nav>"
     )
 

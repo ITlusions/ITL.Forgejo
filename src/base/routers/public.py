@@ -5,6 +5,7 @@ from base.views import public
 bp = Blueprint("public", __name__)
 
 bp.add_url_rule("/healthz", view_func=public.healthz)
+bp.add_url_rule("/version", view_func=public.version)
 bp.add_url_rule("/favicon.png", view_func=public.favicon)
 bp.add_url_rule("/", view_func=public.root)
 bp.add_url_rule("/login-redirect", view_func=public.login_redirect)
@@ -18,5 +19,6 @@ for _name in ("pwa-icon-192.png", "pwa-icon-512.png", "pwa-icon-maskable-512.png
 # method, with the same plain 404.
 bp.app_errorhandler(404)(public.not_found)
 bp.app_errorhandler(405)(public.not_found)
+
 
 
