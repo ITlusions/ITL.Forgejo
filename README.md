@@ -1,29 +1,73 @@
 # ITL.Forgejo
 
-Wrapper Helm chart for self-hosted [Forgejo](https://forgejo.org/), deployed
-via the official [`forgejo-helm`](https://code.forgejo.org/forgejo-helm/forgejo-helm)
-chart as a dependency (distributed via OCI, not a classic chart repo) — this
-repo just holds our values overrides and cluster-specific wiring (Traefik
-ingress, cert-manager, external Postgres, in-cluster Redis), same pattern
-as `ITL.Gitlab` and `rustdesk-server`.
+A sovereign Git and package registry platform: self-hosted [Forgejo](https://forgejo.org/) on
+Kubernetes, with the tooling around it to onboard CI, control access and publish software packages
+without static credentials. Operated in the EU.
 
-- Chart: `charts/itl-forgejo` (depends on `forgejo/forgejo` v17.3.3; Forgejo app version
-  pinned to `17.0.2` via `forgejo.image.tag` — not this chart's own default, see
-  `values.yaml`)
-- Upstream: `oci://code.forgejo.org/forgejo-helm/forgejo` ·
-  https://code.forgejo.org/forgejo-helm/forgejo-helm
-- Originally published on Codeberg
-  (https://codeberg.org/forgejo-contrib/forgejo-helm), now archived there —
-  active development and the OCI registry moved to code.forgejo.org.
+What it gives you:
+
+- **Git hosting and package registry** (container, Helm, PyPI and more) on Forgejo, with an in-cluster
+  PostgreSQL (CNPG) and Redis.
+- **Secretless CI publishing.** GitHub Actions publishes packages with short-lived OIDC tokens
+  (GitHub's own token, or Keycloak) instead of a stored credential.
+- **A CI onboarding portal** (`src/`, served at `control.git.itlusions.com`): a web app to onboard
+  repositories, manage teams and access, discover published and source packages, watch reconciler runs
+  and read the audit log. Installable as an app (PWA).
+- **Org RBAC, package signing and hardening.** Keycloak groups map to Forgejo teams, signed packages,
+  and a narrowed `pods/exec` boundary for the reconcilers.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `charts/itl-forgejo/` | Wrapper Helm chart over the official `forgejo-helm` chart (v17.3.3, OCI dependency): values, ingress, CNPG, Redis, reconcilers, the legacy receiver |
+| `src/` | The CI onboarding portal: a Flask app (`base/` with `routers`, `views`, `services`, `templates`, `assets`), laid out like `itl.website` |
+| `tests/` | Pytest suite for the portal, including golden tests that compare against the legacy receiver's HTML |
+| `Dockerfile`, `requirements*.txt` | Alpine image of the portal, one gunicorn worker with threads, non-root |
+| `.github/workflows/` | `build-and-push-portal.yaml`, a thin caller of the shared workflows in `ITlusions/ITL.Github` |
+| `crds/` | The `CIIntegration` custom resource definition |
+| `docs/` | Numbered write-ups, see below |
+
+## The CI portal
+
+`src/` replaces the single-file stdlib receiver that still ships in the chart
+(`charts/itl-forgejo/scripts/ci-integrations/webhook-receiver/`). Same URLs and same behaviour, now
+tested and built as its own image. The Kubernetes calls use the official client (no `kubectl`).
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest tests -q          # unit and golden tests
+python -m ruff check src tests && python -m pyflakes src tests
+docker build -t ci-portal .
+```
+
+The legacy receiver stays in the chart until the new image has run in the cluster. Details on the
+pipeline and the Forgejo registry login are in [`docs/ci-portal-publishing.md`](docs/ci-portal-publishing.md).
+
+## Branching, versions and releases
+
+GitFlow, the same as the other ITlusions packages: `feature/**` into `develop` into `main`.
+
+| Branch | Pipeline result |
+|---|---|
+| `feature/**`, pull requests | lint, test, build the image, no push |
+| `develop` push | push a dev tag, e.g. `0.1.0-develop.3-d8e5564`, to `git.itlusions.com/itlusions/ci-portal` |
+| `main` push | push `0.1.x`, tag `v0.1.x`, retag the image and create the GitHub release |
+
+Versions come from the shared `_managed-*` workflows in `ITlusions/ITL.Github`. The registry login is
+GitHub OIDC against the repo's `CIIntegration`, with the audience in the repository variable
+`FORGEJO_OIDC_AUDIENCE`.
 
 ## Docs
 
 Deeper write-ups live in [`docs/`](docs/README.md), numbered by topic:
 
 - [`docs/1-ci-integrations/`](docs/1-ci-integrations/1.1-overview.md) - GitHub Actions
-  publishes packages here via short-lived Keycloak tokens instead of a static credential, via
+  publishes packages here via short-lived tokens instead of a static credential, via
   two onboarding paths (a `values.yaml` list, or a `CIIntegration` CRD reconciled on a
-  schedule).
+  schedule). [1.6](docs/1-ci-integrations/1.6-github-automation.md) covers `configureGithub`, including
+  writing the Forgejo audience back to the repo as a GitHub Actions variable.
 - [`docs/2-chart-resources/`](docs/2-chart-resources/2.1-overview.md) - what every resource
   this chart renders actually is, where it lives, and what gates it.
 - [`docs/3-actions-runner/`](docs/3-actions-runner/3.1-overview.md) - a fixed pool of
@@ -33,38 +77,58 @@ Deeper write-ups live in [`docs/`](docs/README.md), numbered by topic:
 - [`docs/5-exec-hardening/`](docs/5-exec-hardening/5.1-overview.md) - why `pods/exec`, not
   either reconciler's Forgejo account, is the real privilege boundary, and three implemented
   strategies for narrowing it.
+- [`docs/6-image-pull/`](docs/6-image-pull/6.1-oidc-strategy.md) - pulling images from the registry
+  without a static pull secret.
+- [`docs/ci-portal-publishing.md`](docs/ci-portal-publishing.md) - how the portal image is built and
+  published, and the branching rules.
+- [`docs/package-signing-verification.md`](docs/package-signing-verification.md) - signing and
+  verifying published packages.
 
+## Helm chart
+
+Wrapper chart for self-hosted [Forgejo](https://forgejo.org/), deployed via the official
+[`forgejo-helm`](https://code.forgejo.org/forgejo-helm/forgejo-helm) chart as a dependency
+(distributed via OCI, not a classic chart repo). This repo holds our values overrides and
+cluster-specific wiring (Traefik ingress, cert-manager, in-cluster Postgres and Redis), the same
+pattern as `ITL.Gitlab` and `rustdesk-server`.
+
+- Chart: `charts/itl-forgejo` (depends on `forgejo/forgejo` v17.3.3; Forgejo app version
+  pinned to `17.0.2` via `forgejo.image.tag`, not this chart's own default, see `values.yaml`)
+- Upstream: `oci://code.forgejo.org/forgejo-helm/forgejo` ·
+  https://code.forgejo.org/forgejo-helm/forgejo-helm
+- Originally published on Codeberg (https://codeberg.org/forgejo-contrib/forgejo-helm), now
+  archived there. Active development and the OCI registry moved to code.forgejo.org.
 ## Not quite deploy-ready
 
 Unlike `gitlab/gitlab`, this chart does **not** hard-require external
-services — it falls back to SQLite + in-memory cache/session/queue if left
+services - it falls back to SQLite + in-memory cache/session/queue if left
 unconfigured, which is fine for a quick try-out. `values.yaml` here wires
 Postgres to an external instance (upstream explicitly says the
 in-memory/SQLite defaults are "not recommended for production use"), but
 uses **Redis deployed in-cluster by this chart itself**
-(`templates/core/redis.yaml`, gated by `redis.enabled`, default `true`) — a
+(`templates/core/redis.yaml`, gated by `redis.enabled`, default `true`) - a
 single-replica Deployment+PVC+Service, no external Redis needed. Forgejo's
 Redis load (cache/session/queue for one instance) doesn't need HA or a
 managed service.
 
 | Need | Source | Values.yaml key |
 |---|---|---|
-| PostgreSQL | In-cluster CNPG `Cluster`, bundled with this chart (`templates/core/postgres.yaml`) — needs the CNPG operator already installed cluster-wide, see `itl.cnpg/operator` | `postgresql.*` (works out of the box — CNPG auto-creates the `forgejo` db/user and a `forgejo-db-app` Secret, nothing to provision by hand) |
-| Redis (cache/session/queue) | In-cluster, bundled with this chart | `redis.*` (works out of the box — nothing to provision) |
-| Admin user | Auto-generated on first install: a chart-managed `Secret` + a post-install `Job` that creates the matching Forgejo account (`templates/admin-accounts/admin-account.yaml`) — no manual CLI step, no hand-typed password anywhere | `adminSecret.*` — username defaults to `itl-forgejo-admin-bot` (a dedicated service account, not a personal login), password is random, generated once and kept stable across upgrades |
+| PostgreSQL | In-cluster CNPG `Cluster`, bundled with this chart (`templates/core/postgres.yaml`) - needs the CNPG operator already installed cluster-wide, see `itl.cnpg/operator` | `postgresql.*` (works out of the box - CNPG auto-creates the `forgejo` db/user and a `forgejo-db-app` Secret, nothing to provision by hand) |
+| Redis (cache/session/queue) | In-cluster, bundled with this chart | `redis.*` (works out of the box - nothing to provision) |
+| Admin user | Auto-generated on first install: a chart-managed `Secret` + a post-install `Job` that creates the matching Forgejo account (`templates/admin-accounts/admin-account.yaml`) - no manual CLI step, no hand-typed password anywhere | `adminSecret.*` - username defaults to `itl-forgejo-admin-bot` (a dedicated service account, not a personal login), password is random, generated once and kept stable across upgrades |
 
 The DB password is injected via `gitea.additionalConfigFromEnvs` (rendered
 as `GITEA__DATABASE__PASSWD`, sourced from CNPG's own `forgejo-db-app`
-Secret) — nothing sensitive is in `values.yaml` itself. Postgres is
+Secret) - nothing sensitive is in `values.yaml` itself. Postgres is
 in-cluster only by design (no ingress/`IngressRouteTCP` for it, reachable
-only via the `forgejo-db-rw` ClusterIP service CNPG generates) — the
+only via the `forgejo-db-rw` ClusterIP service CNPG generates) - the
 in-cluster Redis likewise has no auth configured (fine for an
 in-cluster-only, unexposed service).
 
 ## Prerequisites
 
 - The CNPG operator installed cluster-wide first (see `itl.cnpg/operator`)
-  — `templates/core/postgres.yaml` here needs the `Cluster` CRD to exist.
+  - `templates/core/postgres.yaml` here needs the `Cluster` CRD to exist.
 - Traefik ingress controller + cert-manager with a working
   `letsencrypt-issuer` `ClusterIssuer` (already in place cluster-wide,
   same as `itl.website` / `rustdesk-server` / `ITL.Gitlab`)
@@ -100,7 +164,7 @@ strategy, or none).
 
 ## What's overridden vs. upstream defaults
 
-See `charts/itl-forgejo/values.yaml` for the full annotated list — in short:
+See `charts/itl-forgejo/values.yaml` for the full annotated list - in short:
 
 - `ingress.*` → enabled, `className: itl-traefik` (this cluster's real IngressClass, not the
   default `traefik`), `cert-manager.io/cluster-issuer: letsencrypt-issuer` annotation,
@@ -115,11 +179,11 @@ See `charts/itl-forgejo/values.yaml` for the full annotated list — in short:
 - `redis.enabled: true` + `gitea.config.{cache,session,queue}` → points at
   the in-cluster Redis this chart deploys
   (`<release>-redis.<namespace>.svc.cluster.local`, hardcoded assuming
-  `helm install forgejo -n forgejo` per the command below — adjust if you
+  `helm install forgejo -n forgejo` per the command below - adjust if you
   install under a different release name/namespace)
 - `gitea.admin.existingSecret` → `forgejo-admin-secret`
 - `persistence.size` → 10Gi (chart default), `storageClass` left to cluster
-  default — confirm this is what you want
+  default - confirm this is what you want
 
 ## Verify after install
 
@@ -149,3 +213,5 @@ GitHub Actions can publish packages to this instance's registry via short-lived 
 tokens instead of a static Personal Access Token - see
 [`docs/1-ci-integrations/`](docs/1-ci-integrations/1.1-overview.md) for the full picture,
 including how to onboard another repo.
+
+
