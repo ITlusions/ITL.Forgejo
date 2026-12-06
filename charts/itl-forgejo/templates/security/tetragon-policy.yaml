@@ -1,0 +1,26 @@
+{{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "tetragon") }}
+# "tetragon" exec-hardening strategy - observability tripwire, not access control, layered on
+# top of "shim"/"kyverno" rather than a replacement for either. See README.md.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: {{ .Release.Name }}-tetragon-exec-tripwire
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: forgejo
+  kprobes:
+    - call: "security_bprm_check"
+      syscall: false
+      args:
+        - index: 0
+          type: "linux_binprm"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Postfix"
+              values:
+                - "/gitea"
+          matchActions:
+            - action: Post
+{{- end }}

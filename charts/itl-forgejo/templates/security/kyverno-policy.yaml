@@ -1,0 +1,109 @@
+{{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "kyverno") }}
+# "kyverno" exec-hardening strategy - see README.md.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: forgejo-restrict-exec
+  annotations:
+    policies.kyverno.io/title: Restrict exec into the Forgejo pod
+    policies.kyverno.io/category: Forgejo / Reconciler least-privilege
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Only forgejo-ci-integration-reconciler (create-authorized-integration) and
+      forgejo-org-rbac-reconciler (auth list / auth update-oauth) may exec into the Forgejo
+      pod, each restricted to its own allowed command prefix - cluster-admin identities
+      (system:masters, /itl-cluster-admin) are excluded so human debugging access isn't
+      affected.
+spec:
+  validationFailureAction: Enforce
+  # Deliberately not failurePolicy: Ignore, unlike this cluster's two existing ClusterPolicies
+  # (spiffe-helper-inject/nonroot) - for a security-restricting policy, "Kyverno is down" must
+  # not silently mean "the restriction doesn't apply".
+  failurePolicy: Fail
+  background: false
+  rules:
+    # Three flat rules, not one rule with nested any/all deny-conditions - Kyverno v1.19.2's
+    # policy-validating webhook rejected a nested {any: [{all: [...]}]} deny condition on
+    # apply, confirmed live. Flat `all` per rule, scoped by `match.subjects`, is what works.
+    - name: deny-exec-from-anyone-else
+      match:
+        any:
+          - resources:
+              kinds: ["Pod/exec"]
+              namespaces: [{{ .Release.Namespace | quote }}]
+      exclude:
+        any:
+          - subjects:
+              - kind: Group
+                name: system:masters
+          - subjects:
+              - kind: Group
+                name: /itl-cluster-admin
+          - subjects:
+              - kind: ServiceAccount
+                name: {{ .Release.Name }}-ci-integration-reconciler
+                namespace: {{ .Release.Namespace }}
+          - subjects:
+              - kind: ServiceAccount
+                name: {{ .Release.Name }}-org-rbac-reconciler
+                namespace: {{ .Release.Namespace }}
+          # The one-time account-bootstrap Jobs (admin-accounts/*.yaml) also exec into this
+          # pod for a different reason (forgejo admin user create on first install) - out of
+          # scope for this policy, excluded rather than allowlisted (see open items doc).
+          - subjects:
+              - kind: ServiceAccount
+                name: {{ .Release.Name }}-admin-account-exec
+                namespace: {{ .Release.Namespace }}
+          # Same reasoning: the legacy "path 1" Helm-hook Jobs (ciIntegrations values.yaml
+          # list) use this ServiceAccount, not either reconciler's. Confirmed live: omitting
+          # this broke forgejo-spotinfo-ci-bot-account.
+          - subjects:
+              - kind: ServiceAccount
+                name: {{ .Release.Name }}-ci-integration-exec
+                namespace: {{ .Release.Namespace }}
+      validate:
+        message: "Denied: only the two Forgejo reconciler ServiceAccounts may exec into this pod."
+        deny: {}
+    - name: restrict-ci-integration-reconciler-command
+      # Shared SA: the reconciler only runs `create-authorized-integration` now, but its
+      # bootstrap Job still runs `forgejo admin user list`/`create` - both allowed by
+      # identity, not split into separate SAs. Confirmed live: denying only
+      # `create-authorized-integration` broke that bootstrap Job.
+      match:
+        any:
+          - resources:
+              kinds: ["Pod/exec"]
+              namespaces: [{{ .Release.Namespace | quote }}]
+            subjects:
+              - kind: ServiceAccount
+                name: {{ .Release.Name }}-ci-integration-reconciler
+                namespace: {{ .Release.Namespace }}
+      validate:
+        message: "Denied: forgejo-ci-integration-reconciler may only run 'forgejo admin user ...' commands."
+        deny:
+          conditions:
+            all:
+              - key: {{ `{{ join(' ', request.object.command[0:3]) }}` | quote }}
+                operator: NotEquals
+                value: "forgejo admin user"
+    - name: restrict-org-rbac-reconciler-command
+      # Same reasoning as above: shared by the reconciler (`auth list`/`update-oauth`) and
+      # its bootstrap Job (`user list`/`create`) - allow both prefixes.
+      match:
+        any:
+          - resources:
+              kinds: ["Pod/exec"]
+              namespaces: [{{ .Release.Namespace | quote }}]
+            subjects:
+              - kind: ServiceAccount
+                name: {{ .Release.Name }}-org-rbac-reconciler
+                namespace: {{ .Release.Namespace }}
+      validate:
+        message: "Denied: forgejo-org-rbac-reconciler may only run 'forgejo admin auth ...' or 'forgejo admin user ...' commands."
+        deny:
+          conditions:
+            all:
+              - key: {{ `{{ join(' ', request.object.command[0:3]) }}` | quote }}
+                operator: AnyNotIn
+                value: ["forgejo admin auth", "forgejo admin user"]
+{{- end }}

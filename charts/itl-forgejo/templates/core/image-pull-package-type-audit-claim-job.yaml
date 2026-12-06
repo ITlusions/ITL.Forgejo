@@ -10,7 +10,7 @@ metadata:
   namespace: {{ .Values.imagePullCredential.oidc.clientSecretNamespace }}
 data:
   set_package_type_audit_claim.py: |
-{{ .Files.Get "files/set_package_type_audit_claim.py" | indent 4 }}
+{{ .Files.Get "scripts/core/set_package_type_audit_claim.py" | indent 4 }}
 ---
 apiVersion: batch/v1
 kind: Job

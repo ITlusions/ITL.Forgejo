@@ -1,0 +1,1176 @@
+"""Reconciles every CIIntegration custom resource in CR_NAMESPACE on a schedule.
+
+See templates/ci-integrations/crd-path/README.md for the full design rationale.
+"""
+
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import List, Optional, Tuple
+
+
+def read_secret_file(path, default=None):
+    # Secret *values* (passwords, tokens) are mounted files, not env vars - env vars are
+    # visible via /proc/<pid>/environ to anyone with exec access, inherited by child
+    # processes, and often leak into crash dumps/error-reporting tools that log the whole
+    # environment. A mounted file avoids those incidental-leak vectors. This is not a
+    # privilege-boundary fix - anyone with pods/exec into this container can read the file
+    # just as easily (see execHardening in values.yaml for the actual exec-privilege work).
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        if default is not None:
+            return default
+        raise
+
+
+CR_NAMESPACE = os.environ["CR_NAMESPACE"]
+FORGEJO_NAMESPACE = os.environ["FORGEJO_NAMESPACE"]
+FORGEJO_RELEASE_NAME = os.environ["FORGEJO_RELEASE_NAME"]
+KEYCLOAK_NAMESPACE = os.environ["KEYCLOAK_NAMESPACE"]
+KEYCLOAK_CR_NAME = os.environ["KEYCLOAK_CR_NAME"]
+KEYCLOAK_REALM = os.environ["KEYCLOAK_REALM"]
+KEYCLOAK_URL = os.environ["KEYCLOAK_URL"].rstrip("/")
+FORGEJO_ADMIN_USER = read_secret_file("/var/run/secrets/creds/username")
+FORGEJO_ADMIN_PASS = read_secret_file("/var/run/secrets/creds/password")
+ADMIN_SECRET_NAME = os.environ["ADMIN_SECRET_NAME"]
+# Optional - only read if some CR actually has spec.configureGithub: true. Secret lives in
+# FORGEJO_NAMESPACE (this Job's own namespace), key "token": a GitHub PAT (classic, "repo"
+# scope) or fine-grained PAT with Secrets:write on the target repos. Never required just to
+# reconcile CRs that don't opt into this.
+GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
+# "exec" (default) calls `forgejo admin ...` directly via kubectl exec - this ServiceAccount's
+# own pods/exec RBAC grant. "shim" instead POSTs to the exec-shim Service (see
+# scripts/security/exec_shim.py / templates/security/shim-proxy.yaml) - this ServiceAccount then needs no
+# K8s exec RBAC at all, see execHardening in values.yaml.
+EXEC_STRATEGY = os.environ.get("EXEC_STRATEGY", "exec")
+EXEC_SHIM_URL = os.environ.get("EXEC_SHIM_URL", "")
+EXEC_SHIM_TOKEN = read_secret_file("/var/run/secrets/exec-shim/token", default="")
+
+FORGEJO_BASE = f"http://{FORGEJO_RELEASE_NAME}-http.{FORGEJO_NAMESPACE}.svc.cluster.local:3000"
+MAPPER_NAME = "forgejo-audience"
+
+
+def kubectl(*args, input=None):
+    result = subprocess.run(["kubectl", *args], input=input, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"kubectl {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def forgejo_exec(*args):
+    return kubectl("exec", "-n", FORGEJO_NAMESPACE, f"deploy/{FORGEJO_RELEASE_NAME}", "--", *args)
+
+
+def exec_shim_call(path, body):
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {EXEC_SHIM_TOKEN}"}
+    req = urllib.request.Request(
+        f"{EXEC_SHIM_URL}{path}", data=json.dumps(body).encode(), headers=headers, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"exec-shim {path} -> HTTP {e.code}: {e.read().decode(errors='replace')}") from None
+
+
+def http(method, url, token=None, body=None, form=False, auth=None):
+    data, headers = None, {}
+    if body is not None:
+        if form:
+            data = "&".join(f"{k}={urllib.request.quote(str(v))}" for k, v in body.items()).encode()
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        else:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    if auth:
+        import base64
+        req.add_header("Authorization", "Basic " + base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode())
+    try:
+        with urllib.request.urlopen(req) as resp:
+            raw = resp.read()
+            return resp.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{method} {url} -> HTTP {e.code}: {e.read().decode(errors='replace')}") from None
+
+
+def read_secret_key(name, namespace, key):
+    import base64
+    encoded = kubectl("get", "secret", name, "-n", namespace, "-o", f"jsonpath={{.data.{key}}}")
+    return base64.b64decode(encoded).decode()
+
+
+def get_keycloak_admin_token():
+    # Read cross-namespace at runtime rather than via a pod-level secretKeyRef, which only
+    # works for a Secret in the pod's own namespace - this Job runs in FORGEJO_NAMESPACE, but
+    # ADMIN_SECRET_NAME lives in KEYCLOAK_NAMESPACE. The RBAC for this is the same
+    # ci-integration-reconciler-keycloak Role that already grants secrets:get there.
+    client_id = read_secret_key(ADMIN_SECRET_NAME, KEYCLOAK_NAMESPACE, "client-id")
+    client_secret = read_secret_key(ADMIN_SECRET_NAME, KEYCLOAK_NAMESPACE, "client-secret")
+    _, body = http(
+        "POST", f"{KEYCLOAK_URL}/realms/master/protocol/openid-connect/token",
+        body={"grant_type": "client_credentials", "client_id": client_id, "client_secret": client_secret},
+        form=True,
+    )
+    return body["access_token"]
+
+
+def keycloak_admin(method, path, token, body=None):
+    return http(method, f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}{path}", token=token, body=body)
+
+
+def _get_user(username):
+    """The Forgejo user object, or None if it doesn't exist - a direct lookup instead of
+    scanning one page of /admin/users, which silently missed every user past the first 50."""
+    try:
+        _, user = http("GET", f"{FORGEJO_BASE}/api/v1/users/{username}", auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+        return user
+    except RuntimeError as e:
+        if "HTTP 404" in str(e):
+            return None
+        raise
+
+
+def _set_user_login(username, allowed):
+    # login_name/source_id are required by Forgejo's EditUserOption even when unchanged;
+    # 0 is the local (non-LDAP/OAuth) source every bot account is created under.
+    http("PATCH", f"{FORGEJO_BASE}/api/v1/admin/users/{username}", auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
+         body={"login_name": username, "source_id": 0, "prohibit_login": not allowed, "active": allowed})
+
+
+def ensure_bot_account(username):
+    # REST (Admin API), not kubectl exec + CLI - this account's own password is never used (it
+    # only ever authenticates via the Authorized Integration, see ensure_authorized_integration
+    # below), so a plain POST with a throwaway random password is equivalent to
+    # --random-password, but shows up in Forgejo's own audit/activity log tied to the real
+    # FORGEJO_ADMIN_USER identity instead of an untraced shell command. Still requires
+    # FORGEJO_ADMIN_USER to be a site admin either way - Forgejo's permission model doesn't
+    # offer a narrower "can create users" role, so this doesn't reduce what that account can
+    # do, only moves this one call off exec.
+    existing = _get_user(username)
+    if existing is not None:
+        # A bot disabled by revoke_integration() (integration deleted, then re-provisioned
+        # under the same name) must come back to life, or the new integration can never log in.
+        if existing.get("prohibit_login") or not existing.get("active", True):
+            _set_user_login(username, allowed=True)
+            return f"bot account {username} already exists - re-enabled"
+        return f"bot account {username} already exists"
+    http(
+        "POST", f"{FORGEJO_BASE}/api/v1/admin/users",
+        auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
+        body={
+            "username": username, "email": f"{username}@itlusions.com",
+            "password": secrets.token_urlsafe(24), "must_change_password": False,
+        },
+    )
+    return f"created bot account {username}"
+
+
+def ensure_keycloak_client(client_id, repo_provider, repo_org, repo_name, auth_strategy="client-secret"):
+    if auth_strategy == "signed-jwt":
+        # No secret at all - clientAuthenticatorType is set here, but (confirmed live, same
+        # class of gap as the DEVICE login-flow bug) the CRD's own auth.certificate field does
+        # NOT actually install the certificate. ensure_signed_jwt_cert() below does that part
+        # via the Admin REST API directly, mirroring set_signed_jwt_cert.py in the
+        # values.yaml-driven path.
+        client_yaml = f"""
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {client_id}
+  namespace: {KEYCLOAK_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: forgejo
+spec:
+  keycloakCRName: {KEYCLOAK_CR_NAME}
+  realm: {KEYCLOAK_REALM}
+  client:
+    displayName: "{client_id} CI package publish"
+    description: "signed-JWT (RFC 7523) service account for {repo_provider}:{repo_org}/{repo_name} - CI signs its own token request, no stored secret"
+    enabled: true
+    loginFlows: ["SERVICE_ACCOUNT"]
+    auth:
+      method: client-jwt
+"""
+        kubectl("apply", "-f", "-", input=client_yaml)
+        return f"Keycloak client {client_id} ensured (signed-jwt)"
+
+    secret_name = f"{client_id}-client-secret"
+    existing = kubectl("get", "secret", secret_name, "-n", KEYCLOAK_NAMESPACE,
+                        "-o", "jsonpath={.data.client-secret}", input=None).strip() if _exists(
+        "secret", secret_name, KEYCLOAK_NAMESPACE) else None
+
+    if not existing:
+        client_secret_value = secrets.token_urlsafe(24)
+        secret_yaml = f"""
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {secret_name}
+  namespace: {KEYCLOAK_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: forgejo
+    app.kubernetes.io/managed-by: ci-integration-reconciler
+    # A label, not an annotation - the Operator looks for this exact label to adopt a
+    # pre-existing secret instead of reporting it missing (confirmed by the CR's own
+    # "Secret ... not found with operator.keycloak.org/kind=KeycloakOIDCClient label" error
+    # when this was first written as an annotation).
+    operator.keycloak.org/kind: KeycloakOIDCClient
+type: Opaque
+stringData:
+  client-secret: "{client_secret_value}"
+"""
+        kubectl("apply", "-f", "-", input=secret_yaml)
+
+    client_yaml = f"""
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {client_id}
+  namespace: {KEYCLOAK_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: forgejo
+spec:
+  keycloakCRName: {KEYCLOAK_CR_NAME}
+  realm: {KEYCLOAK_REALM}
+  client:
+    displayName: "{client_id} CI package publish"
+    description: "client_credentials service account for {repo_provider}:{repo_org}/{repo_name} - gets a short-lived token for Forgejo's Authorized Integration"
+    enabled: true
+    loginFlows: ["SERVICE_ACCOUNT"]
+    auth:
+      method: client-secret
+      secretRef:
+        name: {secret_name}
+        key: client-secret
+"""
+    kubectl("apply", "-f", "-", input=client_yaml)
+    return f"Keycloak client {client_id} ensured"
+
+
+def ensure_signed_jwt_cert(client_id, cert_secret_name, cert_secret_key="tls.crt"):
+    # Mirrors set_signed_jwt_cert.py's multipart upload - inlined here rather than imported
+    # since the CRD-driven reconciler and the values.yaml-driven Job run in separate
+    # containers/ConfigMaps with no shared Python path between them.
+    # A literal dot in the key name (the default, "tls.crt") must be backslash-escaped, or
+    # kubectl's jsonpath treats it as a nested path instead of one key and silently returns an
+    # empty string rather than an error - confirmed live (kubectl v1.36.1) that bracket-quoting
+    # ({.data['tls.crt']}), which works with many other JSONPath implementations, does NOT work
+    # here either; only {.data.tls\.crt} does. This was the actual cause of a 500 from
+    # Keycloak's upload-certificate endpoint earlier - an empty cert_pem was being POSTed.
+    escaped_key = cert_secret_key.replace(".", "\\.")
+    cert_pem = kubectl("get", "secret", cert_secret_name, "-n", KEYCLOAK_NAMESPACE,
+                        "-o", f"jsonpath={{.data.{escaped_key}}}", input=None).strip()
+    import base64
+    cert_pem = base64.b64decode(cert_pem).decode()
+
+    token = get_keycloak_admin_token()
+    _, clients = keycloak_admin("GET", f"/clients?clientId={client_id}", token)
+    client_uuid = clients[0]["id"]
+
+    _, existing = keycloak_admin("GET", f"/clients/{client_uuid}/certificates/jwt.credential", token)
+    # Same normalization as set_signed_jwt_cert.py's identical check - Keycloak's stored
+    # `certificate` has no line breaks, a PEM file's base64 body does. Confirmed live this
+    # caused a spurious re-upload attempt (rejected by Keycloak with a 500) even when the
+    # certificate was actually already correct.
+    normalized_new = "".join(
+        line for line in cert_pem.splitlines() if "BEGIN CERTIFICATE" not in line and "END CERTIFICATE" not in line
+    )
+    if existing and existing.get("certificate") == normalized_new:
+        return f"signed-JWT cert on {client_id} already matches"
+
+    boundary = "----itlforgejo-signed-jwt-boundary"
+    body = (
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"keystoreFormat\"\r\n\r\nCertificate PEM\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cert.pem\"\r\n\r\n{cert_pem}\r\n"
+        f"--{boundary}--\r\n"
+    ).encode()
+    req = urllib.request.Request(
+        f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/clients/{client_uuid}/certificates/jwt.credential/upload-certificate",
+        data=body,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req):
+        pass
+    return f"Installed signed-JWT certificate on {client_id}"
+
+
+def _find_or_create_team(org, team, body):
+    team_id = None
+    _, teams = http("GET", f"{FORGEJO_BASE}/api/v1/orgs/{org}/teams?limit=50", auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+    for team_obj in teams or []:
+        if team_obj["name"] == team:
+            team_id = team_obj["id"]
+            break
+    if team_id is None:
+        _, created = http(
+            "POST", f"{FORGEJO_BASE}/api/v1/orgs/{org}/teams",
+            auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
+            body=body,
+        )
+        team_id = created["id"]
+    return team_id
+
+
+def ensure_team_membership(org, team, username):
+    """Org-wide (every repo under org) - used only for an org-wide integration (repoName/
+    repoNames both unset). Any integration scoped to specific repos gets real per-repo access
+    via ensure_repo_team_membership below instead, not this."""
+    team_id = _find_or_create_team(org, team, {
+        "name": team, "permission": "read", "includes_all_repositories": True,
+        "units_map": {"repo.packages": "write"},
+    })
+    http("PUT", f"{FORGEJO_BASE}/api/v1/teams/{team_id}/members/{username}",
+         auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+    return f"{username} is a member of {org}/{team} (id {team_id}, org-wide)"
+
+
+def _slugify(name):
+    # Mirrors the webhook receiver's own slugify() (deterministic team-name derivation, not a
+    # human-chosen name) - kept as a separate copy since these two scripts ship as independent
+    # ConfigMap-mounted files, neither importing the other.
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def ensure_repo_team_membership(org, repo, access_level, username):
+    """Real per-repo access, replacing the old org-wide ci-publishers team for any integration
+    scoped to specific repos (spec.repoName/repoNames set): a dedicated team per (repo,
+    access_level) pair, includes_all_repositories: False, with just that one repo explicitly
+    attached - so an identity scoped to repo A genuinely cannot touch repo B's packages, unlike
+    the old shared org-wide team every identity used to join regardless of its own repoName.
+    Multiple identities can share this same team (and therefore the same access level on the
+    same repo) without conflict - find-or-create, same as ensure_team_membership."""
+    team = f"ci-{access_level}-{_slugify(repo)}"
+    team_id = _find_or_create_team(org, team, {
+        "name": team, "permission": access_level, "includes_all_repositories": False,
+        "units_map": {"repo.packages": access_level},
+    })
+    # Idempotent - Forgejo's add-repo-to-team endpoint doesn't error on a repo already attached
+    # (confirmed against Gitea/Forgejo's own PUT /teams/{id}/repos/{org}/{repo} semantics).
+    # A 404 here means Forgejo has no repo by this name yet - real, not rare: a repo this
+    # integration targets may exist on GitHub (repoProvider) without a same-named Forgejo repo
+    # having been created yet to actually receive packages. Caught here rather than let bubble
+    # up and fail the whole CR's phase - team membership itself still proceeds (so the bot is
+    # ready the moment the Forgejo repo shows up), and the next scheduled reconcile retries the
+    # attach on its own, no manual nudge needed.
+    try:
+        http("PUT", f"{FORGEJO_BASE}/api/v1/teams/{team_id}/repos/{org}/{repo}",
+             auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+        attach_note = ""
+    except RuntimeError as e:
+        if "HTTP 404" not in str(e):
+            raise
+        attach_note = (
+            f" - WARNING: {org}/{repo} doesn't exist on Forgejo yet, so the team has no repo "
+            "attached to it yet either; create that repo on Forgejo and this attaches itself "
+            "on the next scheduled reconcile, no action needed here"
+        )
+    http("PUT", f"{FORGEJO_BASE}/api/v1/teams/{team_id}/members/{username}",
+         auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+    return (
+        f"{username} is a member of {org}/{team} (id {team_id}, scoped to {org}/{repo} "
+        f"only){attach_note}"
+    )
+
+
+def ensure_repo_access(spec, username):
+    """Picks org-wide vs. per-repo team membership based on what spec.repo_name/repo_names
+    actually carry - the single call site every CIAuthStrategy.provision() uses instead of
+    calling ensure_team_membership directly, so this choice lives in exactly one place."""
+    repos = spec.repo_names or ([spec.repo_name] if spec.repo_name else None)
+    if not repos:
+        return [ensure_team_membership(spec.org, spec.team, username)]
+    return [ensure_repo_team_membership(spec.repo_org, r, spec.access_level, username) for r in repos]
+
+
+def ensure_authorized_integration(client_id, username, scope):
+    cm_name = f"ciintegration-{client_id}-audience"
+    if _exists("configmap", cm_name, KEYCLOAK_NAMESPACE):
+        audience = kubectl("get", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE,
+                            "-o", "jsonpath={.data.audience}").strip()
+        return audience, "Authorized Integration already created"
+
+    name = f"{client_id} via Keycloak"
+    issuer = f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}"
+    claim_eq = f"azp={client_id}"
+
+    if EXEC_STRATEGY == "shim":
+        result = exec_shim_call("/create-authorized-integration", {
+            "username": username, "name": name, "issuer": issuer,
+            "claim_eq": claim_eq, "scope": scope,
+        })
+        audience = result["audience"]
+    else:
+        output = forgejo_exec(
+            "forgejo", "admin", "user", "create-authorized-integration",
+            "--username", username,
+            "--name", name,
+            "--issuer", issuer,
+            "--claim-eq", claim_eq,
+            "--scope", scope,
+        )
+        match = re.search(r'"audience":\s*"([^"]+)"', output)
+        if not match:
+            raise RuntimeError(f"could not parse 'audience' from create-authorized-integration output: {output!r}")
+        audience = match.group(1)
+
+    kubectl("create", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE, f"--from-literal=audience={audience}")
+    return audience, f"created Authorized Integration, audience={audience}"
+
+
+def _claim_rules_signature(claim_rules) -> str:
+    """Canonical, order-independent string for the ConfigMap drift check below - same shape
+    regardless of issuer (github-oidc/forgejo-oidc share this exact process and requirements,
+    not just similar ones), so one signature format covers both."""
+    return json.dumps(sorted(claim_rules), sort_keys=True)
+
+
+def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim_rules):
+    # github-oidc/forgejo-oidc: no Keycloak client at all - Forgejo validates the external
+    # issuer's own JWT directly (live.well-known/openid-configuration + jwks_uri discovery per
+    # issuer, confirmed live against this instance's docs/source this session - see
+    # docs/1-ci-integrations/1.9-signed-jwt-auth.md's "External-OIDC" section). claim_rules is
+    # a list of (flag, "claim=value") tuples, e.g. [("--claim-eq", "repository=org/repo")] for
+    # github-oidc or [("--claim-glob", "sub=repo:org/repo:*")] for forgejo-oidc - the caller
+    # picks the right claim shape for the issuer, this function is issuer-agnostic.
+    cm_name = f"ciintegration-{client_id}-oidc-audience"
+    signature = _claim_rules_signature(claim_rules)
+    if _exists("configmap", cm_name, KEYCLOAK_NAMESPACE):
+        data = kubectl("get", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE, "-o", "json")
+        stored = json.loads(data).get("data", {})
+        audience = stored.get("audience", "").strip()
+        stored_signature = stored.get("claim_rules", "")
+        # Forgejo has no update path for an Authorized Integration's claim rule (confirmed
+        # live, multiple times - create-authorized-integration only creates) and mints a brand
+        # new random audience every time it's called, so this can't just re-create silently:
+        # that would orphan the old audience while every consumer still using it (not just the
+        # one being added) keeps presenting a token scoped to an integration that no longer
+        # matches. Surface the drift loudly instead of reporting Ready with a stale grant.
+        if stored_signature and stored_signature != signature:
+            raise RuntimeError(
+                f"{client_id}: repo scope changed (spec now wants claim_rules={claim_rules!r}, "
+                f"but the live Authorized Integration was created for a different set) and "
+                f"Forgejo has no way to update an existing Authorized Integration's claim "
+                f"rule. To apply this change: delete ConfigMap {cm_name!r} in namespace "
+                f"{KEYCLOAK_NAMESPACE!r} to force a recreate - this mints a NEW audience, so "
+                f"every repo/workflow currently using the OLD audience (not just the one being "
+                f"added or removed) must have its forgejo-oidc-audience/FORGEJO_OIDC_AUDIENCE "
+                f"input updated to match, or it will start failing. See "
+                f"docs/1-ci-integrations/1.9-signed-jwt-auth.md."
+            )
+        return audience, "OIDC Authorized Integration already created"
+
+    name = f"{client_id} via external OIDC"
+    # No --repo: it restricts a repo-scoped *permission* (e.g. write:repository), and Forgejo's
+    # own CLI rejects combining it with write:package (confirmed live - "invalid scope: cannot
+    # be combined with scope write:package") since packages aren't a per-repo concept in Forgejo
+    # at all. The claim rule below is what actually restricts which repo's CI can authenticate.
+    args = ["forgejo", "admin", "user", "create-authorized-integration",
+            "--username", username, "--name", name, "--issuer", issuer, "--scope", scope]
+    for flag, value in claim_rules:
+        args.extend([flag, value])
+
+    if EXEC_STRATEGY == "shim":
+        result = exec_shim_call("/create-authorized-integration", {
+            "username": username, "name": name, "issuer": issuer, "scope": scope,
+            "claim_rules": [{"flag": flag, "claim": value} for flag, value in claim_rules],
+        })
+        audience = result["audience"]
+        kubectl("create", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE,
+                f"--from-literal=audience={audience}", f"--from-literal=claim_rules={signature}")
+        return audience, f"created OIDC Authorized Integration via shim (issuer={issuer}), audience={audience}"
+
+    output = forgejo_exec(*args)
+    match = re.search(r'"audience":\s*"([^"]+)"', output)
+    if not match:
+        raise RuntimeError(f"could not parse 'audience' from create-authorized-integration output: {output!r}")
+    audience = match.group(1)
+
+    kubectl("create", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE,
+            f"--from-literal=audience={audience}", f"--from-literal=claim_rules={signature}")
+    return audience, f"created OIDC Authorized Integration (issuer={issuer}), audience={audience}"
+
+
+def wait_for_keycloak_client(client_id, token, timeout=60, interval=3):
+    # The KeycloakOIDCClient CR applied in ensure_keycloak_client() is reconciled
+    # asynchronously by the Keycloak Operator - on a fresh client this can take a few seconds
+    # longer than the rest of this reconcile pass, so poll instead of assuming it's already
+    # there the moment the CR was applied.
+    deadline = time.monotonic() + timeout
+    while True:
+        _, clients = keycloak_admin("GET", f"/clients?clientId={client_id}", token)
+        if clients:
+            return clients[0]
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"Keycloak client {client_id!r} still doesn't exist in realm {KEYCLOAK_REALM!r} "
+                f"after {timeout}s - check the Keycloak Operator's reconciliation of the "
+                f"KeycloakOIDCClient resource"
+            )
+        time.sleep(interval)
+
+
+def ensure_source_creator_attribute(client, token, source_creator):
+    # See set_audience_mapper.py's SOURCE_CREATOR_ATTR comment - same attribute, same reason
+    # (the KeycloakOIDCClient CRD has no attributes field), set here instead for CRD-driven
+    # integrations since this script already holds the richer repoProvider/repoOrg/repoName
+    # info to put in it.
+    attributes = client.get("attributes") or {}
+    if attributes.get("source-creator") == source_creator:
+        return
+    attributes["source-creator"] = source_creator
+    client["attributes"] = attributes
+    keycloak_admin("PUT", f"/clients/{client['id']}", token, body=client)
+
+
+def ensure_audience_mapper(client_id, audience, source_creator):
+    token = get_keycloak_admin_token()
+    client = wait_for_keycloak_client(client_id, token)
+    client_uuid = client["id"]
+    ensure_source_creator_attribute(client, token, source_creator)
+
+    _, mappers = keycloak_admin("GET", f"/clients/{client_uuid}/protocol-mappers/models", token)
+    existing = next((m for m in mappers if m["name"] == MAPPER_NAME), None)
+
+    payload = {
+        "name": MAPPER_NAME,
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "config": {
+            "included.client.audience": "",
+            "included.custom.audience": audience,
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+        },
+    }
+    if existing is None:
+        keycloak_admin("POST", f"/clients/{client_uuid}/protocol-mappers/models", token, body=payload)
+        return f"created audience mapper -> aud={audience}"
+    if existing["config"].get("included.custom.audience") != audience:
+        payload["id"] = existing["id"]
+        keycloak_admin("PUT", f"/clients/{client_uuid}/protocol-mappers/models/{existing['id']}", token, body=payload)
+        return f"updated audience mapper -> aud={audience}"
+    return "audience mapper already correct"
+
+
+def _gh_secrets_set(repo_org, repo_name, name_value_pairs):
+    # Shared by every configureGithub path (client-secret's KEYCLOAK_CI_CLIENT_ID/SECRET and
+    # signed-jwt's KEYCLOAK_CI_SIGNING_KEY below) - one tested gh CLI code path, not duplicated
+    # per auth strategy. Uses the gh CLI itself (not a hand-rolled REST call) specifically so
+    # GitHub's required client-side libsodium sealing of secret values is handled by gh, not
+    # reimplemented here.
+    if not GITHUB_TOKEN_SECRET_NAME:
+        raise RuntimeError(
+            "spec.configureGithub is true but GITHUB_TOKEN_SECRET_NAME is not set - see "
+            "ciIntegrationDefaults.githubTokenSecretName in values.yaml"
+        )
+    gh_token = read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")
+    repo = f"{repo_org}/{repo_name}"
+    env = {**os.environ, "GH_TOKEN": gh_token}
+
+    for secret_name, value in name_value_pairs:
+        result = subprocess.run(
+            ["gh", "secret", "set", secret_name, "--repo", repo, "--body", value],
+            capture_output=True, text=True, env=env,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"gh secret set {secret_name} --repo {repo} failed: {result.stderr.strip()}")
+    return repo
+
+
+def ensure_github_secrets(client_id, repo_org, repo_name):
+    # Opt-in (spec.configureGithub: true) and off by default - this is the one step that
+    # reaches outside the cluster and writes to a repo this chart doesn't own.
+    client_secret = read_secret_key(f"{client_id}-client-secret", KEYCLOAK_NAMESPACE, "client-secret")
+    repo = _gh_secrets_set(repo_org, repo_name, [
+        ("KEYCLOAK_CI_CLIENT_ID", client_id),
+        ("KEYCLOAK_CI_CLIENT_SECRET", client_secret),
+    ])
+    return f"set KEYCLOAK_CI_CLIENT_ID/SECRET on {repo} via gh"
+
+
+def _forgejo_secrets_set(repo_org, repo_name, name_value_pairs):
+    # Forgejo-provider equivalent of _gh_secrets_set - same "generate/read in-memory, write,
+    # discard, never persist" discipline, just a different target instance (this one, not
+    # GitHub) and REST instead of a CLI (Forgejo's Actions-secrets API has no official CLI the
+    # way gh wraps GitHub's, so a direct call is the normal way to do this here, not a
+    # workaround). Confirmed live (2026-11-30) via Forgejo's own swagger
+    # (/repos/{owner}/{repo}/actions/secrets/{secretname}, PUT with {"data": value}) and a real
+    # throwaway repo: write succeeds (201), and the secrets-list endpoint only ever returns
+    # {name, created_at} - no value, confirming these are write-only exactly like GitHub's,
+    # consistent with the earlier Forgejo-secrets-visibility research.
+    repo = f"{repo_org}/{repo_name}"
+    for secret_name, value in name_value_pairs:
+        status, _ = http(
+            "PUT", f"{FORGEJO_BASE}/api/v1/repos/{repo}/actions/secrets/{secret_name}",
+            auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS), body={"data": value},
+        )
+        if status not in (200, 201):
+            raise RuntimeError(f"PUT .../actions/secrets/{secret_name} on {repo} -> unexpected HTTP {status}")
+    return repo
+
+
+def ensure_forgejo_secrets(client_id, repo_org, repo_name):
+    # Forgejo-provider equivalent of ensure_github_secrets - same opt-in-via-configureForgejo
+    # reasoning as configureGithub (see reconcile()): this chart does not assume every
+    # repoProvider: forgejo integration wants its secrets auto-populated.
+    client_secret = read_secret_key(f"{client_id}-client-secret", KEYCLOAK_NAMESPACE, "client-secret")
+    repo = _forgejo_secrets_set(repo_org, repo_name, [
+        ("KEYCLOAK_CI_CLIENT_ID", client_id),
+        ("KEYCLOAK_CI_CLIENT_SECRET", client_secret),
+    ])
+    return f"set KEYCLOAK_CI_CLIENT_ID/SECRET on {repo} via Forgejo Actions-secrets API"
+
+
+def ensure_forgejo_signing_key(repo_org, repo_name, private_key_pem):
+    # Forgejo-provider equivalent of ensure_github_signing_key. The caller is responsible for
+    # discarding private_key_pem from its own memory immediately after this returns, same as
+    # the GitHub path.
+    repo = _forgejo_secrets_set(repo_org, repo_name, [("KEYCLOAK_CI_SIGNING_KEY", private_key_pem)])
+    return f"set KEYCLOAK_CI_SIGNING_KEY on {repo} via Forgejo Actions-secrets API"
+
+
+def generate_signed_jwt_keypair(client_id):
+    # Self-service path for authStrategy: signed-jwt + configureGithub: true with no
+    # pre-existing signedJwt.certSecretName - generates exactly the keypair shape
+    # docs/1-ci-integrations/1.9-signed-jwt-auth.md tells a human to run by hand
+    # (openssl req -x509 -newkey rsa:2048 ...), confirmed present in this Job's own
+    # python:3.12-slim image (/usr/bin/openssl, checked live). Uses a TemporaryDirectory so the
+    # private key is removed from disk the moment this function returns, success or failure -
+    # it is never written anywhere else, and the caller must discard its in-memory copy as soon
+    # as the GitHub write succeeds (see ensure_github_signing_key below).
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        key_path = os.path.join(tmp, "key.pem")
+        cert_path = os.path.join(tmp, "cert.pem")
+        result = subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-keyout", key_path, "-out", cert_path,
+             "-days", "365", "-nodes", "-subj", f"/CN={client_id}"],
+            capture_output=True, text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"openssl keypair generation for {client_id!r} failed: {result.stderr.strip()}")
+        with open(cert_path) as f:
+            cert_pem = f.read()
+        with open(key_path) as f:
+            key_pem = f.read()
+    return cert_pem, key_pem
+
+
+def ensure_signed_jwt_cert_secret(cert_secret_name, cert_pem):
+    # Creates the cert-only Secret the bring-your-own-cert path otherwise expects a human to
+    # have created themselves (see docs/1-ci-integrations/1.9-signed-jwt-auth.md's manual
+    # `kubectl create secret tls` step) - same shape, same tls.crt key, just automated.
+    secret_yaml = f"""
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {cert_secret_name}
+  namespace: {KEYCLOAK_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: forgejo
+    app.kubernetes.io/managed-by: ci-integration-reconciler
+type: kubernetes.io/tls
+stringData:
+  tls.crt: |
+{chr(10).join("    " + line for line in cert_pem.splitlines())}
+  tls.key: "unused-placeholder"
+"""
+    kubectl("apply", "-f", "-", input=secret_yaml)
+    return f"created {cert_secret_name} (certificate only)"
+
+
+def ensure_github_signing_key(repo_org, repo_name, private_key_pem):
+    # Reuses _gh_secrets_set - the exact same tested gh CLI invocation as
+    # KEYCLOAK_CI_CLIENT_ID/SECRET above, not new/unverified logic. The caller is responsible
+    # for discarding private_key_pem from its own memory immediately after this returns.
+    repo = _gh_secrets_set(repo_org, repo_name, [("KEYCLOAK_CI_SIGNING_KEY", private_key_pem)])
+    return f"set KEYCLOAK_CI_SIGNING_KEY on {repo} via gh"
+
+
+def _exists(kind, name, namespace):
+    result = subprocess.run(["kubectl", "get", kind, name, "-n", namespace],
+                             capture_output=True, text=True)
+    return result.returncode == 0
+
+
+def patch_status(name, phase, message, audience=None, read_audience=None):
+    status = {"phase": phase, "message": message,
+              "lastReconcileTime": datetime.now(timezone.utc).isoformat()}
+    if audience:
+        status["audience"] = audience
+    if read_audience:
+        status["readAudience"] = read_audience
+    patch = json.dumps({"status": status})
+    kubectl("patch", "ciintegration", name, "-n", CR_NAMESPACE,
+            "--type=merge", "--subresource=status", "-p", patch)
+
+
+@dataclass
+class IntegrationSpec:
+    """Everything one CIIntegration CR's reconcile pass needs, built once in reconcile() from
+    the CR's own .spec and handed to whichever CIAuthStrategy.provision() applies - so no
+    strategy class needs its own ad-hoc argument list, and adding a spec field doesn't mean
+    touching every strategy's signature."""
+
+    client_id: str
+    username: str
+    org: str
+    team: str
+    access_level: str
+    scope: str
+    repo_provider: str
+    repo_org: str
+    # Exactly one of repo_name/repo_names is set, or neither - see repo_scope_label below for
+    # what each combination means. client-secret/signed-jwt require repo_name specifically (a
+    # single repo owns the Keycloak client); only the OIDC strategies accept all three shapes,
+    # since claim-matching (not a dedicated client) is what scopes access there.
+    repo_name: Optional[str]
+    repo_names: Optional[List[str]]
+    # OIDC strategies only (see _OidcStrategy.provision) - opts a CR out of the default,
+    # automatically-provisioned companion read:package Authorized Integration.
+    skip_read_access: bool
+    configure_github: bool
+    configure_forgejo: bool
+    signed_jwt_cert_secret_name: Optional[str]
+    signed_jwt_cert_secret_key: str
+
+    @property
+    def repo_scope_label(self) -> str:
+        """Human-readable repo scope for logging/source-creator - mirrors the three shapes
+        _OidcStrategy's claim-rule builder below actually produces."""
+        if self.repo_name:
+            return self.repo_name
+        if self.repo_names:
+            return "{" + ",".join(self.repo_names) + "}"
+        return "*"  # org-wide
+
+    @property
+    def source_creator(self) -> str:
+        return f"{self.repo_provider}:{self.repo_org}/{self.repo_scope_label}"
+
+    def require_single_repo(self, auth_strategy_name: str) -> str:
+        """client-secret/signed-jwt need exactly one repo - there's one Keycloak client, not a
+        claim rule, so "multiple repos" or "org-wide" has nothing to scope against."""
+        if self.repo_names or not self.repo_name:
+            raise RuntimeError(
+                f"authStrategy {auth_strategy_name!r} requires a single spec.repoName - "
+                f"spec.repoNames (multi-repo) and org-wide (neither set) only apply to "
+                f"github-oidc/forgejo-oidc, where claim-matching (not a dedicated Keycloak "
+                f"client) is what scopes access."
+            )
+        return self.repo_name
+
+    def check_configure_provider(self, flag_name: str, expected_provider: str) -> None:
+        if self.repo_provider != expected_provider:
+            raise RuntimeError(
+                f"spec.{flag_name} is true but spec.repoProvider is {self.repo_provider!r}, "
+                f"not {expected_provider!r}"
+            )
+
+
+class CIAuthStrategy(ABC):
+    """One `authStrategy` value's complete behavior - replaces what used to be `if/elif
+    auth_strategy == ...` branches scattered through reconcile() with one polymorphic call per
+    CR. Applies to the CIIntegration CRD/reconciler path specifically - the values.yaml
+    ciIntegrations list's own Helm-templated equivalent (keycloak-client-job.yaml/
+    signed-jwt-cert-job.yaml) is Go-template logic in YAML, not Python, and isn't refactored
+    here; it keeps its own `{{- if eq $authStrategy ... }}` branching as-is.
+    """
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        """The exact `spec.authStrategy` string this class handles."""
+
+    @abstractmethod
+    def provision(self, spec: IntegrationSpec) -> Tuple[List[str], Optional[str], Optional[str]]:
+        """Does everything this strategy needs for one CIIntegration CR - bot account,
+        Keycloak client (or none, for the OIDC strategies), Authorized Integration, and the
+        configureGithub/configureForgejo secret-handoff if requested. Returns
+        (steps, audience, read_audience): steps is the list of human-readable status strings
+        reconcile() joins into the CR's .status.message; audience is the Forgejo-generated
+        `aud` value for .status.audience, or None if this strategy never got far enough to have
+        one; read_audience is the companion read:package Authorized Integration's `aud` for
+        .status.readAudience (OIDC strategies only, unless spec.skip_read_access - see
+        _OidcStrategy.provision - every other strategy always returns None here, since
+        client-secret/signed-jwt have no equivalent auto-provisioned read companion).
+        """
+
+    @abstractmethod
+    def cleanup(self, spec: IntegrationSpec) -> None:
+        """Remove whatever provision() created, for a CIIntegration CR that's been deleted.
+        Not actually callable today by any real caller - reconcile()/main() only ever create,
+        never delete, so this is unused in practice right now, but kept abstract (not just
+        absent) so "this strategy's cleanup story" is a visible, explicit gap in the class
+        itself rather than something only discoverable by reading docs. Every concrete
+        strategy below raises NotImplementedError with the same underlying reason: Forgejo's
+        `create-authorized-integration` has no delete/list CLI or REST counterpart at all
+        (confirmed live, multiple times this session) - there is nothing any of these classes
+        *could* call to clean up an Authorized Integration even if this were wired up.
+        """
+
+
+def _no_authorized_integration_cleanup(strategy_name: str) -> None:
+    raise NotImplementedError(
+        f"{strategy_name}: Forgejo has no delete/list path for an Authorized Integration at "
+        "all (confirmed live this session) - there is nothing to call here even if a caller "
+        "existed. An orphaned integration from a deleted CIIntegration CR stays in Forgejo's "
+        "database, dormant, until someone with direct DB access removes it."
+    )
+
+
+class ClientSecretStrategy(CIAuthStrategy):
+    name = "client-secret"
+
+    def provision(self, spec):
+        repo_name = spec.require_single_repo(self.name)
+        steps = [ensure_bot_account(spec.username)]
+        steps.append(ensure_keycloak_client(spec.client_id, spec.repo_provider, spec.repo_org, repo_name, self.name))
+        steps.extend(ensure_repo_access(spec, spec.username))
+        audience, step = ensure_authorized_integration(spec.client_id, spec.username, spec.scope)
+        steps.append(step)
+        steps.append(ensure_audience_mapper(spec.client_id, audience, spec.source_creator))
+
+        if spec.configure_github:
+            spec.check_configure_provider("configureGithub", "github")
+            steps.append(ensure_github_secrets(spec.client_id, spec.repo_org, repo_name))
+        elif spec.configure_forgejo:
+            spec.check_configure_provider("configureForgejo", "forgejo")
+            steps.append(ensure_forgejo_secrets(spec.client_id, spec.repo_org, repo_name))
+
+        return steps, audience, None
+
+    def cleanup(self, spec):
+        _no_authorized_integration_cleanup(self.name)
+
+
+class SignedJwtStrategy(CIAuthStrategy):
+    name = "signed-jwt"
+
+    def provision(self, spec):
+        repo_name = spec.require_single_repo(self.name)
+        steps = [ensure_bot_account(spec.username)]
+        steps.append(ensure_keycloak_client(spec.client_id, spec.repo_provider, spec.repo_org, repo_name, self.name))
+
+        # Only set (and only non-None) when THIS pass generated a fresh keypair - never
+        # populated for the bring-your-own-cert path, since this cluster never sees that
+        # private key at all in that case. Discarded (set back to None) the moment the
+        # GitHub/Forgejo write below succeeds, so it doesn't outlive its one use.
+        generated_private_key_pem = None
+        cert_secret_name = spec.signed_jwt_cert_secret_name
+        if not cert_secret_name:
+            if not (spec.configure_github or spec.configure_forgejo):
+                raise RuntimeError(
+                    "authStrategy is 'signed-jwt' with no signedJwt.certSecretName and "
+                    "neither configureGithub nor configureForgejo is true - either supply a "
+                    "pre-existing cert Secret (bring-your-own-cert, see "
+                    "docs/1-ci-integrations/1.9-signed-jwt-auth.md) or set configureGithub/"
+                    "configureForgejo: true for the reconciler to generate and hand off a "
+                    "keypair automatically."
+                )
+            cert_secret_name = f"{spec.client_id}-signed-jwt-cert"
+            cert_pem, generated_private_key_pem = generate_signed_jwt_keypair(spec.client_id)
+            steps.append(ensure_signed_jwt_cert_secret(cert_secret_name, cert_pem))
+        steps.append(ensure_signed_jwt_cert(spec.client_id, cert_secret_name, spec.signed_jwt_cert_secret_key))
+
+        steps.extend(ensure_repo_access(spec, spec.username))
+        audience, step = ensure_authorized_integration(spec.client_id, spec.username, spec.scope)
+        steps.append(step)
+        steps.append(ensure_audience_mapper(spec.client_id, audience, spec.source_creator))
+
+        if spec.configure_github or spec.configure_forgejo:
+            flag_name = "configureGithub" if spec.configure_github else "configureForgejo"
+            expected_provider = "github" if spec.configure_github else "forgejo"
+            spec.check_configure_provider(flag_name, expected_provider)
+            if generated_private_key_pem is None:
+                raise RuntimeError(
+                    f"{flag_name} is true with authStrategy 'signed-jwt' but "
+                    "signedJwt.certSecretName was already given (bring-your-own-cert) - this "
+                    "cluster never sees that private key, so there is nothing to hand off "
+                    "automatically. Either drop signedJwt.certSecretName for the "
+                    "fully-automated path, or write the matching secret yourself."
+                )
+            if spec.configure_github:
+                steps.append(ensure_github_signing_key(spec.repo_org, repo_name, generated_private_key_pem))
+            else:
+                steps.append(ensure_forgejo_signing_key(spec.repo_org, repo_name, generated_private_key_pem))
+            generated_private_key_pem = None  # discarded immediately after its one use
+
+        return steps, audience, None
+
+    def cleanup(self, spec):
+        _no_authorized_integration_cleanup(self.name)
+
+
+class _OidcStrategy(CIAuthStrategy):
+    """Shared shape of github-oidc/forgejo-oidc: no Keycloak client, no secret, no keypair -
+    the CI side's own ambient token is presented straight to Forgejo. See
+    docs/1-ci-integrations/1.9-signed-jwt-auth.md's "External-OIDC" section for what's
+    live-verified vs. not for each.
+
+    Repo scope is three-way, picked by which of spec.repo_name/repo_names is set - single-repo
+    (--claim-eq), an explicit multi-repo list (--claim-in/--claim-glob-in), or org-wide (neither
+    set). Forgejo's CLI already supports all three claim shapes natively (confirmed via
+    `forgejo admin user create-authorized-integration --help`); this only ever picks which one
+    to use, never invents new matching behavior. Broader scope is a real, deliberate blast-
+    radius tradeoff - see docs/1-ci-integrations/1.2-security.md's note on packages.write
+    getting its own client instead of sharing packages.read's for the same reasoning applied
+    one level up (one compromised repo in a multi-repo/org-wide grant can act as every other
+    repo in that same grant; a single-repo grant can't)."""
+
+    expected_repo_provider: str
+
+    def _single_claim(self, spec: IntegrationSpec, repo_name: str):
+        raise NotImplementedError
+
+    def _multi_claim(self, spec: IntegrationSpec, repo_names: List[str]):
+        raise NotImplementedError
+
+    def _org_claim(self, spec: IntegrationSpec):
+        raise NotImplementedError
+
+    def _issuer_and_claims(self, spec: IntegrationSpec):
+        if spec.repo_name:
+            claims = self._single_claim(spec, spec.repo_name)
+        elif spec.repo_names:
+            claims = self._multi_claim(spec, spec.repo_names)
+        else:
+            claims = self._org_claim(spec)
+        return self.issuer, claims
+
+    @property
+    def issuer(self) -> str:
+        raise NotImplementedError
+
+    def provision(self, spec):
+        if spec.configure_github or spec.configure_forgejo:
+            raise RuntimeError(
+                f"configureGithub/configureForgejo has no effect with authStrategy "
+                f"{self.name!r} - there is no secret or keypair to write anywhere for an OIDC "
+                f"strategy, remove the flag."
+            )
+        if spec.repo_provider != self.expected_repo_provider:
+            raise RuntimeError(f"authStrategy {self.name!r} requires repoProvider: {self.expected_repo_provider}")
+
+        steps = [ensure_bot_account(spec.username)]
+        steps.extend(ensure_repo_access(spec, spec.username))
+        issuer, claim_rules = self._issuer_and_claims(spec)
+        audience, step = ensure_oidc_authorized_integration(
+            spec.client_id, spec.username, spec.scope, issuer, claim_rules
+        )
+        steps.append(step)
+
+        read_audience = None
+        if not spec.skip_read_access:
+            # Default-on companion: a repo that publishes almost always also needs to read
+            # packages in its own CI (install a sibling dependency, verify its own publish) -
+            # same bot account, same repo scope, read:package instead of spec.scope. A
+            # DIFFERENT client_id for the audience ConfigMap/Authorized Integration name (not
+            # spec.client_id) - it's a second, independent Authorized Integration record, not
+            # the write one reused. spec.skip_read_access: true opts a CR out entirely (e.g. a
+            # repo that genuinely never installs anything from Forgejo).
+            read_audience, read_step = ensure_oidc_authorized_integration(
+                f"{spec.client_id}-read", spec.username, "read:package", issuer, claim_rules
+            )
+            steps.append(read_step)
+
+        return steps, audience, read_audience
+
+    def cleanup(self, spec):
+        _no_authorized_integration_cleanup(self.name)
+
+
+class GithubOidcStrategy(_OidcStrategy):
+    name = "github-oidc"
+    expected_repo_provider = "github"
+    issuer = "https://token.actions.githubusercontent.com"
+
+    def _single_claim(self, spec, repo_name):
+        return [("--claim-eq", f"repository={spec.repo_org}/{repo_name}")]
+
+    def _multi_claim(self, spec, repo_names):
+        repos = ",".join(f"{spec.repo_org}/{r}" for r in repo_names)
+        return [("--claim-in", f"repository={repos}")]
+
+    def _org_claim(self, spec):
+        return [("--claim-eq", f"repository_owner={spec.repo_org}")]
+
+
+class ForgejoOidcStrategy(_OidcStrategy):
+    name = "forgejo-oidc"
+    expected_repo_provider = "forgejo"
+    issuer = "urn:forgejo:authorized-integrations:actions"
+
+    def _single_claim(self, spec, repo_name):
+        return [("--claim-glob", f"sub=repo:{spec.repo_org}/{repo_name}:*")]
+
+    def _multi_claim(self, spec, repo_names):
+        globs = ",".join(f"repo:{spec.repo_org}/{r}:*" for r in repo_names)
+        return [("--claim-glob-in", f"sub={globs}")]
+
+    def _org_claim(self, spec):
+        return [("--claim-glob", f"sub=repo:{spec.repo_org}/*:*")]
+
+
+class MtlsStrategy(CIAuthStrategy):
+    """Documented-blocked, not absent: `authStrategy: mtls` isn't in the CRD schema's enum (so
+    a CR can't actually select this today), but the class exists so "this strategy exists and
+    is blocked" is explicit in code, not only in docs/enum comments. See
+    docs/1-ci-integrations/1.9-signed-jwt-auth.md's own mTLS section for the confirmed
+    root cause: the Traefik ingress for sts.itlusions.com terminates/re-encrypts TLS, so
+    Keycloak never sees a client's original certificate - an ingress-level TLSOption + CA-bundle
+    change (out of scope for this chart) would be needed before this could ever work, not a
+    Keycloak-side gap.
+    """
+
+    name = "mtls"
+    _BLOCKED_REASON = (
+        "authStrategy 'mtls' is documented-blocked, not implemented: the Traefik ingress for "
+        "sts.itlusions.com terminates/re-encrypts TLS, so Keycloak never sees a client's "
+        "original certificate. See docs/1-ci-integrations/1.9-signed-jwt-auth.md's mTLS "
+        "section for the confirmed root cause and what an ingress-level fix would require."
+    )
+
+    def provision(self, spec):
+        raise NotImplementedError(self._BLOCKED_REASON)
+
+    def cleanup(self, spec):
+        raise NotImplementedError(self._BLOCKED_REASON)
+
+
+STRATEGIES = {
+    cls.name: cls()
+    for cls in (ClientSecretStrategy, SignedJwtStrategy, GithubOidcStrategy, ForgejoOidcStrategy, MtlsStrategy)
+}
+
+
+DELETE_ANNOTATION = "ci.itl.io/delete-requested"
+
+
+def revoke_integration(cr):
+    """Real revocation for a CR the portal marked for deletion - deleting only the CR would
+    leave CI access fully working (the bot stays on its team, and Forgejo's Authorized
+    Integration has no delete API at all). So: remove the bot from every team in its orgs,
+    disable its login (which also makes the dormant Authorized Integration useless - it can
+    only ever authenticate AS this bot), delete its Keycloak client if it has one, then
+    delete the CR itself. Each step tolerates "already gone", so a retry after a partial
+    failure finishes the job."""
+    name = cr["metadata"]["name"]
+    spec = cr["spec"]
+    username = spec["forgejoUsername"]
+    steps = []
+    for org in sorted({spec.get("org"), spec.get("repoOrg")} - {None, ""}):
+        try:
+            _, teams = http("GET", f"{FORGEJO_BASE}/api/v1/orgs/{org}/teams?limit=50",
+                            auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+        except RuntimeError as e:
+            if "HTTP 404" in str(e):
+                continue  # org only exists on the repo provider, not in Forgejo
+            raise
+        for team in teams or []:
+            try:
+                http("DELETE", f"{FORGEJO_BASE}/api/v1/teams/{team['id']}/members/{username}",
+                     auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+                steps.append(f"removed {username} from {org}/{team['name']}")
+            except RuntimeError as e:
+                if "HTTP 404" not in str(e):
+                    raise
+    if _get_user(username) is not None:
+        _set_user_login(username, allowed=False)
+        steps.append(f"disabled bot account {username}")
+    if spec.get("authStrategy", "client-secret") in ("client-secret", "signed-jwt"):
+        client_id = spec["clientId"]
+        kubectl("delete", "keycloakoidcclient", client_id, "-n", KEYCLOAK_NAMESPACE, "--ignore-not-found")
+        kubectl("delete", "secret", f"{client_id}-client-secret", "-n", KEYCLOAK_NAMESPACE, "--ignore-not-found")
+        steps.append(f"deleted Keycloak client {client_id}")
+    kubectl("delete", "ciintegration", name, "-n", CR_NAMESPACE, "--ignore-not-found")
+    steps.append("deleted CIIntegration")
+    print(f"[{name}] REVOKED: " + " | ".join(steps))
+
+
+def reconcile(cr):
+    name = cr["metadata"]["name"]
+    if (cr["metadata"].get("annotations") or {}).get(DELETE_ANNOTATION) == "true":
+        revoke_integration(cr)
+        return
+    raw_spec = cr["spec"]
+    auth_strategy_name = raw_spec.get("authStrategy", "client-secret")
+    if auth_strategy_name not in STRATEGIES:
+        raise RuntimeError(f"Unknown authStrategy {auth_strategy_name!r}. Choices: {', '.join(STRATEGIES)}")
+
+    repo_name = raw_spec.get("repoName")
+    repo_names = raw_spec.get("repoNames")
+    if repo_name and repo_names:
+        raise RuntimeError(
+            f"[{name}] spec.repoName and spec.repoNames are mutually exclusive - set one "
+            "(single repo), the other (explicit multi-repo list), or neither (org-wide)."
+        )
+
+    signed_jwt = raw_spec.get("signedJwt", {})
+    spec = IntegrationSpec(
+        client_id=raw_spec["clientId"],
+        username=raw_spec["forgejoUsername"],
+        org=raw_spec["org"],
+        team=raw_spec.get("teamName", "ci-publishers"),
+        access_level=raw_spec.get("accessLevel", "write"),
+        scope=raw_spec.get("scope", "write:package"),
+        repo_provider=raw_spec["repoProvider"],
+        repo_org=raw_spec["repoOrg"],
+        repo_name=repo_name,
+        repo_names=repo_names,
+        skip_read_access=raw_spec.get("skipReadAccess", False),
+        configure_github=raw_spec.get("configureGithub", False),
+        configure_forgejo=raw_spec.get("configureForgejo", False),
+        signed_jwt_cert_secret_name=signed_jwt.get("certSecretName"),
+        signed_jwt_cert_secret_key=signed_jwt.get("certSecretKey", "tls.crt"),
+    )
+
+    strategy = STRATEGIES[auth_strategy_name]
+    steps, audience, read_audience = strategy.provision(spec)
+
+    print(f"[{name}] ({spec.repo_provider}:{spec.repo_org}/{spec.repo_scope_label}) " + " | ".join(steps))
+    patch_status(name, "Ready", "; ".join(steps), audience=audience, read_audience=read_audience)
+
+
+def main():
+    raw = kubectl("get", "ciintegrations", "-n", CR_NAMESPACE, "-o", "json")
+    items = json.loads(raw)["items"]
+    if not items:
+        print("No CIIntegration resources found, nothing to do")
+        return
+
+    failures = 0
+    for cr in items:
+        name = cr["metadata"]["name"]
+        try:
+            reconcile(cr)
+        except Exception as e:  # noqa: BLE001 - one CR's failure must not stop the rest
+            failures += 1
+            print(f"[{name}] FAILED: {e}", file=sys.stderr)
+            try:
+                patch_status(name, "Failed", str(e))
+            except Exception as patch_err:  # noqa: BLE001
+                print(f"[{name}] also failed to patch status: {patch_err}", file=sys.stderr)
+
+    if failures:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

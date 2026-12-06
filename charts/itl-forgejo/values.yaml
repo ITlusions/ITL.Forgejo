@@ -399,6 +399,9 @@ ciIntegrations:
 #     # key) - a kubernetes.io/tls Secret or anything with a tls.crt-equivalent key works.
 #     certSecretName: another-project-ci-signed-jwt-cert
 #     certSecretKey: tls.crt   # optional, defaults to tls.crt
+#   # This chart sets up the Keycloak client's auth.method for signed-jwt, but does NOT install
+#   # the certificate itself - give this SAME entry to the sibling itl-forgejo-signed-jwt
+#   # chart's values.yaml too, which does that part. See that chart's README.md.
 
 # Shared across every ciIntegrations/ciIntegrationInstances entry.
 ciIntegrationDefaults:
@@ -464,6 +467,16 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.ResourceProvider.Network
+    # Converted to github-oidc (2026-12-05) to match itl-controlplane-sdk-ci/itl-website-ci -
+    # no Keycloak client secret stored in GitHub. Old client-secret Authorized
+    # Integration/Keycloak client for this clientId is left orphaned (no delete path - see
+    # provision()/cleanup() in reconcile_ci_integrations.py), harmless since unused going
+    # forward. IMPORTANT: this repo's own GitHub Actions workflow must also be switched to
+    # `auth-strategy: github-oidc` + `permissions: id-token: write`, with the `audience:` input
+    # set to the value the reconciler generates (read it from the
+    # `<release>-itl-network-provider-ci-audience` ConfigMap in the Keycloak namespace after the
+    # next reconcile) - flipping authStrategy here alone does not migrate the workflow.
+    authStrategy: github-oidc
   - name: itl-analytics-provider-ci
     clientId: itl-analytics-provider-ci
     forgejoUsername: itl-analytics-provider-ci-bot
@@ -473,6 +486,9 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.ResourceProvider.Analytics
+    # Converted to github-oidc (2026-12-05) - see itl-network-provider-ci's comment above, same
+    # caveat about the consuming repo's own workflow needing a matching update.
+    authStrategy: github-oidc
   - name: itl-accelerator-provider-ci
     clientId: itl-accelerator-provider-ci
     forgejoUsername: itl-accelerator-provider-ci-bot
@@ -482,6 +498,9 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.ResourceProvider.Accelerator
+    # Converted to github-oidc (2026-12-05) - see itl-network-provider-ci's comment above, same
+    # caveat about the consuming repo's own workflow needing a matching update.
+    authStrategy: github-oidc
   - name: itl-cli-ci
     clientId: itl-cli-ci
     forgejoUsername: itl-cli-ci-bot
@@ -491,13 +510,12 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.CLI
-    # authStrategy defaults to client-secret - matches oidc-keycloak's expectations exactly
-    # (a Keycloak client_credentials client, not a static Forgejo PAT). configureGithub left
-    # false: ciIntegrationDefaults.githubTokenSecretName is "" (no PAT configured), confirmed
-    # live - the reconciler fails fast rather than silently skip when configureGithub: true
-    # has no token to use. KEYCLOAK_CI_CLIENT_ID/_SECRET set manually this one time instead
-    # (2026-11-30) - the legitimate intended end-state the automation would have produced.
-    configureGithub: false
+    # Converted to github-oidc (2026-12-05), replacing the manually-set
+    # KEYCLOAK_CI_CLIENT_ID/_SECRET GitHub secrets (2026-11-30) - those become unused, harmless
+    # to leave in place. configureGithub left false: ciIntegrationDefaults.githubTokenSecretName
+    # is still "" (no PAT configured), so the new audience still needs manual delivery into this
+    # repo's workflow - see itl-network-provider-ci's comment above for exactly what that is.
+    authStrategy: github-oidc
 # - name: another-project-ci
 #   clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
@@ -509,6 +527,30 @@ ciIntegrationInstances:
 #   repoName: another-project
 #   configureGithub: false   # true also sets the GitHub secrets via gh - see 1.6-github-automation.md
 #   configureForgejo: false  # Forgejo-provider equivalent (repoProvider: forgejo) - see 1.9-signed-jwt-auth.md
+# - name: another-project-multi-ci
+#   # repoName/repoNames are mutually exclusive - github-oidc/forgejo-oidc ONLY (client-secret/
+#   # signed-jwt need a single repo, since one Keycloak client owns it). Produces one
+#   # Authorized Integration matching any repo in this list via claim-in/claim-glob-in, not one
+#   # per repo - same bot/scope for all of them, so this is a real blast-radius tradeoff, not
+#   # just a convenience. See crds/ciintegration.yaml's own repoNames description.
+#   clientId: another-project-multi-ci
+#   forgejoUsername: another-project-multi-ci-bot
+#   org: AnotherOrg
+#   scope: write:package
+#   repoProvider: github
+#   repoOrg: AnotherOrg
+#   repoNames: ["another-project", "another-project-sdk"]
+#   authStrategy: github-oidc
+# - name: another-project-org-wide-ci
+#   # Neither repoName nor repoNames set -> org-wide (every repo under repoOrg). Broadest
+#   # possible grant for this bot/scope - weigh accordingly.
+#   clientId: another-project-org-wide-ci
+#   forgejoUsername: another-project-org-wide-ci-bot
+#   org: AnotherOrg
+#   scope: write:package
+#   repoProvider: github
+#   repoOrg: AnotherOrg
+#   authStrategy: github-oidc
 
 # Standard per-org RBAC (admins/contributors/viewers), reconciled on a schedule. Every tier's
 # Forgejo team has includes_all_repositories: true, so only a brand new org needs an entry here.
@@ -575,6 +617,79 @@ ciIntegrationViewers: []
 #   - kind: Group
 #     name: itlusions:developers
 
+# Auto-onboarding: a GitHub org webhook (event "repository", action "created") POSTed here
+# auto-creates a default, single-repo CIIntegration CR (authStrategy: defaultAuthStrategy) for
+# the new repo - see templates/ci-integrations/webhook-receiver/README.md for the full setup
+# (registering the webhook, the shared secret both sides need). Off by default: needs
+# webhookSecretName and ingress.host set first, and a real webhook registered org-side.
+ciWebhookReceiver:
+  enabled: false
+  port: 8080
+  # One GitHub App, installed independently across every org here - not one App per org.
+  # Installing on an additional org beyond the first is a plain "Install" click on the App's
+  # own settings page (GitHub-native, needs no code here) - this list only controls which
+  # orgs' events this receiver actually ACTS on, as a safety net independent of which orgs the
+  # App happens to be installed on. Wrong org, a fork, or archived -> a 200 no-op, not an
+  # error, so GitHub never sees a failure for events this is deliberately not interested in.
+  allowedOrgs:
+    - ITlusions
+  skipForks: true
+  skipArchived: true
+  # What a newly auto-created CIIntegration CR gets, before anyone touches it by hand -
+  # deliberately the narrowest default (single repo, secretless), matching the standing
+  # recommendation to always start single-repo and only widen to repoNames/org-wide as a
+  # deliberate, rare exception - see docs/1-ci-integrations/1.9-signed-jwt-auth.md.
+  defaultAuthStrategy: github-oidc
+  defaultTeamName: ci-publishers
+  defaultScope: write:package
+  # GET /setup (once, by a human with org-admin on ownerOrg) walks through GitHub's App
+  # Manifest flow and writes the resulting id/private key/webhook secret into
+  # credentialsSecretName itself - no copy-pasting credentials by hand, no separate PAT/OAuth
+  # App needed. See templates/ci-integrations/webhook-receiver/README.md.
+  githubApp:
+    credentialsSecretName: ci-github-app-credentials
+    manifestName: "ITlusions CI Onboarding"
+    homepageUrl: "https://git.itlusions.com"
+    # Which org's settings page /setup POSTs the manifest to - the App ends up OWNED by this
+    # org, but gets INSTALLED on every org in allowedOrgs independently afterward.
+    ownerOrg: ITlusions
+  # Gates /setup (once ingress.enabled) behind real Keycloak SSO - browser -> Keycloak ->
+  # "Login with GitHub" (the realm's existing GitHub identity provider broker, not a new one)
+  # -> back - via an oauth2-proxy + Traefik forwardAuth, mirroring this cluster's own
+  # svid-demo/svid-toggle-demo-authgw pattern. See setup-auth.yaml/README.md. Reuses
+  # ciIntegrationDefaults for the Keycloak CR name/namespace/realm/URL - not a separate copy.
+  setupAuth:
+    # false skips deploying the Keycloak client + oauth2-proxy + Traefik middlewares entirely,
+    # and /setup is not exposed on the public Ingress at all (falls back to port-forward-only,
+    # same as before this gate existed) - set this false when you're populating
+    # githubApp.credentialsSecretName directly (a pre-existing GitHub App, or any
+    # secrets-management pipeline you already run) and never intend to use the interactive
+    # /setup flow at all. See README.md's "Two ways to configure the GitHub App".
+    enabled: true
+    clientId: ci-webhook-setup-auth
+    # This cluster's own Pod CIDR (confirmed live via kube-controller-manager's own
+    # --cluster-cidr) - passed to oauth2-proxy's --trusted-proxy-ip so it only trusts
+    # X-Forwarded-* headers from inside the cluster, not literally anywhere (0.0.0.0/0, its
+    # default under --reverse-proxy). Safe to scope this broadly rather than to Traefik's own
+    # pod IP specifically (which isn't stable) because this pod's NetworkPolicy already
+    # restricts inbound to the traefik namespace/pod alone - nothing else in this CIDR can
+    # actually reach it to spoof these headers.
+    trustedProxyCIDR: "10.244.0.0/16"
+  # Who's authorized to use /setup and /manage, checked against the identity oauth2-proxy
+  # forwards (X-Auth-Request-Email/-User) - SSO alone only proves "a real GitHub-backed
+  # identity", not "allowed here". Email or GitHub login, either works. Leave empty to let the
+  # first person who completes /setup bootstrap in as the first manager instead (fine for an
+  # interactive first-time setup); pre-fill it for a zero-touch deploy that pre-seeds
+  # githubApp.credentialsSecretName too, so there's no first-visitor bootstrap step needed on
+  # a fresh cluster either. Only takes effect once; later changes go through /manage's own
+  # Managers section, not a redeploy - this is a seed value, not continuously reconciled, so
+  # someone removed via the GUI doesn't come back on the next `helm upgrade`.
+  managers: []
+  ingress:
+    enabled: false
+    host: ""
+    className: itl-traefik
+
 # General pip-install read access (not tied to any one repo's CIIntegration) - two Keycloak
 # clients still exist (CI needs confidential/client_credentials, humans need a public
 # DIRECT_GRANT/DEVICE client - these grant types genuinely can't share one client), but they now
@@ -607,8 +722,11 @@ packageReadAccess:
   githubOidc:
     enabled: true
     issuer: https://token.actions.githubusercontent.com
-    claimName: repository_owner
-    claimValue: ITlusions
+    # Narrowed from org-wide (claim-eq repository_owner=ITlusions) to per-repo (2026-12-05) -
+    # one Authorized Integration per repo, claim-eq'd to that exact repo. No separate repo list
+    # here: it's derived directly from ciIntegrationInstances (every entry with
+    # repoProvider: github), the same source of truth the publisher side already uses - see
+    # templates/ci-integrations/shared-package-access/github-oidc/README.md.
 
 # Deliberately separate clients from packageReadAccess (not shared) - see
 # templates/ci-integrations/package-write-access.yaml's own comment for why. Covers pypi

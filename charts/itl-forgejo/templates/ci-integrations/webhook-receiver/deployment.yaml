@@ -1,0 +1,312 @@
+{{- if .Values.ciWebhookReceiver.enabled }}
+# Receives GitHub's org-level `repository` webhook (via a GitHub App installation) and
+# auto-creates a default CIIntegration CR on `action: created` - see README.md. Deliberately
+# reuses the existing ci-integration-operator ClusterRole (same one ciIntegrationAdmins binds
+# to) rather than a new, narrower Role - creating a CIIntegration is exactly the privileged
+# action that role already exists to gate.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-webhook-receiver
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: ClusterRole
+  name: ci-integration-operator
+  apiGroup: rbac.authorization.k8s.io
+---
+# Separate, narrowly-scoped Role for the one-time /github-app-callback bootstrap - writing the
+# GitHub App's own credentials Secret has nothing to do with ci-integration-operator's
+# CIIntegration-creation privilege, so it gets its own rule instead of broadening that one.
+# "create" can't be resourceName-scoped (the API server doesn't know the object's name yet at
+# authorization time); get/update/patch are, so a second rule narrows those to exactly the one
+# Secret this receiver ever writes.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver-app-credentials
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ .Values.ciWebhookReceiver.githubApp.credentialsSecretName | quote }}]
+    # "delete" added for /manage's "Remove App configuration" action - a local reset of the
+    # stored reference only, for repeat install/uninstall testing (never touches CIIntegration
+    # CRs or calls the GitHub API), gated the same as every other /manage action.
+    verbs: ["get", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver-app-credentials
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-webhook-receiver
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-webhook-receiver-app-credentials
+  apiGroup: rbac.authorization.k8s.io
+---
+# Same scoping as the credentials Secret's own Role above (create can't be resourceName-scoped,
+# get/update/patch can) - for the /setup and /manage authorization allowlist (who's allowed to
+# reach those pages, checked against the identity oauth2-proxy forwards). A separate rule, not
+# folded into the Secret one above: a ConfigMap, not a Secret (the list itself isn't sensitive),
+# and a distinct purpose (authorization, not credential storage).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver-managers
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    # The audit log (/manage/audit) lives in its own ConfigMap next to the managers list -
+    # the portal appends one entry per change it makes.
+    resourceNames: [{{ printf "%s-ci-webhook-managers" .Release.Name | quote }}, {{ printf "%s-ci-webhook-audit" .Release.Name | quote }}]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver-managers
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-webhook-receiver
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-webhook-receiver-managers
+  apiGroup: rbac.authorization.k8s.io
+---
+# Read-only, for /manage's recent-activity feed (list_recent_reconciler_runs()) - confirmed
+# live that ci-integration-operator grants nothing on Jobs at all, so this is a genuinely new
+# privilege, not already covered - kept as its own narrow Role rather than broadening that
+# ClusterRole, same reasoning as the credentials Secret's own Role above. get/watch alongside
+# list only because kubectl's own -o json get needs get, not because anything here watches.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver-jobs-read
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+  # Activity page: open a run's details (its pod and log tail) and remove finished runs.
+  # `delete` on Jobs can't be limited by resourceName (reconciler Job names are generated), so
+  # the receiver itself only ever deletes Jobs carrying the reconciler's own label and never a
+  # running one (delete_reconciler_runs()).
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver-jobs-read
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-webhook-receiver
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-webhook-receiver-jobs-read
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver
+  namespace: {{ .Release.Namespace }}
+data:
+  github_webhook_receiver.py: |
+{{ .Files.Get "scripts/ci-integrations/webhook-receiver/github_webhook_receiver.py" | indent 4 }}
+binaryData:
+  # Same icon itl.website and /setup's header use (ICON_URL in the script), but served as a
+  # local asset here instead of hotlinked - a browser's automatic /favicon.ico-style request
+  # for the tab icon shouldn't depend on itlusions.nl staying reachable, and a locally-served
+  # file also means no new egress rule is needed for it in this pod's otherwise-locked-down
+  # NetworkPolicy. Mounted at /scripts alongside the script itself - same ConfigMap, same
+  # volume, no new mount needed.
+  favicon.png: {{ .Files.Get "files/favicon.png" | b64enc }}
+---
+{{- $existingManagers := lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-ci-webhook-managers" .Release.Name) }}
+{{- if and .Values.ciWebhookReceiver.managers (not $existingManagers) }}
+# Seed only - a values.yaml-driven initial manager list for a zero-touch deploy (so there's no
+# "first visitor bootstraps in" step on a fresh cluster), rendered once via this `lookup` guard
+# and never again: the receiver's own /manage Managers section is the source of truth
+# afterward, so a later `helm upgrade` must never overwrite - let alone revert - changes made
+# through that GUI.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-ci-webhook-managers" .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+data:
+  managers.json: {{ .Values.ciWebhookReceiver.managers | toJson | quote }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ci-webhook-receiver
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ci-webhook-receiver
+      annotations:
+        # Must live here, on the POD TEMPLATE, not the Deployment's own metadata - only a pod
+        # template change triggers a new ReplicaSet/rollout. Confirmed live: with it on the
+        # Deployment's metadata instead, the script's ConfigMap updated correctly on every
+        # helm upgrade, but the running pod never restarted to remount it - 3 upgrades in a
+        # row left it serving the original script.
+        # Hashes the favicon's base64 form, not its raw bytes - concatenating raw binary
+        # through Go template string handling risks corrupting it on a non-UTF-8 byte
+        # sequence; base64 is guaranteed plain ASCII and is the exact form actually stored in
+        # binaryData below, so hashing it still changes whenever the real file does.
+        checksum/script: {{ printf "%s%s" (.Files.Get "scripts/ci-integrations/webhook-receiver/github_webhook_receiver.py") (.Files.Get "files/favicon.png" | b64enc) | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}-ci-webhook-receiver
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: kubectl-bin
+          image: alpine/kubectl:1.37.1
+          command: ["sh", "-c", "cp /usr/local/bin/kubectl /shared/kubectl"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+      containers:
+        - name: receiver
+          image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          command: ["sh", "-c", "export PATH=/shared:$PATH && python /scripts/github_webhook_receiver.py"]
+          ports:
+            - name: http
+              containerPort: {{ .Values.ciWebhookReceiver.port }}
+          env:
+            - name: PORT
+              value: {{ .Values.ciWebhookReceiver.port | quote }}
+            - name: CR_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: RELEASE_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: ALLOWED_ORGS
+              value: {{ .Values.ciWebhookReceiver.allowedOrgs | join "," | quote }}
+            - name: DEFAULT_AUTH_STRATEGY
+              value: {{ .Values.ciWebhookReceiver.defaultAuthStrategy | quote }}
+            - name: DEFAULT_TEAM_NAME
+              value: {{ .Values.ciWebhookReceiver.defaultTeamName | quote }}
+            - name: DEFAULT_SCOPE
+              value: {{ .Values.ciWebhookReceiver.defaultScope | quote }}
+            - name: SKIP_FORKS
+              value: {{ .Values.ciWebhookReceiver.skipForks | quote }}
+            - name: SKIP_ARCHIVED
+              value: {{ .Values.ciWebhookReceiver.skipArchived | quote }}
+            - name: CREDENTIALS_SECRET_NAME
+              value: {{ .Values.ciWebhookReceiver.githubApp.credentialsSecretName | quote }}
+            - name: CREDENTIALS_DIR
+              value: /var/run/secrets/github-app
+            - name: MANAGERS_CONFIGMAP_NAME
+              value: {{ printf "%s-ci-webhook-managers" .Release.Name | quote }}
+            - name: AUDIT_CONFIGMAP_NAME
+              value: {{ printf "%s-ci-webhook-audit" .Release.Name | quote }}
+            - name: MANIFEST_NAME
+              value: {{ .Values.ciWebhookReceiver.githubApp.manifestName | quote }}
+            - name: HOMEPAGE_URL
+              value: {{ .Values.ciWebhookReceiver.githubApp.homepageUrl | quote }}
+            - name: OWNER_ORG
+              value: {{ .Values.ciWebhookReceiver.githubApp.ownerOrg | quote }}
+            # Package discovery reads the Forgejo registry through the in-cluster Service (the
+            # NetworkPolicy only allows this, not the public hostname).
+            - name: FORGEJO_API_URL
+              value: {{ printf "http://%s-http.%s.svc.cluster.local:3000" .Release.Name .Release.Namespace | quote }}
+            - name: PUBLIC_BASE_URL
+              value: {{ printf "https://%s" .Values.ciWebhookReceiver.ingress.host | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: shared
+              mountPath: /shared
+            - name: github-app-credentials
+              mountPath: /var/run/secrets/github-app
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ .Release.Name }}-ci-webhook-receiver
+        - name: shared
+          emptyDir: {}
+        - name: github-app-credentials
+          # optional: true - this Secret doesn't exist yet before /setup's callback writes it
+          # on first run, and a missing-but-optional Secret volume mounts as an empty
+          # directory instead of blocking the pod from starting (confirmed Kubernetes
+          # behavior, not assumed) - read_credential()'s FileNotFoundError handling is what
+          # actually distinguishes "not configured yet" from a real error at request time.
+          secret:
+            secretName: {{ .Values.ciWebhookReceiver.githubApp.credentialsSecretName }}
+            optional: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: ci-webhook-receiver
+  ports:
+    - name: http
+      port: {{ .Values.ciWebhookReceiver.port }}
+      targetPort: http
+{{- end }}

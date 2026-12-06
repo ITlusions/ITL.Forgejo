@@ -1,4 +1,22 @@
 {{- if .Values.organizations }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-organizations
+data:
+  orgs.csv: |
+    {{- range .Values.organizations }}
+    {{ .name }}|{{ .fullName | default .name }}|{{ .visibility | default "private" }}
+    {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-ensure-organizations
+data:
+  ensure_organizations.sh: |
+{{ .Files.Get "scripts/core/ensure_organizations.sh" | indent 4 }}
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -22,34 +40,25 @@ spec:
             - name: creds
               mountPath: /var/run/secrets/creds
               readOnly: true
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              ADMIN_USER="$(cat /var/run/secrets/creds/username)"
-              ADMIN_PASS="$(cat /var/run/secrets/creds/password)"
-              BASE="http://{{ .Release.Name }}-http.{{ .Release.Namespace }}.svc.cluster.local:3000"
-              echo "waiting for forgejo API..."
-              for i in $(seq 1 30); do
-                if curl -sf -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/user" > /dev/null; then
-                  break
-                fi
-                sleep 5
-              done
-              {{- range .Values.organizations }}
-              echo "ensuring org {{ .name }}"
-              code=$(curl -s -o /dev/null -w "%{http_code}" -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/orgs/{{ .name }}")
-              if [ "$code" = "404" ]; then
-                curl -sf -u "$ADMIN_USER:$ADMIN_PASS" -X POST "$BASE/api/v1/orgs" \
-                  -H "Content-Type: application/json" \
-                  -d '{"username":"{{ .name }}","full_name":"{{ .fullName | default .name }}","visibility":"{{ .visibility | default "private" }}"}'
-                echo "  created"
-              else
-                echo "  already exists (HTTP $code), skipping"
-              fi
-              {{- end }}
+            - name: orgs-list
+              mountPath: /etc/organizations
+              readOnly: true
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+          command: ["/bin/sh", "/scripts/ensure_organizations.sh"]
+          env:
+            - name: FORGEJO_BASE_URL
+              value: {{ printf "http://%s-http.%s.svc.cluster.local:3000" .Release.Name .Release.Namespace | quote }}
       volumes:
         - name: creds
           secret:
             secretName: forgejo-admin-secret
+        - name: orgs-list
+          configMap:
+            name: {{ .Release.Name }}-organizations
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-ensure-organizations
+            defaultMode: 0755
 {{- end }}

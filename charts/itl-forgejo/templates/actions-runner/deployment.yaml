@@ -22,6 +22,15 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
+  name: {{ .Release.Name }}-register-and-run-runner
+  namespace: {{ .Values.actionsRunner.namespace }}
+data:
+  register_and_run_runner.sh: |
+{{ .Files.Get "scripts/actions-runner/register_and_run_runner.sh" | indent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
   name: {{ .Release.Name }}-actions-runner-config
   namespace: {{ .Values.actionsRunner.namespace }}
 data:
@@ -85,31 +94,16 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
-          command: ["sh", "-c"]
-          args:
-            - |
-              set -eu
-              echo "waiting for the dind sidecar..."
-              for i in $(seq 1 30); do
-                if wget -q -O /dev/null "http://localhost:2375/_ping" 2>/dev/null; then break; fi
-                sleep 2
-              done
-              GITEA_RUNNER_REGISTRATION_TOKEN="$(cat /var/run/secrets/creds/token)"
-              for i in $(seq 1 30); do
-                if forgejo-runner register --no-interactive --instance "$GITEA_INSTANCE_URL" \
-                     --token "$GITEA_RUNNER_REGISTRATION_TOKEN" --name "$GITEA_RUNNER_NAME" \
-                     --config /config/config.yaml; then
-                  break
-                fi
-                sleep 2
-              done
-              exec forgejo-runner daemon --config /config/config.yaml
+          command: ["sh", "/scripts/register_and_run_runner.sh"]
           volumeMounts:
             - name: config
               mountPath: /config
               readOnly: true
             - name: creds
               mountPath: /var/run/secrets/creds
+              readOnly: true
+            - name: script
+              mountPath: /scripts
               readOnly: true
           resources:
             {{- toYaml .Values.actionsRunner.resources | nindent 12 }}
@@ -122,4 +116,8 @@ spec:
         - name: creds
           secret:
             secretName: {{ .Release.Name }}-actions-runner-token
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-register-and-run-runner
+            defaultMode: 0755
 {{- end }}

@@ -1,0 +1,64 @@
+{{- if .Values.ciIntegrations }}
+# Sets the audience protocol mapper the Authorized Integration requires - see README.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-set-audience-mapper
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+data:
+  set_audience_mapper.py: |
+{{ .Files.Get "scripts/ci-integrations/values-list/shared/set_audience_mapper.py" | indent 4 }}
+{{- range .Values.ciIntegrations }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $.Release.Name }}-{{ .clientId }}-audience-mapper
+  namespace: {{ $.Values.ciIntegrationDefaults.keycloakNamespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "8"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak-audience-mapper-job
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: set-audience-mapper
+          image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          command: ["sh", "-c", "export AUDIENCE_CLAIM_VALUE=\"$(cat /audience/audience)\" ADMIN_CLIENT_ID=\"$(cat /var/run/secrets/creds/client-id)\" ADMIN_CLIENT_SECRET=\"$(cat /var/run/secrets/creds/client-secret)\" && exec python /scripts/set_audience_mapper.py"]
+          env:
+            - name: KEYCLOAK_URL
+              value: {{ $.Values.ciIntegrationDefaults.keycloakUrl | quote }}
+            - name: KEYCLOAK_REALM
+              value: {{ $.Values.ciIntegrationDefaults.realm | quote }}
+            - name: TARGET_CLIENT_ID
+              value: {{ .clientId | quote }}
+            - name: SOURCE_CREATOR
+              value: {{ printf "helm:%s/ciIntegrations/%s" $.Release.Name .clientId | quote }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: audience
+              mountPath: /audience
+              readOnly: true
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: {{ $.Release.Name }}-set-audience-mapper
+        - name: audience
+          configMap:
+            name: {{ $.Release.Name }}-{{ .clientId }}-audience
+        - name: creds
+          secret:
+            secretName: {{ $.Values.ciIntegrationDefaults.adminSecretName }}
+{{- end }}
+{{- end }}

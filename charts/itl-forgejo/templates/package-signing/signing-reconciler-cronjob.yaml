@@ -6,7 +6,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   sign_packages.py: |
-{{ .Files.Get "files/sign_packages.py" | indent 4 }}
+{{ .Files.Get "scripts/package-signing/sign_packages.py" | indent 4 }}
 ---
 # cosign's own key-pair generation isn't used here - the private key comes entirely from
 # cert-manager's Certificate output (leaf-cert.yaml), never generated or touched by this Job.

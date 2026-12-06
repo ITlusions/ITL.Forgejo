@@ -1,0 +1,208 @@
+{{- if and .Values.ciWebhookReceiver.enabled .Values.ciWebhookReceiver.ingress.enabled .Values.ciWebhookReceiver.setupAuth.enabled }}
+# Gates /setup behind real Keycloak SSO (GitHub IdP broker already configured in the realm -
+# login goes browser -> Keycloak -> "Login with GitHub" -> back) instead of either a shared
+# static credential or requiring kubectl port-forward. Mirrors this cluster's own
+# svid-demo/svid-toggle-demo-authgw pattern exactly (oauth2-proxy + Traefik forwardAuth/errors
+# middlewares) rather than inventing a new shape - see README.md.
+#
+# Reuses the SAME generate-or-keep-via-lookup pattern every other Keycloak client secret in
+# this chart already uses (e.g. values-list/shared/keycloak-client.yaml) - never rotates on a
+# later helm upgrade.
+{{- $d := .Values.ciIntegrationDefaults }}
+{{- $clientId := .Values.ciWebhookReceiver.setupAuth.clientId }}
+{{- $existingClientSecret := lookup "v1" "Secret" $d.keycloakNamespace (printf "%s-client-secret" $clientId) }}
+{{- $clientSecret := "" }}
+{{- if $existingClientSecret }}
+{{- $clientSecret = index $existingClientSecret.data "client-secret" }}
+{{- else }}
+{{- $clientSecret = randAlphaNum 32 | b64enc }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $clientId }}-client-secret
+  namespace: {{ $d.keycloakNamespace }}
+  labels:
+    app.kubernetes.io/name: forgejo
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    # Required for the Operator to adopt a pre-existing secret instead of reporting it missing
+    # (confirmed live: without this, the KeycloakOIDCClient sat in HasErrors with "Secret ...
+    # not found with operator.keycloak.org/kind=KeycloakOIDCClient label" even though the
+    # Secret existed).
+    operator.keycloak.org/kind: KeycloakOIDCClient
+data:
+  client-secret: {{ $clientSecret }}
+---
+# A second copy of the SAME value, in this release's own namespace - oauth2-proxy runs here,
+# not in the Keycloak namespace, and a Pod's secretKeyRef cannot cross namespaces (confirmed
+# live: "secret ... not found" with CreateContainerConfigError, even though the Secret above
+# exists - just in the wrong namespace for this pod to read). Rendered from the same
+# $clientSecret in one template pass, not copied at runtime - no separate sync step needed.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $clientId }}-client-secret
+  namespace: {{ .Release.Namespace }}
+data:
+  client-secret: {{ $clientSecret }}
+---
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {{ $clientId }}
+  namespace: {{ $d.keycloakNamespace }}
+  labels:
+    app.kubernetes.io/name: forgejo
+spec:
+  keycloakCRName: {{ $d.keycloakCRName }}
+  realm: {{ $d.realm }}
+  client:
+    displayName: "CI webhook receiver /setup"
+    description: "Gates the ci-integrations webhook receiver's one-time GitHub App bootstrap page"
+    enabled: true
+    loginFlows: ["STANDARD"]
+    redirectUris:
+      - {{ printf "https://%s/oauth2/callback" .Values.ciWebhookReceiver.ingress.host | quote }}
+    auth:
+      method: client-secret
+      secretRef:
+        name: {{ $clientId }}-client-secret
+        key: client-secret
+---
+{{- $existingCookieSecret := lookup "v1" "Secret" .Release.Namespace (printf "%s-ci-webhook-setup-cookie" .Release.Name) }}
+{{- $cookieSecret := "" }}
+{{- if $existingCookieSecret }}
+{{- $cookieSecret = index $existingCookieSecret.data "cookie-secret" }}
+{{- else }}
+{{- $cookieSecret = randAlphaNum 32 | b64enc }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-setup-cookie
+  namespace: {{ .Release.Namespace }}
+data:
+  cookie-secret: {{ $cookieSecret }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-setup-authgw
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ci-webhook-setup-authgw
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ci-webhook-setup-authgw
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.5
+          args:
+            - --http-address=0.0.0.0:4180
+            - --upstream=static://202
+            - --provider=keycloak-oidc
+            - {{ printf "--oidc-issuer-url=%s/realms/%s" $d.keycloakUrl $d.realm }}
+            - --email-domain=*
+            - --cookie-secure=true
+            - --pass-access-token=true
+            - --set-xauthrequest=true
+            - --reverse-proxy=true
+            # Without this, oauth2-proxy trusts X-Forwarded-* from ANY source IP (0.0.0.0/0,
+            # ::/0 - confirmed live warning on first deploy). Scoped to the cluster's own Pod
+            # CIDR instead of Traefik's own pod IP specifically, since that IP isn't stable -
+            # safe here because this pod's NetworkPolicy already restricts inbound to the
+            # traefik namespace/pod only, so nothing else in that CIDR can actually reach it
+            # to spoof these headers in the first place.
+            - {{ printf "--trusted-proxy-ip=%s" .Values.ciWebhookReceiver.setupAuth.trustedProxyCIDR }}
+            # PKCE (RFC 7636) - the Keycloak client already supports it (oauth2-proxy's own
+            # discovery confirmed "plain"/"S256" available); this just turns it on instead of
+            # leaving it as a logged-but-unused capability.
+            - --code-challenge-method=S256
+            - {{ printf "--redirect-url=https://%s/oauth2/callback" .Values.ciWebhookReceiver.ingress.host }}
+          env:
+            - name: OAUTH2_PROXY_CLIENT_ID
+              value: {{ $clientId | quote }}
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $clientId }}-client-secret
+                  key: client-secret
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-ci-webhook-setup-cookie
+                  key: cookie-secret
+          ports:
+            - name: http
+              containerPort: 4180
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-setup-authgw
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: ci-webhook-setup-authgw
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http
+---
+# The actual gate: forwardAuth asks the authgw "is this request authenticated?" on every hit
+# to /setup; errors handles the "no" case by sending the browser to oauth2-proxy's own
+# /oauth2/start (which redirects into Keycloak -> GitHub and back) instead of a bare 401/403.
+# Same two-middleware split as svid-demo's demo-oidc-redirect/svid-toggle-demo-oidc-auth.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-setup-oidc-auth
+  namespace: {{ .Release.Namespace }}
+spec:
+  forwardAuth:
+    address: {{ printf "http://%s-ci-webhook-setup-authgw.%s.svc.cluster.local:4180/oauth2/auth" .Release.Name .Release.Namespace }}
+    trustForwardHeader: true
+    authResponseHeaders:
+      - X-Auth-Request-User
+      - X-Auth-Request-Email
+      - Authorization
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-setup-oidc-redirect
+  namespace: {{ .Release.Namespace }}
+spec:
+  errors:
+    status: ["401-403"]
+    # Points at this receiver's own /login-redirect (not oauth2-proxy's /oauth2/start
+    # directly) - Traefik's `errors` middleware shows whatever that service returns VERBATIM,
+    # keeping the original 401/403 status rather than passing through a real 3xx, so a plain
+    # oauth2-proxy redirect landed the visitor on Go's raw, unstyled "<a href>Found</a>." stub
+    # with no auto-navigation at all (confirmed live - the browser never followed it, the
+    # visitor had to click the bare link by hand). /login-redirect instead renders a branded
+    # splash page that auto-redirects into the real /oauth2/start after a few seconds -
+    # oauth2-proxy itself still does the actual OIDC/PKCE work unchanged, this only replaces
+    # the ugly waiting screen in front of it.
+    query: "/login-redirect?rd={url}"
+    service:
+      name: {{ .Release.Name }}-ci-webhook-receiver
+      port: {{ .Values.ciWebhookReceiver.port }}
+{{- end }}

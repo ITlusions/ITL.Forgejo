@@ -18,7 +18,7 @@ metadata:
   namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
 data:
   set_packages_read_scope.py: |
-{{ .Files.Get "files/set_packages_read_scope.py" | indent 4 }}
+{{ .Files.Get "scripts/set_packages_read_scope.py" | indent 4 }}
 ---
 apiVersion: batch/v1
 kind: Job

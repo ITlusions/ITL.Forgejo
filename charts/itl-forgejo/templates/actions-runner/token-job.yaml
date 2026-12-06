@@ -4,6 +4,15 @@
 # not POST, despite "generating" something). This token is reusable across any number of
 # runner registrations until an admin invalidates it - idempotent: skips the API call
 # entirely if the Secret already exists, same pattern as this chart's other bootstrap Jobs.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-fetch-runner-registration-token
+  namespace: {{ .Release.Namespace }}
+data:
+  fetch_runner_registration_token.sh: |
+{{ .Files.Get "scripts/actions-runner/fetch_runner_registration_token.sh" | indent 4 }}
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -25,36 +34,22 @@ spec:
       containers:
         - name: fetch-token
           image: curlimages/curl:8.10.1@sha256:d9b4541e214bcd85196d6e92e2753ac6d0ea699f0af5741f8c6cccbfcf00ef4b
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              export PATH="/shared:$PATH"
-              ADMIN_USER="$(cat /var/run/secrets/creds/username)"
-              ADMIN_PASS="$(cat /var/run/secrets/creds/password)"
-              if kubectl get secret {{ .Release.Name }}-actions-runner-token -n {{ .Values.actionsRunner.namespace }} >/dev/null 2>&1; then
-                echo "registration token Secret already exists, skipping"
-                exit 0
-              fi
-              BASE="http://{{ .Release.Name }}-http.{{ .Release.Namespace }}.svc.cluster.local:3000"
-              for i in $(seq 1 30); do
-                if curl -sf -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/user" > /dev/null; then break; fi
-                sleep 5
-              done
-              TOKEN=$(curl -sf -u "$ADMIN_USER:$ADMIN_PASS" "$BASE/api/v1/admin/runners/registration-token" \
-                | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
-              if [ -z "$TOKEN" ]; then
-                echo "could not parse registration token from API response" >&2
-                exit 1
-              fi
-              kubectl create secret generic {{ .Release.Name }}-actions-runner-token \
-                -n {{ .Values.actionsRunner.namespace }} --from-literal=token="$TOKEN"
-              echo "stored registration token"
+          command: ["/bin/sh", "/scripts/fetch_runner_registration_token.sh"]
+          env:
+            - name: SECRET_NAME
+              value: {{ printf "%s-actions-runner-token" .Release.Name | quote }}
+            - name: RUNNER_NAMESPACE
+              value: {{ .Values.actionsRunner.namespace | quote }}
+            - name: FORGEJO_BASE_URL
+              value: {{ printf "http://%s-http.%s.svc.cluster.local:3000" .Release.Name .Release.Namespace | quote }}
           volumeMounts:
             - name: shared
               mountPath: /shared
             - name: creds
               mountPath: /var/run/secrets/creds
+              readOnly: true
+            - name: script
+              mountPath: /scripts
               readOnly: true
       # curlimages/curl has no kubectl - reuse the same initContainer-copies-a-binary trick as
       # the CI-integration reconciler (ci-integration-reconciler-cronjob.yaml) instead of a
@@ -72,4 +67,8 @@ spec:
         - name: creds
           secret:
             secretName: forgejo-admin-secret
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-fetch-runner-registration-token
+            defaultMode: 0755
 {{- end }}
