@@ -34,7 +34,7 @@ LABEL org.opencontainers.image.title="ci-portal" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}"
 
-RUN apk add --no-cache "python3~=3.12" \
+RUN apk add --no-cache "python3~=3.12" ca-certificates-bundle \
     && apk del --no-cache apk-tools 2>/dev/null || true \
     && adduser -D -H -u 10001 -s /sbin/nologin portal
 
