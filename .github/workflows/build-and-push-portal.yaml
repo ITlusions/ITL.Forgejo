@@ -5,7 +5,7 @@ name: CI Portal
 #   develop push     -> same, plus push a dev tag, e.g. 0.1.2-develop.7-abc1234
 #   main push        -> push 0.1.3, auto-tag v0.1.3, retag the image to v0.1.3, GitHub release
 # Everything is a shared workflow from ITlusions/ITL.Github; the registry login is GitHub OIDC.
-# The audience below is the itl-forgejo-ci CIIntegration's write audience. It is not a secret.
+# FORGEJO_OIDC_AUDIENCE (repository variable) is the itl-forgejo-ci CIIntegration's write audience. Not a secret.
 on:
   push:
     branches: [develop, main, "feature/**", "release/**", "hotfix/**"]
@@ -35,7 +35,7 @@ jobs:
       version: ${{ needs.detect-version.outputs.image-tag }}
       push: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
       registry: git.itlusions.com
-      forgejo-oidc-audience: u:28:6fe6c347-c52d-4d74-8725-72ce13f3b833
+      forgejo-oidc-audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
 
   auto-tag:
     needs: ci
@@ -50,7 +50,7 @@ jobs:
       target-image: git.itlusions.com/itlusions/ci-portal
       target-tag: ${{ needs.auto-tag.outputs.tag }}
       registry: git.itlusions.com
-      forgejo-oidc-audience: u:28:6fe6c347-c52d-4d74-8725-72ce13f3b833
+      forgejo-oidc-audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
 
   release:
     needs: [docker, auto-tag]
@@ -58,4 +58,5 @@ jobs:
     with:
       tag: ${{ needs.auto-tag.outputs.tag }}
       generate-release-notes: true
+
 
