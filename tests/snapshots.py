@@ -33,10 +33,17 @@ def _test_id() -> str:
     return os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" ", 1)[0]
 
 
+_STORES: dict[str, dict] = {}
+
+
 class Snapshots:
     def __init__(self, area: str):
         self.path = DIRECTORY / f"{area}.json"
-        self.data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        # One copy per area, shared by every module that names it: separate copies would overwrite each
+        # other's updates when the file is regenerated.
+        if area not in _STORES:
+            _STORES[area] = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        self.data = _STORES[area]
         self._calls: dict[str, int] = {}
 
     def _key(self) -> str:

@@ -35,7 +35,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: portal
-          image: "{{ default "git.itlusions.com/itlusions/ci-portal" $image.repository }}:{{ default "v0.2.0" $image.tag }}"
+          image: "{{ default "git.itlusions.com/itlusions/ci-portal" $image.repository }}:{{ default "v0.2.1" $image.tag }}"
           imagePullPolicy: {{ default "IfNotPresent" $image.pullPolicy }}
           # The image listens on 8080 (gunicorn is started with that fixed address).
           ports:

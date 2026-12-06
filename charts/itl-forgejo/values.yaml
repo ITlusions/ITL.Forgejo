@@ -674,7 +674,7 @@ ciWebhookReceiver:
   # changing their values. The image listens on 8080.
   image:
     repository: git.itlusions.com/itlusions/ci-portal
-    tag: v0.2.0
+    tag: v0.2.1
     pullPolicy: IfNotPresent
   # The registry rejects the nodes' anonymous token requests (401), so the pod pulls with the Secret that
   # imagePullCredential writes into this namespace.
