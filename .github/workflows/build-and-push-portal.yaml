@@ -19,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
+  actions: read    # the shared release workflow reads run artifacts
   contents: write  # tag and release on main
   id-token: write  # GitHub OIDC token for the Forgejo registry
 
@@ -58,6 +59,7 @@ jobs:
     with:
       tag: ${{ needs.auto-tag.outputs.tag }}
       generate-release-notes: true
+
 
 
 
