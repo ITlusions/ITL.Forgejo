@@ -15,7 +15,7 @@ for _name in ("pwa-icon-192.png", "pwa-icon-512.png", "pwa-icon-maskable-512.png
         f"/{_name}", endpoint="pwa_" + _name.replace(".", "_").replace("-", "_"), view_func=lambda path=f"/{_name}": public.pwa_file(path)
     )
 
-# The legacy receiver answered every unknown path, and every known path hit with the wrong
+# Every unknown path, and every known path hit with the wrong
 # method, with the same plain 404.
 bp.app_errorhandler(404)(public.not_found)
 bp.app_errorhandler(405)(public.not_found)

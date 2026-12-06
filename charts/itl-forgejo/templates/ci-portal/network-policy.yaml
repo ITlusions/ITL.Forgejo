@@ -12,12 +12,12 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ .Release.Name }}-ci-webhook-receiver-default-deny
+  name: {{ .Release.Name }}-ci-portal-default-deny
   namespace: {{ .Release.Namespace }}
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: ci-webhook-receiver
+      app.kubernetes.io/name: ci-portal
   policyTypes:
     - Ingress
     - Egress
@@ -25,12 +25,12 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ .Release.Name }}-ci-webhook-receiver-allow-dns
+  name: {{ .Release.Name }}-ci-portal-allow-dns
   namespace: {{ .Release.Namespace }}
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: ci-webhook-receiver
+      app.kubernetes.io/name: ci-portal
   policyTypes:
     - Egress
   egress:
@@ -54,12 +54,12 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ .Release.Name }}-ci-webhook-receiver-allow-traefik-ingress
+  name: {{ .Release.Name }}-ci-portal-allow-traefik-ingress
   namespace: {{ .Release.Namespace }}
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: ci-webhook-receiver
+      app.kubernetes.io/name: ci-portal
   policyTypes:
     - Ingress
   ingress:
@@ -78,12 +78,12 @@ spec:
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: {{ .Release.Name }}-ci-webhook-receiver-allow-apiserver
+  name: {{ .Release.Name }}-ci-portal-allow-apiserver
   namespace: {{ .Release.Namespace }}
 spec:
   endpointSelector:
     matchLabels:
-      app.kubernetes.io/name: ci-webhook-receiver
+      app.kubernetes.io/name: ci-portal
   egress:
     - toEntities:
         - kube-apiserver
@@ -130,7 +130,7 @@ spec:
 {{- if and .Values.ciWebhookReceiver.ingress.enabled .Values.ciWebhookReceiver.setupAuth.enabled }}
 ---
 # Same lockdown for the oauth2-proxy sidecar-ish Deployment (setup-auth.yaml) gating /setup -
-# it's a second, independent pod, not covered by any of the ci-webhook-receiver-* policies
+# it's a second, independent pod, not covered by any of the ci-portal-* policies
 # above, and gets hit directly by Traefik for both the forwardAuth check and the real
 # /oauth2/* traffic.
 apiVersion: networking.k8s.io/v1
@@ -208,7 +208,7 @@ spec:
       app.kubernetes.io/name: ci-webhook-setup-authgw
   egress:
     # Required for the toFQDNs rule below to resolve anything at all - see the matching
-    # comment on ci-webhook-receiver-allow-apiserver's own DNS block for why.
+    # comment on ci-portal-allow-apiserver's own DNS block for why.
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: kube-system

@@ -1,4 +1,3 @@
-from ops.harness import client, worlds
+from ops.harness import client, world
 
-__all__ = ["client", "worlds"]
-
+__all__ = ["client", "world"]

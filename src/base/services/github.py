@@ -1,6 +1,6 @@
 """GitHub App access: app JWT, installation tokens, org/team/repo lookups, webhook deliveries, App manifest flow.
 
-Behaviour matches the legacy receiver; the App JWT is signed with PyJWT and Secrets go through the Kubernetes client.
+the App JWT is signed with PyJWT and Secrets go through the Kubernetes client.
 """
 
 import calendar

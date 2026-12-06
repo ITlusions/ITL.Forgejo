@@ -1,15 +1,14 @@
-"""Catalog page: golden comparison with the legacy renderer plus the new owner behaviour."""
+"""Catalog page: stored-reference comparison plus the new owner behaviour."""
 
-import htmlcmp
 import pytest
 
 from .support import (
     HEADERS,
-    legacy_get,
     normalize_quotes,
     row,
     scan_data,
     set_scan,
+    snap,
     typical_rows,
 )
 
@@ -31,16 +30,14 @@ QUERIES = ["", "?type=helm", "?status=source-only", "?q=forgejo", "?q=nothing-ma
 
 @pytest.mark.parametrize("name", CASES)
 @pytest.mark.parametrize("query", QUERIES)
-def test_catalog_page_matches_legacy(monkeypatch, lm, client, name, query):
+def test_catalog_page_matches_reference(monkeypatch, client, name, query):
     case = CASES[name]
-    set_scan(monkeypatch, lm, case["data"], case.get("running", False), case.get("done", 0), case.get("total", 0))
+    set_scan(monkeypatch, case["data"], case.get("running", False), case.get("done", 0), case.get("total", 0))
     path = "/manage/packages" + query
-    legacy_status, legacy_body = legacy_get(lm, path)
     response = client.get(path, headers=HEADERS)
-    assert response.status_code == legacy_status == 200
+    assert response.status_code == 200
     new_body = response.get_data(as_text=True)
-    assert htmlcmp.same(normalize_quotes(legacy_body), normalize_quotes(new_body)), \
-        htmlcmp.first_difference(normalize_quotes(legacy_body), normalize_quotes(new_body))
+    snap.check(normalize_quotes(new_body), html=True)
 
 
 def test_catalog_requires_identity(client):
@@ -61,15 +58,15 @@ def two_owner_rows():
             row("pypi", "lib", "source-only", owner="Other", repo="Other/lib", path="pyproject.toml", source=True)]
 
 
-def test_single_owner_hides_owner_column_and_chips(monkeypatch, lm, client):
-    set_scan(monkeypatch, lm, scan_data(typical_rows()))
+def test_single_owner_hides_owner_column_and_chips(monkeypatch, client):
+    set_scan(monkeypatch, scan_data(typical_rows()))
     body = client.get("/manage/packages", headers=HEADERS).get_data(as_text=True)
     assert "<th>Owner</th>" not in body and "All owners" not in body
     assert "&owner=" not in body
 
 
-def test_multi_owner_shows_column_chips_and_filters(monkeypatch, lm, client):
-    set_scan(monkeypatch, lm, scan_data(two_owner_rows()))
+def test_multi_owner_shows_column_chips_and_filters(monkeypatch, client):
+    set_scan(monkeypatch, scan_data(two_owner_rows()))
     body = client.get("/manage/packages", headers=HEADERS).get_data(as_text=True)
     assert "<th>Owner</th>" in body and "All owners" in body
     assert 'href="/manage/packages?owner=Other"' in body and "3 of 3 packages" in body
@@ -84,7 +81,7 @@ def test_multi_owner_shows_column_chips_and_filters(monkeypatch, lm, client):
     assert 'href="/manage/packages?type=helm"' in filtered
 
 
-def test_multi_owner_empty_table_colspan(monkeypatch, lm, client):
-    set_scan(monkeypatch, lm, scan_data(two_owner_rows()))
+def test_multi_owner_empty_table_colspan(monkeypatch, client):
+    set_scan(monkeypatch, scan_data(two_owner_rows()))
     body = client.get("/manage/packages?q=zzz", headers=HEADERS).get_data(as_text=True)
     assert 'colspan="9"' in body

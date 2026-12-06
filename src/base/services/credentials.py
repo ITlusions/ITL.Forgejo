@@ -1,6 +1,6 @@
 """Credentials the GitHub App /setup flow stores in a mounted Secret volume.
 
-Ported verbatim from the legacy single-file receiver; the logic is unchanged.
+Read fresh on every call: a mounted Secret volume updates in place.
 """
 
 import os

@@ -45,7 +45,7 @@ def activity_run():
     identity = require_manager()
     if isinstance(identity, Response):
         return identity
-    # The legacy router only matched "/manage/activity/run?", so the bare path was a plain 404.
+    # Only "/manage/activity/run?..." is a page; the bare path is a plain 404.
     if not request.query_string:
         return respond(404, "not found")
     name = request.args.get("name", "")

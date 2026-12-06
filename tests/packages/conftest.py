@@ -1,6 +1,6 @@
 """Fixtures live in support.py next to the helpers they use."""
 
-from .support import client, lm
+from .support import client
 
-__all__ = ["client", "lm"]
+__all__ = ["client"]
 

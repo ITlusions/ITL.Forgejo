@@ -1,14 +1,14 @@
-import json
 import re
 
-import htmlcmp
-import legacy
 import pytest
+from snapshots import Snapshots
 
 from base import layout
 from base.app import create_app
 from base.config import settings
 from base.services import credentials
+
+snap = Snapshots("public")
 
 
 @pytest.fixture
@@ -52,12 +52,12 @@ def test_pwa_icons(client, path):
     assert response.data[:4] == b"\x89PNG"
 
 
-def test_pwa_manifest_matches_legacy(client):
+def test_pwa_manifest_matches_reference(client):
     response = client.get("/manifest.webmanifest")
     assert response.status_code == 200
     assert response.mimetype == "application/manifest+json"
     assert response.headers["Cache-Control"] == "public, max-age=3600"
-    assert response.get_data(as_text=True) == json.dumps(legacy.load().PWA_MANIFEST, indent=2)
+    snap.check(response.get_data(as_text=True))
 
 
 def test_missing_image_is_404(client, monkeypatch, tmp_path):
@@ -65,35 +65,6 @@ def test_missing_image_is_404(client, monkeypatch, tmp_path):
     monkeypatch.setattr(public, "IMAGE_DIR", tmp_path)
     assert client.get("/favicon.png").status_code == 404
     assert client.get("/pwa-icon-192.png").get_data(as_text=True) == "not found"
-
-
-_fake_class = None
-
-
-def FakeHandler(path, headers=None):
-    """A legacy Handler that records its response instead of writing to a socket."""
-    global _fake_class
-    if _fake_class is None:
-        class Fake(legacy.load().Handler):
-            def __init__(self, path, headers):
-                self.path = path
-                self.headers = headers or {"X-Auth-Request-Email": "manager@example.test"}
-                self.out = None
-
-            def _respond(self, status, message, content_type="text/plain"):
-                self.out = (status, message)
-        _fake_class = Fake
-    return _fake_class(path, headers)
-
-def legacy_get(path, monkeypatch, configured):
-    mod = legacy.load()
-    monkeypatch.setattr(mod, "github_app_configured", lambda: configured)
-    monkeypatch.setattr(mod, "read_credential", lambda key: {"app_id": "6078637"}.get(key))
-    monkeypatch.setattr(mod, "resolve_org_ids", lambda orgs: {})
-    monkeypatch.setattr(mod, "read_managers", lambda: ["manager@example.test"])
-    handler = FakeHandler(path)
-    handler.do_GET()
-    return handler.out
 
 
 def stub_new(monkeypatch, configured):
@@ -105,25 +76,23 @@ def stub_new(monkeypatch, configured):
 
 
 @pytest.mark.parametrize("configured", [True, False])
-def test_landing_page_matches_legacy(client, monkeypatch, configured):
-    status, expected = legacy_get("/", monkeypatch, configured)
+def test_landing_page_matches_reference(client, monkeypatch, configured):
     stub_new(monkeypatch, configured)
     response = client.get("/")
-    assert response.status_code == status
-    assert htmlcmp.same(expected, response.get_data(as_text=True)), htmlcmp.first_difference(
-        expected, response.get_data(as_text=True))
-    assert ("GitHub App setup" in expected) == configured
+    body = response.get_data(as_text=True)
+    snap.check(response.status_code)
+    snap.check(body, html=True)
+    assert ("GitHub App setup" in body) == configured
 
 
 @pytest.mark.parametrize("rd", ["", "?rd=%2Fmanage%2Factivity", "?rd=https%3A%2F%2Fx.example%2Fa%3Fb%3D1%26c%3D2",
                                 "?other=1&rd=%22quote%22"])
-def test_login_redirect_matches_legacy(client, monkeypatch, rd):
+def test_login_redirect_matches_reference(client, monkeypatch, rd):
     path = "/login-redirect" + rd
-    status, expected = legacy_get(path, monkeypatch, True)
+    stub_new(monkeypatch, True)
     response = client.get(path)
-    assert response.status_code == status == 200
-    assert htmlcmp.same(expected, response.get_data(as_text=True)), htmlcmp.first_difference(
-        expected, response.get_data(as_text=True))
+    snap.check(response.status_code)
+    snap.check(response.get_data(as_text=True), html=True)
 
 
 def test_login_redirect_cannot_close_script(client):

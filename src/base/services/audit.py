@@ -1,6 +1,6 @@
 """Audit trail kept in a ConfigMap.
 
-Behaviour matches the legacy receiver; reads and writes go through the Kubernetes client.
+reads and writes go through the Kubernetes client.
 """
 
 import json
@@ -39,7 +39,7 @@ def read_audit() -> list:
         return []
     try:
         cm = kube.get_kube().get_configmap(RELEASE_NAMESPACE, AUDIT_CONFIGMAP_NAME)
-    except Exception:  # noqa: BLE001 - legacy parity: an unreadable trail shows as empty
+    except Exception:  # noqa: BLE001 - keeps the original behaviour: an unreadable trail shows as empty
         return []
     return _entries_of(cm)
 

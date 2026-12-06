@@ -20,9 +20,9 @@ What it gives you:
 
 | Path | What it is |
 |---|---|
-| `charts/itl-forgejo/` | Wrapper Helm chart over the official `forgejo-helm` chart (v17.3.3, OCI dependency): values, ingress, CNPG, Redis, reconcilers, the legacy receiver |
+| `charts/itl-forgejo/` | Wrapper Helm chart over the official `forgejo-helm` chart (v17.3.3, OCI dependency): values, ingress, CNPG, Redis, reconcilers, the CI portal Deployment (`templates/ci-portal/`) |
 | `src/` | The CI onboarding portal: a Flask app (`base/` with `routers`, `views`, `services`, `templates`, `assets`), laid out like `itl.website` |
-| `tests/` | Pytest suite for the portal, including golden tests that compare against the legacy receiver's HTML |
+| `tests/` | Pytest suite for the portal, including reference tests that pin the rendered pages (`tests/snapshots/`) |
 | `Dockerfile`, `requirements*.txt` | Alpine image of the portal, one gunicorn worker with threads, non-root |
 | `.github/workflows/` | `build-and-push-portal.yaml`, a thin caller of the shared workflows in `ITlusions/ITL.Github` |
 | `crds/` | The `CIIntegration` custom resource definition |
@@ -30,9 +30,9 @@ What it gives you:
 
 ## The CI portal
 
-`src/` replaces the single-file stdlib receiver that still ships in the chart
-(`charts/itl-forgejo/scripts/ci-integrations/webhook-receiver/`). Same URLs and same behaviour, now
-tested and built as its own image. The Kubernetes calls use the official client (no `kubectl`).
+`src/` is the portal behind `control.git.itlusions.com`: the GitHub App webhook and `/setup` wizard, and the `/manage`
+pages. It is tested, built as its own image and deployed by `templates/ci-portal/`. The Kubernetes calls use the
+official client (no `kubectl`).
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
@@ -42,8 +42,8 @@ python -m ruff check src tests && python -m pyflakes src tests
 docker build -t ci-portal .
 ```
 
-The legacy receiver stays in the chart until the new image has run in the cluster. Details on the
-pipeline and the Forgejo registry login are in [`docs/ci-portal-publishing.md`](docs/ci-portal-publishing.md).
+The chart deploys the published image from `templates/ci-portal/` (see [`docs/7-ci-portal/`](docs/7-ci-portal/7.1-overview.md)).
+Details on the pipeline and the Forgejo registry login are in [`docs/ci-portal-publishing.md`](docs/ci-portal-publishing.md).
 
 ## Branching, versions and releases
 
@@ -79,6 +79,7 @@ Deeper write-ups live in [`docs/`](docs/README.md), numbered by topic:
   strategies for narrowing it.
 - [`docs/6-image-pull/`](docs/6-image-pull/6.1-oidc-strategy.md) - pulling images from the registry
   without a static pull secret.
+- [`docs/7-ci-portal/`](docs/7-ci-portal/7.1-overview.md) - the portal, its Helm resources and how a new image is deployed.
 - [`docs/ci-portal-publishing.md`](docs/ci-portal-publishing.md) - how the portal image is built and
   published, and the branching rules.
 - [`docs/package-signing-verification.md`](docs/package-signing-verification.md) - signing and

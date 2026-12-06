@@ -1,7 +1,7 @@
 """Template plumbing shared by the /manage pages of this area.
 
 The layout helpers return finished HTML strings. Jinja autoescape would escape them again, so they are
-wrapped in ``Markup`` here and handed to every template as plain callables. Strings that the legacy
+wrapped in ``Markup`` here and handed to every template as plain callables. Strings that the first version
 receiver did not escape (``_account_url``) stay unescaped on purpose, to keep the output identical.
 """
 
@@ -35,13 +35,13 @@ def render(template: str, **context) -> str:
 
 
 def display_name(identity: str) -> str:
-    """Greeting name. The legacy receiver falls back to the local part of the email, unlike the
+    """Greeting name. Falls back to the local part of the email, unlike the
     shared ``portal.display_name`` which returns the whole identity."""
     preferred = (request.headers.get("X-Auth-Request-Preferred-Username") or "").strip()
     return preferred or identity.split("@", 1)[0]
 
 
 def query_params() -> dict:
-    """First value per key, exactly how the legacy do_GET parsed the query string (blank values dropped)."""
+    """First value per key, exactly how the first version parsed the query string (blank values dropped)."""
     parsed = urllib.parse.parse_qs(request.query_string.decode("utf-8", "replace"))
     return {key: values[0] for key, values in parsed.items()}

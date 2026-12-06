@@ -203,6 +203,6 @@ spec:
     # the ugly waiting screen in front of it.
     query: "/login-redirect?rd={url}"
     service:
-      name: {{ .Release.Name }}-ci-webhook-receiver
+      name: {{ .Release.Name }}-ci-portal
       port: {{ .Values.ciWebhookReceiver.port }}
 {{- end }}
