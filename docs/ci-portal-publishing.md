@@ -26,7 +26,8 @@ Used from ITL.Github: `_managed-detect-version`, `_managed-ci-docker` (now also 
 login is the new composite action `forgejo-oidc-login`. The `ci` and `docker` jobs are pinned to ITL.Github `v0.2.40`, the first release with these inputs.
 
 The shared detect-version workflow treats only the branch `main` as a release, so this repo's
-release branch must be called `main` (it is `master` today).
+release branch is `main`.
+
 
 
 
