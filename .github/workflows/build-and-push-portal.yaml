@@ -37,6 +37,9 @@ jobs:
       push: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
       registry: git.itlusions.com
       forgejo-oidc-audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
+      build-args: |
+        VERSION=${{ needs.detect-version.outputs.image-tag }}
+        VCS_REF=${{ github.sha }}
 
   auto-tag:
     needs: ci
@@ -59,6 +62,7 @@ jobs:
     with:
       tag: ${{ needs.auto-tag.outputs.tag }}
       generate-release-notes: true
+
 
 
 

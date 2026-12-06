@@ -32,3 +32,28 @@ release branch is `main`.
 
 
 
+
+## Version and base version
+
+The image version comes from the shared `_managed-detect-version` workflow, the release tag from `_managed-auto-tag`.
+Both honour the optional base version in `.metadata.json`:
+
+- `baseversion` higher than the latest release: the base wins and is used as it stands.
+- No usable base (file, key or value missing or invalid): never an error. The latest release decides.
+- No release either: the version starts at `0.1.0`.
+
+The version and commit are passed to the image as build arguments (`VERSION`, `VCS_REF`). They become the OCI labels
+`org.opencontainers.image.version` and `.revision`, the environment variables `APP_VERSION` and `APP_REVISION`, the
+portal footer, and the in-cluster endpoint `/version`. A local `docker build` without arguments reports `dev`.
+
+## Reproducible builds
+
+The base image is pinned by digest and the Python dependencies by `requirements.lock` (exact versions and hashes,
+installed with `--require-hashes`). After changing `requirements.txt`, regenerate the lock on the same Alpine and Python
+as the image:
+
+```bash
+docker run --rm -v "$PWD:/work" -w /work alpine:3.22 sh -c \
+  'apk add --no-cache python3 py3-pip && pip install --break-system-packages pip-tools && \
+   python3 -m piptools compile --generate-hashes --strip-extras --allow-unsafe -o requirements.lock requirements.txt'
+```
