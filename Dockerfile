@@ -1,3 +1,7 @@
+# Base version of the image: the pipeline reads this default as the version floor (see the shared
+# detect-version and auto-tag workflows). If it is higher than the latest release, it wins.
+ARG BASE_VERSION=0.2.0
+
 # Base pinned by digest so a build is reproducible. Dependabot updates the digest.
 ARG ALPINE=alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 
@@ -20,7 +24,8 @@ COPY ./src /app
 FROM ${ALPINE}
 
 # Set by the pipeline; "dev" and "unknown" mark a local build.
-ARG VERSION=dev
+ARG BASE_VERSION
+ARG VERSION=${BASE_VERSION}-dev
 ARG VCS_REF=unknown
 
 LABEL org.opencontainers.image.title="ci-portal" \
@@ -51,3 +56,4 @@ EXPOSE 8080
 # Concurrency comes from threads, which suits the blocking Kubernetes/GitHub/Forgejo calls.
 # Probe /healthz with an httpGet probe from Kubernetes (the image has no curl).
 ENTRYPOINT ["python3", "-m", "gunicorn", "-b", "0.0.0.0:8080", "--workers", "1", "--threads", "8", "--access-logfile", "-", "--forwarded-allow-ips", "*", "main:app"]
+
