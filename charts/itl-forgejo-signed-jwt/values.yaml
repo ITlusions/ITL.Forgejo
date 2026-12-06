@@ -1,0 +1,23 @@
+# Pass the EXACT SAME `ciIntegrations` list (and `ciIntegrationDefaults`) you give the main
+# `itl-forgejo` chart's values.yaml - this chart only ever acts on entries with
+# `authStrategy: signed-jwt`, so sharing the list is safe (every other entry is a no-op here)
+# and keeps one source of truth for "which CI integrations exist" instead of two drifting
+# copies. See README.md for why this is split out at all.
+ciIntegrations: []
+# - clientId: another-project-ci
+#   forgejoUsername: another-project-ci-bot
+#   org: AnotherOrg
+#   teamName: ci-publishers
+#   scope: write:package
+#   authStrategy: signed-jwt
+#   signedJwt:
+#     certSecretName: another-project-ci-signed-jwt-cert
+#     certSecretKey: tls.crt   # optional, defaults to tls.crt
+
+# Must match the main itl-forgejo chart's own ciIntegrationDefaults exactly - this Job talks to
+# the SAME Keycloak instance/realm/admin secret, just from a different Helm release.
+ciIntegrationDefaults:
+  keycloakNamespace: itl-keycloak
+  realm: itlusions
+  keycloakUrl: "https://sts.itlusions.com"
+  adminSecretName: ci-bootstrap-admin-secret

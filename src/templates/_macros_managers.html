@@ -1,0 +1,55 @@
+{% macro add_manager_script(managers_json) %}{% raw %}<script>
+(function () {
+  var input = document.getElementById("mgrInput"), list = document.getElementById("mgrList"),
+      hint = document.getElementById("mgrHint"), picked = document.getElementById("mgrPicked");
+  var radios = document.querySelectorAll("#addManager input[name=is_team]");
+{% endraw %}  var managers = {{ managers_json|safe }};
+{% raw %}  var dir = null, shown = [], sel = 0;
+  function kind() { return document.querySelector("#addManager input[name=is_team]:checked").value ? "team" : "user"; }
+  function esc(t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
+  function isManager(it) { return managers.indexOf(it.kind === "team" ? ("team:" + it.value).toLowerCase() : it.value) !== -1; }
+  function render() {
+    if (dir === null) { list.innerHTML = '<div class="ac-empty">Loading GitHub directory&hellip;</div>'; list.hidden = false; return; }
+    var t = input.value.trim().toLowerCase();
+    shown = dir.filter(function (it) { return it.kind === kind() && (!t || (it.label + " " + it.value + " " + it.sub).toLowerCase().indexOf(t) !== -1); }).slice(0, 8);
+    if (sel >= shown.length) sel = 0;
+    list.innerHTML = shown.map(function (it, i) {
+      var already = isManager(it);
+      var icon = it.avatar ? '<img src="' + it.avatar + '&s=40" alt="">' : '<i class="bi bi-people"></i>';
+      return '<div class="ac-item' + (i === sel ? " sel" : "") + (already ? " disabled" : "") + '" data-i="' + i + '">' + icon +
+        '<span>' + esc(it.label) + '</span><span class="sub">' + (already ? "already a manager" : esc(it.sub)) + "</span></div>";
+    }).join("") || '<div class="ac-empty">' + (kind() === "user" ? "No GitHub member matches - an email address works too" : "No team matches") + "</div>";
+    list.hidden = false;
+  }
+  function pick(i) {
+    var it = shown[i];
+    if (!it || isManager(it)) return;
+    input.value = it.value;
+    picked.textContent = it.kind === "team" ? "Everyone on " + it.label + " (" + it.value + ") gets access - membership is checked live on GitHub." : "";
+    list.hidden = true;
+  }
+  function load() {
+    if (dir !== null) return;
+    fetch("/manage/directory.json").then(function (r) { return r.json(); }).then(function (d) { dir = d; render(); })
+      .catch(function () { dir = []; render(); });
+  }
+  input.addEventListener("focus", function () { load(); render(); });
+  input.addEventListener("input", function () { sel = 0; picked.textContent = ""; render(); });
+  input.addEventListener("keydown", function (e) {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown") { sel = Math.min(sel + 1, shown.length - 1); render(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { sel = Math.max(sel - 1, 0); render(); e.preventDefault(); }
+    else if (e.key === "Enter" && shown[sel]) { pick(sel); e.preventDefault(); }
+    else if (e.key === "Escape") { list.hidden = true; e.stopPropagation(); e.preventDefault(); }
+  });
+  list.addEventListener("mousedown", function (e) {
+    var row = e.target.closest(".ac-item"); if (row) { e.preventDefault(); pick(+row.dataset.i); }
+  });
+  input.addEventListener("blur", function () { setTimeout(function () { list.hidden = true; }, 150); });
+  radios.forEach(function (r) { r.addEventListener("change", function () {
+    hint.textContent = kind() === "team" ? "Search GitHub teams" : "Search GitHub members, or type an email address";
+    input.value = ""; picked.textContent = ""; input.focus();
+  }); });
+  if (location.hash === "#add") document.getElementById("addManager").showModal();
+})();
+</script>{% endraw %}{% endmacro %}

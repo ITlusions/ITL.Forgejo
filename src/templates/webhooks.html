@@ -1,0 +1,15 @@
+<div class="page-head">
+  <div><h1>Webhook deliveries</h1><p class="muted" style="margin:6px 0 0;">Events GitHub sent to <code>/github-webhook</code> and what the receiver did with them.</p></div>
+  <div class="actions">{% if slug %}<a class="btn btn-outline" target="_blank" href="https://github.com/organizations/{{ owner_org }}/settings/apps/{{ slug }}/advanced"><i class="bi bi-github"></i>View on GitHub</a>{% endif %}</div>
+</div>
+{% if rows is none %}<div class="card"><p class="muted" style="margin:0;">Webhook deliveries can't be loaded - the GitHub App isn't configured yet, or GitHub couldn't be reached.</p></div>{% else %}<div class="card" style="padding:0;"><table class="data">
+<thead><tr><th>Delivered</th><th>Event</th><th>Repo / org</th><th>Result</th><th>HTTP</th></tr></thead>
+<tbody>{% for d in rows %}<tr>
+  <td>{{ d["delivered"]|safe }}</td>
+  <td><code>{{ d["event"] }}</code>{% if d["redelivery"] %} <span class="muted small">(redelivery)</span>{% endif %}</td>
+  <td>{{ d["subject"] }}</td>
+  <td><span class="pill {{ d["cls"] }}" title="{{ d["response"] }}">{{ d["label"] }}</span>{% if d["failed"] %}<form method="post" action="/manage/webhooks/redeliver" style="display:inline;margin:0 0 0 6px;"><input type="hidden" name="id" value="{{ d["id"] }}"><button class="btn btn-outline btn-sm" type="submit"><i class="bi bi-arrow-clockwise"></i>Redeliver</button></form>{% endif %}</td>
+  <td class="muted">{{ d["status_code"] }}</td>
+</tr>{% else %}<tr><td colspan="5" class="muted">GitHub has no deliveries on record for this App yet.</td></tr>{% endfor %}</tbody>
+</table></div>{% endif %}
+<p class="muted small">From GitHub's own delivery log for this App - hover a result to see the receiver's exact response.</p>

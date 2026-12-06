@@ -1,0 +1,242 @@
+{{- if .Values.packageReadAccess.enabled }}
+# General-purpose read:package access for pip - see README.md.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.packageReadAccess.ciClientId }}-client-secret
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+  labels:
+    app.kubernetes.io/name: forgejo
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    operator.keycloak.org/kind: KeycloakOIDCClient
+type: Opaque
+data:
+  {{- $existing := lookup "v1" "Secret" .Values.ciIntegrationDefaults.keycloakNamespace (printf "%s-client-secret" .Values.packageReadAccess.ciClientId) }}
+  client-secret: {{ if $existing }}{{ index $existing.data "client-secret" }}{{ else }}{{ randAlphaNum 32 | b64enc }}{{ end }}
+---
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {{ .Values.packageReadAccess.ciClientId }}
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+  labels:
+    app.kubernetes.io/name: forgejo
+spec:
+  keycloakCRName: {{ .Values.ciIntegrationDefaults.keycloakCRName }}
+  realm: {{ .Values.ciIntegrationDefaults.realm }}
+  client:
+    displayName: "Forgejo package read (CI)"
+    description: "client_credentials service account for CI pipelines that only need to pip install from this instance's package registry, not publish"
+    enabled: true
+    loginFlows: ["SERVICE_ACCOUNT"]
+    auth:
+      method: client-secret
+      secretRef:
+        name: {{ .Values.packageReadAccess.ciClientId }}-client-secret
+        key: client-secret
+---
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {{ .Values.packageReadAccess.humanClientId }}
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+  labels:
+    app.kubernetes.io/name: forgejo
+spec:
+  keycloakCRName: {{ .Values.ciIntegrationDefaults.keycloakCRName }}
+  realm: {{ .Values.ciIntegrationDefaults.realm }}
+  client:
+    displayName: "Forgejo package read (itlc)"
+    description: "DIRECT_GRANT/DEVICE for itlc login --scope packages - a developer's own short-lived pip install credential, no Personal Access Token"
+    enabled: true
+    loginFlows: ["DIRECT_GRANT", "DEVICE"]
+    # Public: no auth block/secret - a CLI distributed to every developer can't keep one.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-package-read-access-setup
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: package-read-access-setup
+    spec:
+      serviceAccountName: {{ .Release.Name }}-ci-integration-exec
+      restartPolicy: Never
+      containers:
+        - name: setup
+          image: alpine/kubectl:1.37.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              USERNAME="{{ .Values.packageReadAccess.botUsername }}"
+              NS="{{ .Release.Namespace }}"
+              RELEASE="{{ .Release.Name }}"
+              KC_URL="{{ .Values.ciIntegrationDefaults.keycloakUrl }}"
+              KC_REALM="{{ .Values.ciIntegrationDefaults.realm }}"
+              KC_NS="{{ .Values.ciIntegrationDefaults.keycloakNamespace }}"
+
+              if kubectl exec -n "$NS" deploy/"$RELEASE" -- \
+                   forgejo admin user list | awk 'NR>1 {print $2}' | grep -qx "$USERNAME"; then
+                echo "Forgejo account $USERNAME already exists, skipping"
+              else
+                kubectl exec -n "$NS" deploy/"$RELEASE" -- \
+                  forgejo admin user create \
+                    --username "$USERNAME" \
+                    --email "$USERNAME@itlusions.com" \
+                    --random-password --must-change-password=false
+                echo "Created Forgejo account $USERNAME (password never used - package reads only ever authenticate via the Authorized Integrations below)"
+              fi
+
+              CM_NAME="${RELEASE}-package-read-shared-audience"
+              if kubectl get configmap "$CM_NAME" -n "$KC_NS" >/dev/null 2>&1; then
+                echo "ConfigMap $CM_NAME already exists; shared Authorized Integration already created, skipping"
+              else
+                OUTPUT=$(kubectl exec -n "$NS" deploy/"$RELEASE" -- \
+                  forgejo admin user create-authorized-integration \
+                    --username "$USERNAME" \
+                    --name "packageReadAccess via Keycloak (claim-matched, shared by CI + human clients)" \
+                    --issuer "${KC_URL}/realms/${KC_REALM}" \
+                    --claim-eq "{{ .Values.packageReadAccess.claimName }}={{ .Values.packageReadAccess.claimValue }}" \
+                    --scope "read:package")
+                echo "$OUTPUT"
+                AUDIENCE=$(echo "$OUTPUT" | sed -n 's/.*"audience": *"\([^"]*\)".*/\1/p')
+                if [ -z "$AUDIENCE" ]; then
+                  echo "Could not parse 'audience' from create-authorized-integration output" >&2
+                  exit 1
+                fi
+                kubectl create configmap "$CM_NAME" -n "$KC_NS" --from-literal=audience="$AUDIENCE"
+                echo "Stored shared audience in ConfigMap $KC_NS/$CM_NAME"
+              fi
+---
+# Sets up the shared realm client-scope both clients use - see README.md. Script lives at the
+# chart's top-level files/ (shared with templates/oidc/git-pull-access.yaml), not under
+# files/ci-integrations/.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-set-packages-read-scope
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+data:
+  set_packages_read_scope.py: |
+{{ .Files.Get "scripts/set_packages_read_scope.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-package-read-scope-mapper
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "7"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: package-read-scope-mapper-job
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: set-packages-read-scope
+          image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          command: ["sh", "-c", "export AUDIENCE_CLAIM_VALUE=\"$(cat /audience/audience)\" ADMIN_CLIENT_ID=\"$(cat /var/run/secrets/creds/client-id)\" ADMIN_CLIENT_SECRET=\"$(cat /var/run/secrets/creds/client-secret)\" && exec python /scripts/set_packages_read_scope.py"]
+          env:
+            - name: KEYCLOAK_URL
+              value: {{ .Values.ciIntegrationDefaults.keycloakUrl | quote }}
+            - name: KEYCLOAK_REALM
+              value: {{ .Values.ciIntegrationDefaults.realm | quote }}
+            - name: SCOPE_NAME
+              value: {{ .Values.packageReadAccess.scopeName | quote }}
+            - name: CLAIM_NAME
+              value: {{ .Values.packageReadAccess.claimName | quote }}
+            - name: CLAIM_VALUE
+              value: {{ .Values.packageReadAccess.claimValue | quote }}
+            - name: CI_CLIENT_ID
+              value: {{ .Values.packageReadAccess.ciClientId | quote }}
+            - name: HUMAN_CLIENT_ID
+              value: {{ .Values.packageReadAccess.humanClientId | quote }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: audience
+              mountPath: /audience
+              readOnly: true
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-set-packages-read-scope
+        - name: audience
+          configMap:
+            name: {{ .Release.Name }}-package-read-shared-audience
+        - name: creds
+          secret:
+            secretName: {{ .Values.ciIntegrationDefaults.adminSecretName }}
+---
+# Known Keycloak Operator gap: DEVICE in loginFlows above doesn't actually enable the device
+# grant on its own - see README.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-package-read-enable-device-flow
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+data:
+  enable_device_flow.py: |
+{{ .Files.Get "scripts/ci-integrations/shared-package-access/client-secret/enable_device_flow.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-package-read-enable-device-flow
+  namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "7"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: package-read-enable-device-flow-job
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: enable-device-flow
+          image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          command: ["sh", "-c", "export ADMIN_CLIENT_ID=\"$(cat /var/run/secrets/creds/client-id)\" ADMIN_CLIENT_SECRET=\"$(cat /var/run/secrets/creds/client-secret)\" && exec python /scripts/enable_device_flow.py"]
+          env:
+            - name: KEYCLOAK_URL
+              value: {{ .Values.ciIntegrationDefaults.keycloakUrl | quote }}
+            - name: KEYCLOAK_REALM
+              value: {{ .Values.ciIntegrationDefaults.realm | quote }}
+            - name: TARGET_CLIENT_ID
+              value: {{ .Values.packageReadAccess.humanClientId | quote }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: creds
+              mountPath: /var/run/secrets/creds
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-package-read-enable-device-flow
+        - name: creds
+          secret:
+            secretName: {{ .Values.ciIntegrationDefaults.adminSecretName }}
+{{- end }}

@@ -41,6 +41,15 @@ data:
 # full redeploy from scratch (disaster recovery) recreates this account with no manual step,
 # same as those.
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-ensure-admin-account
+  namespace: {{ .Release.Namespace }}
+data:
+  ensure_admin_account.sh: |
+{{ .Files.Get "scripts/admin-accounts/ensure_admin_account.sh" | indent 4 }}
+---
+apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: {{ .Release.Name }}-admin-account-exec
@@ -100,30 +109,24 @@ spec:
           env:
             - name: EMAIL
               value: {{ .Values.adminSecret.email | quote }}
+            - name: FORGEJO_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: FORGEJO_DEPLOYMENT
+              value: {{ .Release.Name | quote }}
+          command: ["/bin/sh", "/scripts/ensure_admin_account.sh"]
           volumeMounts:
             - name: creds
               mountPath: /var/run/secrets/creds
               readOnly: true
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              USERNAME="$(cat /var/run/secrets/creds/username)"
-              PASSWORD="$(cat /var/run/secrets/creds/password)"
-              if kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
-                   forgejo admin user list | awk 'NR>1 {print $2}' | grep -qx "$USERNAME"; then
-                echo "Forgejo account $USERNAME already exists, skipping"
-              else
-                kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
-                  forgejo admin user create \
-                    --username "$USERNAME" \
-                    --email "$EMAIL" \
-                    --password "$PASSWORD" --must-change-password=false --admin \
-                    --fullname "ITlusions Forgejo admin (service account)"
-                echo "Created Forgejo account $USERNAME"
-              fi
+            - name: script
+              mountPath: /scripts
+              readOnly: true
       volumes:
         - name: creds
           secret:
             secretName: forgejo-admin-secret
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-ensure-admin-account
+            defaultMode: 0755
 {{- end }}

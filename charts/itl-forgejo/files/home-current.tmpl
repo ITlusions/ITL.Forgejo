@@ -1,51 +1,55 @@
 {{template "base/head" .}}
 <div role="main" aria-label="{{ctx.Locale.Tr "home"}}" class="page-content home itl-landing">
 <style>
-  /* Namespaced to itl-landing so nothing here collides with Forgejo's
-     own Fomantic UI classes (.hero, .btn, .grid, etc. are already in
-     use site-wide). Fonts loaded via @import since this markup lives
-     in <body>, not <head> - a <link> here would be invalid HTML. */
-  @import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+  /* Namespaced to itl-landing so nothing here collides with Forgejo's own Fomantic UI classes
+     (.hero, .btn, .grid, etc. are already in use site-wide). Fonts loaded via @import since
+     this markup lives in <body>, not <head> - a <link> here would be invalid HTML.
+
+     Same brand tokens as the ci-webhook-receiver's /setup and /manage pages (Roboto body,
+     Raleway headings, #ffc451 gold accent, #151515 ink) - this used to be its own distinct
+     amber/JetBrains-Mono terminal look; unified here so an admin moving between git.itlusions.com
+     and the CI-onboarding wizard sees one consistent ITlusions identity, not two different ones.
+     Forgejo's own top nav/footer are untouched (see custom-home.yaml) - only this body content
+     is restyled, so no header is duplicated here. */
+  @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Raleway:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 
   .itl-landing {
-    --itl-bg-raised: color-mix(in srgb, var(--color-body) 96%, var(--color-primary));
+    --itl-bg-raised: color-mix(in srgb, var(--color-body) 96%, #fff);
     --itl-border: var(--color-secondary-light-2, #4443);
     --itl-fg-muted: var(--color-text-light-2, #999);
-    --itl-accent: #c4511f;
-    --itl-ember: #e8954a;
-    --itl-slate: #3c5a63;
-    --itl-ok: #3f7a52;
+    --itl-accent: #ffc451;
+    --itl-accent-ink: #151515;
+    --itl-ok: #1a7f37;
   }
   @media (prefers-color-scheme: dark) {
-    html:not([data-theme="forgejo-light"]) .itl-landing {
-      --itl-accent: #e8702f; --itl-ember: #f0a85c; --itl-slate: #6f98a1; --itl-ok: #6fb785;
-    }
+    html:not([data-theme="forgejo-light"]) .itl-landing { --itl-ok: #6cc644; }
   }
-  html[data-theme="forgejo-dark"] .itl-landing {
-    --itl-accent: #e8702f; --itl-ember: #f0a85c; --itl-slate: #6f98a1; --itl-ok: #6fb785;
-  }
+  html[data-theme="forgejo-dark"] .itl-landing { --itl-ok: #6cc644; }
 
-  .itl-landing .itl-wrap { max-width: 1040px; margin: 0 auto; padding: 32px 16px 8px; }
-  .itl-landing h1, .itl-landing h2, .itl-landing h3 { font-family: 'Unbounded', system-ui, sans-serif; }
+  .itl-landing { font-family: 'Roboto', system-ui, sans-serif; }
+  .itl-landing .itl-wrap { max-width: 1060px; margin: 0 auto; padding: 32px 16px 8px; }
+  .itl-landing h1, .itl-landing h2, .itl-landing h3 { font-family: 'Raleway', sans-serif; }
   .itl-landing code, .itl-landing .itl-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
 
+  /* Hero: headline + CTA left, terminal mock right - same two-column, feature-led shape as
+     github.com's own homepage (a clear value statement next to a product glimpse), rebuilt in
+     ITlusions colors rather than GitHub's. */
   .itl-hero { display: grid; gap: 34px; grid-template-columns: 1.1fr 0.9fr; align-items: center; padding-bottom: 48px; }
   .itl-eyebrow {
     font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--itl-ember); display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+    color: var(--itl-accent-ink); background: var(--itl-accent); display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border-radius: 999px; margin-bottom: 18px;
   }
-  .itl-eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--itl-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--itl-ok) 25%, transparent); }
-  .itl-headline { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.08; letter-spacing: -0.01em; margin: 0; }
-  .itl-headline em { font-style: normal; color: var(--itl-accent); }
-  .itl-sub { margin-top: 18px; font-size: 1.08rem; line-height: 1.6; color: var(--itl-fg-muted); max-width: 46ch; font-family: 'Public Sans', system-ui, sans-serif; }
+  .itl-eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--itl-ok); }
+  .itl-headline { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.1; margin: 0; font-weight: 700; }
+  .itl-sub { margin-top: 18px; font-size: 1.05rem; line-height: 1.6; color: var(--itl-fg-muted); max-width: 46ch; }
   .itl-cta-row { display: flex; gap: 12px; margin-top: 28px; flex-wrap: wrap; }
   .itl-btn {
-    font-family: 'Public Sans', system-ui, sans-serif; font-weight: 600; font-size: 0.92rem;
-    padding: 10px 18px; border-radius: 8px; border: 1px solid transparent;
+    font-weight: 700; font-size: 0.92rem; padding: 10px 18px; border-radius: 8px; border: 1px solid transparent;
     display: inline-flex; align-items: center; gap: 9px; text-decoration: none; cursor: pointer;
   }
-  .itl-btn-accent { background: var(--itl-accent); color: #fff6ee; }
-  .itl-btn-accent:hover { filter: brightness(1.08); color: #fff6ee; }
+  .itl-btn-accent { background: var(--itl-accent); color: var(--itl-accent-ink); }
+  .itl-btn-accent:hover { filter: brightness(1.05); color: var(--itl-accent-ink); }
   .itl-btn-ghost { background: transparent; color: inherit; border-color: var(--itl-border); }
   .itl-btn-ghost:hover { border-color: var(--itl-fg-muted); color: inherit; }
 
@@ -55,15 +59,20 @@
   .itl-term-title { margin-left: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; color: var(--itl-fg-muted); }
   .itl-term-body { padding: 18px; font-family: 'JetBrains Mono', monospace; font-size: 0.86rem; line-height: 1.85; }
   .itl-term-body .itl-p { color: var(--itl-fg-muted); }
-  .itl-term-body .itl-c { color: var(--itl-accent); }
+  .itl-term-body .itl-c { color: #b8860b; }
   .itl-term-body .itl-ok { color: var(--itl-ok); }
 
+  /* Feature highlights - github.com's own "everything you need" strip, same idea: a labeled
+     row of short, scannable cards rather than paragraphs. */
   .itl-strip-label { font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--itl-fg-muted); padding-top: 12px; padding-bottom: 16px; border-top: 1px solid var(--itl-border); }
-  .itl-grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--itl-border); border: 1px solid var(--itl-border); border-radius: 12px; overflow: hidden; margin-bottom: 36px; }
+  .itl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--itl-border); border: 1px solid var(--itl-border); border-radius: 12px; overflow: hidden; margin-bottom: 36px; }
   .itl-cell { background: var(--itl-bg-raised); padding: 22px 18px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
-  .itl-cell svg { width: 28px; height: 28px; color: var(--itl-slate); }
+  .itl-cell.itl-cell-feature { background: color-mix(in srgb, var(--itl-accent) 10%, var(--itl-bg-raised)); }
+  .itl-cell svg { width: 28px; height: 28px; color: var(--itl-accent-ink); }
   .itl-cell h3 { font-size: 0.98rem; font-weight: 700; margin: 0; }
-  .itl-cell p { margin: 0; font-size: 0.86rem; color: var(--itl-fg-muted); line-height: 1.5; font-family: 'Public Sans', system-ui, sans-serif; }
+  .itl-cell p { margin: 0; font-size: 0.86rem; color: var(--itl-fg-muted); line-height: 1.5; }
+  .itl-cell a.itl-cell-link { font-size: 0.83rem; font-weight: 700; color: var(--itl-accent-ink); text-decoration: none; margin-top: 2px; }
+  .itl-cell a.itl-cell-link:hover { text-decoration: underline; }
 
   .itl-hosts { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 36px; }
   .itl-host-pill {
@@ -75,7 +84,7 @@
 
   @media (max-width: 760px) {
     .itl-hero { grid-template-columns: 1fr; }
-    .itl-grid4 { grid-template-columns: 1fr 1fr; }
+    .itl-grid { grid-template-columns: 1fr 1fr; }
   }
 </style>
 
@@ -83,12 +92,16 @@
   <section class="itl-hero">
     <div>
       <div class="itl-eyebrow"><span class="itl-spooky-only">&#127875;&nbsp;</span>git.itlusions.com &middot; operational</div>
-      <h1 class="itl-headline">The team's git,<br>forged on <em>bare metal</em>.</h1>
+      <h1 class="itl-headline">The team's git, forged on bare metal.</h1>
       <p class="itl-sub">Self-hosted Forgejo running on the Talos Kubernetes cluster, backed by a CloudNativePG Postgres cluster and single sign-on through Keycloak. No public registration, no anonymous browsing &mdash; every repository here belongs to someone on the team.</p>
       <div class="itl-cta-row">
         <a class="itl-btn itl-btn-accent" href="{{AppSubUrl}}/user/login">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4.5 5-6 8-6s6.5 1.5 8 6"/></svg>
           Sign in with Keycloak
+        </a>
+        <a class="itl-btn itl-btn-ghost" href="https://control.git.itlusions.com/">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
+          Zero-touch CI onboarding
         </a>
       </div>
     </div>
@@ -109,8 +122,14 @@
     </div>
   </section>
 
-  <div class="itl-strip-label">Running on</div>
-  <div class="itl-grid4">
+  <div class="itl-strip-label">Everything you need</div>
+  <div class="itl-grid">
+    <div class="itl-cell itl-cell-feature">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
+      <h3>Zero-touch CI onboarding</h3>
+      <p>A GitHub App watches for new repos and wires up OIDC Trusted Publishing and Consuming automatically &mdash; Zero Trust, no static tokens to leak or rotate.</p>
+      <a class="itl-cell-link" href="https://control.git.itlusions.com/">Set it up &rarr;</a>
+    </div>
     <div class="itl-cell">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4.5 5-6 8-6s6.5 1.5 8 6"/></svg>
       <h3>Keycloak SSO</h3>
@@ -122,14 +141,14 @@
       <p>Two-instance Postgres cluster, in-cluster only, provisioned alongside this instance.</p>
     </div>
     <div class="itl-cell">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
-      <h3>Forgejo Actions</h3>
-      <p>Workflow support is on. Jobs queue until a runner is registered to execute them.</p>
-    </div>
-    <div class="itl-cell">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
       <h3>Talos Kubernetes</h3>
       <p>Deployed as a Helm wrapper chart on the bare-metal cluster, Redis-backed sessions and queue.</p>
+    </div>
+    <div class="itl-cell">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h16v4H4zM4 10h10v4H4zM4 16h16v4H4z"/></svg>
+      <h3>Forgejo Actions</h3>
+      <p>Workflow support is on. Jobs queue until a runner is registered to execute them.</p>
     </div>
   </div>
 
@@ -144,7 +163,7 @@
     <summary>Want this for your own cluster? <span class="itl-offer-arrow">&#8250;</span></summary>
     <div class="itl-offer-body">
       <h2>Sovereign git, implemented on your infrastructure</h2>
-      <p>This instance is the reference deployment, not a demo &mdash; self-hosted Forgejo, a CloudNativePG Postgres cluster, and Keycloak single sign-on, running on our own bare-metal Talos Kubernetes cluster. We implement the same stack on yours.</p>
+      <p>This instance is the reference deployment, not a demo &mdash; self-hosted Forgejo, a CloudNativePG Postgres cluster, Keycloak single sign-on, and zero-touch CI onboarding, running on our own bare-metal Talos Kubernetes cluster. We implement the same stack on yours.</p>
       <div class="itl-offer-grid">
         <div>
           <h3>What it replaces</h3>
@@ -152,7 +171,7 @@
         </div>
         <div>
           <h3>What's included</h3>
-          <p>Forgejo hardened against anonymous registration and browsing, SSO wired to your identity provider, and an in-cluster Postgres cluster with auto-generated credentials.</p>
+          <p>Forgejo hardened against anonymous registration and browsing, SSO wired to your identity provider, OIDC-based CI onboarding with no static secrets, and an in-cluster Postgres cluster with auto-generated credentials.</p>
         </div>
         <div>
           <h3>How it starts</h3>
@@ -167,7 +186,7 @@
 <style>
   .itl-offer { margin-bottom: 8px; border: 1px solid var(--itl-border); border-radius: 12px; background: var(--itl-bg-raised); overflow: hidden; }
   .itl-offer summary {
-    list-style: none; cursor: pointer; padding: 16px 20px; font-family: 'Public Sans', sans-serif; font-weight: 600;
+    list-style: none; cursor: pointer; padding: 16px 20px; font-weight: 700;
     font-size: 0.92rem; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   }
   .itl-offer summary::-webkit-details-marker { display: none; }
@@ -177,33 +196,28 @@
   .itl-offer-body h2 { font-size: 1.15rem; margin: 18px 0 8px; }
   .itl-offer-body > p { font-size: 0.92rem; line-height: 1.6; color: var(--itl-fg-muted); max-width: 62ch; margin: 0 0 20px; }
   .itl-offer-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 22px; }
-  .itl-offer-grid h3 { font-size: 0.86rem; font-family: 'Public Sans', sans-serif; font-weight: 600; margin-bottom: 6px; }
+  .itl-offer-grid h3 { font-size: 0.86rem; font-weight: 700; margin-bottom: 6px; }
   .itl-offer-grid p { margin: 0; font-size: 0.83rem; color: var(--itl-fg-muted); line-height: 1.55; }
   .itl-offer-cta {
-    display: inline-flex; align-items: center; font-family: 'Public Sans', sans-serif; font-weight: 600; font-size: 0.86rem;
-    padding: 10px 18px; border-radius: 8px; background: var(--itl-accent); color: #fff6ee; text-decoration: none;
+    display: inline-flex; align-items: center; font-weight: 700; font-size: 0.86rem;
+    padding: 10px 18px; border-radius: 8px; background: var(--itl-accent); color: var(--itl-accent-ink); text-decoration: none;
   }
   @media (max-width: 700px) { .itl-offer-grid { grid-template-columns: 1fr; } }
 </style>
 
 <style>
-  /* Client-side only, by design: Forgejo's template funcmap has no way
-     to read "today's date" (checked the real funcmap - DateUtils only
-     formats a given time, nothing returns current time), so a
-     server-side/deploy-time date check would need a redeploy on Nov 1
-     to actually revert. This way it reverts itself, no redeploy
-     needed - the visitor's own clock decides, and the underlying page
-     (whichever style is picked in values.yaml) is the only thing
-     shown once the window passes. */
+  /* Client-side only, by design: Forgejo's template funcmap has no way to read "today's date"
+     (checked the real funcmap - DateUtils only formats a given time, nothing returns current
+     time), so a server-side/deploy-time date check would need a redeploy on Nov 1 to actually
+     revert. This way it reverts itself, no redeploy needed - the visitor's own clock decides. */
   .itl-spooky-only { display: none; }
   .itl-wrap.itl-halloween .itl-spooky-only { display: inline; }
-  .itl-wrap.itl-halloween { --itl-accent: #ff7518; --itl-ember: #ff8c1a; }
-  /* The eyebrow dot means "operational" (green = healthy) - stays
-     green during Halloween too, it's a status indicator, not a
-     decorative accent. */
+  .itl-wrap.itl-halloween { --itl-accent: #ff7518; --itl-accent-ink: #fff6ee; }
+  /* The eyebrow dot means "operational" (green = healthy) - stays green during Halloween too,
+     it's a status indicator, not a decorative accent. */
   .itl-pumpkin { display: none; position: absolute; top: -6px; right: -6px; font-size: 1.3rem; transform: rotate(12deg); }
   .itl-wrap.itl-halloween .itl-pumpkin { display: block; }
-  .itl-eyebrow, .itl-tag { position: relative; }
+  .itl-eyebrow { position: relative; }
 </style>
 <script>
   (function () {

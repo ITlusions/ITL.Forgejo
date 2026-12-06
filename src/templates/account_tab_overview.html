@@ -1,0 +1,26 @@
+{% from "_macros_manage.html" import essential %}
+{% if phase == "Failed" -%}
+<div class="banner bad"><i class="bi bi-x-circle-fill"></i><div><b>Failed</b> &middot; {{ message or "the last reconcile failed" }}</div></div>
+{%- elif phase == "Ready" -%}
+<div class="banner good"><i class="bi bi-check-circle-fill"></i><div><b>Ready</b> &middot; every provisioning step succeeded on the last reconcile.</div></div>
+{%- else -%}
+<div class="banner wait"><i class="bi bi-hourglass-split"></i><div><b>Pending</b> &middot; waiting for the reconciler to pick this integration up.</div></div>
+{%- endif %}
+<dl class="ess" style="--cols:4; margin:0;">
+  {{ essential("Phase", phase or "Pending") }}
+  {{ essential("Repo", repo) }}
+  {{ essential("Client ID", spec.get("clientId", "")) }}
+  {{ essential("Auth strategy", spec.get("authStrategy", "")) }}
+  {{ essential("Audience", status.get("audience") or "—") }}
+  {{ essential("Team / access", team) }}
+  {{ essential("Scope", spec.get("scope", "")) }}
+  {{ essential("Last reconcile", when(status.get("lastReconcileTime", ""))) }}
+  {{ essential("Bot user", spec.get("forgejoUsername", "")) }}
+  {%- if read_audience %}{{ essential("Read audience", read_audience) }}{% endif %}
+</dl>
+{% if message and phase != "Failed" -%}
+<details class="d-section"><summary class="small" style="cursor:pointer;">Last reconcile output</summary>
+<p class="small" style="white-space:pre-wrap; margin:8px 0 0;">{{ message }}</p></details>
+{%- endif %}
+<p class="muted small d-section">Bot user, client ID and target repo are fixed at creation - re-pointing them here would
+leave the reconciler's Authorized Integration half-migrated. To move an identity to another repo, re-provision a new one.</p>

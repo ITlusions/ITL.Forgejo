@@ -1,0 +1,12 @@
+<div class="page-head"><div><h1>Configuration</h1>
+<p class="muted" style="margin:6px 0 0;">Deployment defaults applied to new integrations. Edit individual integrations to override.</p></div></div>
+<div class="card" style="padding:0; max-width:720px;">
+<table class="data kv">
+  <tr><th>allowedOrgs</th><td><code>{{ orgs }}</code></td></tr>
+  <tr><th>defaultAuthStrategy</th><td><code>{{ auth_strategy }}</code></td></tr>
+  <tr><th>defaultTeamName</th><td><code>{{ team_name }}</code></td></tr>
+  <tr><th>defaultScope</th><td><code>{{ scope }}</code></td></tr>
+  <tr><th>skipForks / skipArchived</th><td><code>{{ skip_forks }} / {{ skip_archived }}</code></td></tr>
+</table></div>
+<p class="muted small" style="max-width:720px;">Read-only: these come from <code>ciWebhookReceiver.*</code> in values.yaml and only
+apply when a CR is created. Change them there and redeploy - existing integrations are unaffected.</p>

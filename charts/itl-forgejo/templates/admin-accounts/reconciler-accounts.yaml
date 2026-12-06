@@ -3,6 +3,17 @@
 # reconciler did what. Secret (random password, stable via `lookup`, like admin-secret.yaml)
 # and account (bootstrap Job, --admin + fixed --password matching the Secret) both declared
 # here - a full redeploy recreates both with no manual step.
+{{- if or .Values.ciIntegrationController.enabled .Values.orgRbacController.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-ensure-reconciler-account
+  namespace: {{ .Release.Namespace }}
+data:
+  ensure_reconciler_account.sh: |
+{{ .Files.Get "scripts/admin-accounts/ensure_reconciler_account.sh" | indent 4 }}
+---
+{{- end }}
 {{- if .Values.ciIntegrationController.enabled }}
 # Unconditional on execHardening - this bootstrap Job always needs `kubectl exec` to create
 # the account, regardless of strategy. Dropping it under "shim" would break this Job, since
@@ -69,32 +80,29 @@ spec:
       containers:
         - name: ensure-account
           image: alpine/kubectl:1.37.1
+          env:
+            - name: FORGEJO_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: FORGEJO_DEPLOYMENT
+              value: {{ .Release.Name | quote }}
+            - name: FULLNAME
+              value: "CI integration reconciler (service account)"
           volumeMounts:
             - name: creds
               mountPath: /var/run/secrets/creds
               readOnly: true
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              USERNAME="$(cat /var/run/secrets/creds/username)"
-              PASSWORD="$(cat /var/run/secrets/creds/password)"
-              if kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
-                   forgejo admin user list | awk 'NR>1 {print $2}' | grep -qx "$USERNAME"; then
-                echo "Forgejo account $USERNAME already exists, skipping"
-              else
-                kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
-                  forgejo admin user create \
-                    --username "$USERNAME" \
-                    --email "$USERNAME@itlusions.com" \
-                    --password "$PASSWORD" --must-change-password=false --admin \
-                    --fullname "CI integration reconciler (service account)"
-                echo "Created Forgejo account $USERNAME"
-              fi
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+          command: ["/bin/sh", "/scripts/ensure_reconciler_account.sh"]
       volumes:
         - name: creds
           secret:
             secretName: forgejo-ci-integration-reconciler-secret
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-ensure-reconciler-account
+            defaultMode: 0755
 {{- end }}
 ---
 {{- if .Values.orgRbacController.enabled }}
@@ -162,30 +170,27 @@ spec:
       containers:
         - name: ensure-account
           image: alpine/kubectl:1.37.1
+          env:
+            - name: FORGEJO_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: FORGEJO_DEPLOYMENT
+              value: {{ .Release.Name | quote }}
+            - name: FULLNAME
+              value: "Org RBAC reconciler (service account)"
           volumeMounts:
             - name: creds
               mountPath: /var/run/secrets/creds
               readOnly: true
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              USERNAME="$(cat /var/run/secrets/creds/username)"
-              PASSWORD="$(cat /var/run/secrets/creds/password)"
-              if kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
-                   forgejo admin user list | awk 'NR>1 {print $2}' | grep -qx "$USERNAME"; then
-                echo "Forgejo account $USERNAME already exists, skipping"
-              else
-                kubectl exec -n {{ .Release.Namespace }} deploy/{{ .Release.Name }} -- \
-                  forgejo admin user create \
-                    --username "$USERNAME" \
-                    --email "$USERNAME@itlusions.com" \
-                    --password "$PASSWORD" --must-change-password=false --admin \
-                    --fullname "Org RBAC reconciler (service account)"
-                echo "Created Forgejo account $USERNAME"
-              fi
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+          command: ["/bin/sh", "/scripts/ensure_reconciler_account.sh"]
       volumes:
         - name: creds
           secret:
             secretName: forgejo-org-rbac-reconciler-secret
+        - name: script
+          configMap:
+            name: {{ .Release.Name }}-ensure-reconciler-account
+            defaultMode: 0755
 {{- end }}

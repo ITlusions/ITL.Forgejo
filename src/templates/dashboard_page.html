@@ -1,0 +1,31 @@
+{% from "_macros_manage.html" import tile, attention_row, list_row, dist_row %}
+<div class="page-head">
+  <div><div class="eyebrow">Welcome back, {{ greeting_name }}</div><h1>Dashboard</h1></div>
+  <div class="actions"><a class="btn btn-outline" href="/manage"><i class="bi bi-arrow-clockwise"></i>Refresh</a></div>
+</div>
+<div class="tiles">
+  {{ tile("Integrations", total, new_this_week_text) }}
+  {{ tile("Ready", ready_count, ready_percent_text, " green") }}
+  {{ tile("Failed", failed_count, failed_sub, " red" if failed_count else "") }}
+  {{ tile("Last reconcile", last_reconcile_short, "most recent CR reconcile") }}
+</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title"><h3>Reconciler runs</h3><div class="legend"><span>succeeded</span><span class="l-failed">failed</span></div></div>
+    <div class="muted small">Recent <code>ci-integration-reconciler</code> Jobs, oldest left - bar height is run duration.</div>
+    {% if bars %}
+    <div class="bars">{% for bar in bars %}<div class="bar {{ bar.css_class }}" style="height:{{ bar.height }}%" title="{{ bar.title }}"></div>{% endfor %}</div>
+<div class="bar-axis"><span>{{ oldest_run_ago }}</span><span>now</span></div>
+    {% else %}
+    <p class="muted">No reconciler runs found.</p>
+    {% endif %}
+  </div>
+  <div class="card"><div class="card-title"><h3>Needs attention</h3></div>
+    {%- for item in attention %}{{ attention_row(item) }}{% else %}<div class="attn"><i class="bi bi-check-circle ok"></i><div class="a-body"><div class="a-title">All clear</div><div class="a-sub">Every integration is Ready and the App is installed on every allowed org.</div></div></div>{% endfor %}</div>
+</div>
+<div class="grid-2">
+  <div class="card"><div class="card-title"><h3>Recently onboarded</h3><a class="small" href="/manage/integrations">All integrations</a></div>
+    {%- for row in recent %}{{ list_row(row.href, row.label, row.when) }}{% else %}<p class="muted">Nothing onboarded yet.</p>{% endfor %}</div>
+  <div class="card"><div class="card-title"><h3>Auth strategy</h3></div>
+    {%- for row in strategies %}{{ dist_row(row.name, row.count, row.percent) }}{% else %}<p class="muted">No integrations yet.</p>{% endfor %}</div>
+</div>

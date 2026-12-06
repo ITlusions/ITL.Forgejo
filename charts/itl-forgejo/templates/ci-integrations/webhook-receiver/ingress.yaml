@@ -1,0 +1,146 @@
+{{- if and .Values.ciWebhookReceiver.enabled .Values.ciWebhookReceiver.ingress.enabled }}
+# Split into two Ingress resources on the SAME host, deliberately: /github-webhook and
+# /github-app-callback must stay reachable by GitHub itself (HMAC signature / one-time code
+# are their own protection - GitHub sends neither a browser session nor Basic Auth), while
+# /setup sits behind real Keycloak SSO (setup-auth.yaml) - a Traefik router-middlewares
+# annotation applies to a whole Ingress resource, not per-path within one, hence the split.
+# Same cert-manager/Traefik shape as templates/core/redirect.yaml's own Ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-receiver
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-issuer"
+    traefik.ingress.kubernetes.io/router.entrypoints: web, websecure
+spec:
+  ingressClassName: {{ .Values.ciWebhookReceiver.ingress.className | default "itl-traefik" }}
+  rules:
+    - host: {{ .Values.ciWebhookReceiver.ingress.host | quote }}
+      http:
+        paths:
+          # A plain, unauthenticated landing page - what this service is, links to /setup and
+          # /manage (which still enforce their own SSO gate when clicked; the root page itself
+          # reveals nothing sensitive, same trust level as a README). Lives here, not on the
+          # gated Ingress, so it stays reachable without a Keycloak bounce.
+          - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ .Values.ciWebhookReceiver.port }}
+          # A browser requests this on every page load regardless of which page is open
+          # (including the SSO-gated ones) - stays on the ungated Ingress so the tab icon
+          # doesn't trigger an OIDC bounce of its own.
+          - path: /favicon.png
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ .Values.ciWebhookReceiver.port }}
+          # PWA install files. The browser fetches the manifest and icons itself, without the
+          # SSO session cookie in every case, so they must stay ungated like the favicon. They
+          # hold no data: a name, colours and brand icons.
+          {{- range list "/manifest.webmanifest" "/pwa-icon-192.png" "/pwa-icon-512.png" "/pwa-icon-maskable-512.png" }}
+          - path: {{ . }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $.Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ $.Values.ciWebhookReceiver.port }}
+          {{- end }}
+{{- if .Values.ciWebhookReceiver.setupAuth.enabled }}
+          # The branded splash page setup-auth.yaml's `errors` Middleware shows in place of a
+          # bare 401/403 before bouncing into oauth2-proxy's own /oauth2/start - must stay on
+          # THIS ungated Ingress, never the SSO-gated one: gating it would redirect-loop
+          # (unauthenticated hit -> errors middleware -> /login-redirect -> gated itself ->
+          # errors middleware again -> ...).
+          - path: /login-redirect
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ .Values.ciWebhookReceiver.port }}
+{{- end }}
+          - path: /github-webhook
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ .Values.ciWebhookReceiver.port }}
+          - path: /github-app-callback
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ .Values.ciWebhookReceiver.port }}
+{{- if .Values.ciWebhookReceiver.setupAuth.enabled }}
+          # oauth2-proxy's own endpoints (/oauth2/start, /oauth2/callback, /oauth2/sign_out)
+          # must stay reachable WITHOUT the middlewares on the /setup Ingress below - they're
+          # what performs the Keycloak login in the first place, so gating them behind
+          # themselves would be a redirect loop. A router-middlewares annotation applies to
+          # the WHOLE Ingress resource it's on, not per-path, which is exactly why this path
+          # lives here and not alongside /setup - same shape as svid-demo's own Ingress.
+          - path: /oauth2
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-ci-webhook-setup-authgw
+                port:
+                  number: 4180
+{{- end }}
+  tls:
+    - secretName: {{ .Values.ciWebhookReceiver.ingress.host | replace "." "-" }}-tls
+      hosts:
+        - {{ .Values.ciWebhookReceiver.ingress.host | quote }}
+{{- if .Values.ciWebhookReceiver.setupAuth.enabled }}
+---
+# setupAuth.enabled: false skips this Ingress entirely - /setup then has no public route at
+# all (falls back to port-forward-only), rather than ever being exposed ungated. See
+# values.yaml's own comment on setupAuth and README.md's "Two ways to configure the GitHub App".
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-ci-webhook-setup
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-issuer"
+    traefik.ingress.kubernetes.io/router.entrypoints: web, websecure
+    traefik.ingress.kubernetes.io/router.middlewares: >-
+      {{ .Release.Namespace }}-{{ .Release.Name }}-ci-webhook-setup-oidc-redirect@kubernetescrd,
+      {{ .Release.Namespace }}-{{ .Release.Name }}-ci-webhook-setup-oidc-auth@kubernetescrd
+spec:
+  ingressClassName: {{ .Values.ciWebhookReceiver.ingress.className | default "itl-traefik" }}
+  rules:
+    - host: {{ .Values.ciWebhookReceiver.ingress.host | quote }}
+      http:
+        paths:
+          - path: /setup
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ .Values.ciWebhookReceiver.port }}
+          # Same SSO gate as /setup (same Ingress resource, same two middlewares) - not a
+          # second auth mechanism. Prefix (not Exact) since /manage/reprovision (POST) needs
+          # the same gate as /manage (GET) itself. See README.md's "Management page".
+          - path: /manage
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ .Values.ciWebhookReceiver.port }}
+  tls:
+    - secretName: {{ .Values.ciWebhookReceiver.ingress.host | replace "." "-" }}-tls
+      hosts:
+        - {{ .Values.ciWebhookReceiver.ingress.host | quote }}
+{{- end }}
+{{- end }}

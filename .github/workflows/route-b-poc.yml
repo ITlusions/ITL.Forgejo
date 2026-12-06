@@ -1,0 +1,38 @@
+name: route-b-poc
+on:
+  workflow_dispatch:
+    inputs:
+      client_secret:
+        description: "throwaway route-b-poc client secret (test client, deleted after this POC)"
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get ID token and decode claims (no secret involved)
+        run: |
+          RESP=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.itlusions.com")
+          TOKEN=$(echo "$RESP" | grep -o '"value":"[^"]*"' | sed 's/.*:"//;s/"$//')
+          PAYLOAD=$(echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null || echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+')
+          echo "::add-mask::$TOKEN"
+          echo "$PAYLOAD" | python3 -m json.tool || echo "$PAYLOAD"
+          echo "$TOKEN" > /tmp/ghtoken.txt
+      - name: Exchange for a Keycloak access token via JWT Authorization Grant
+        run: |
+          TOKEN=$(cat /tmp/ghtoken.txt)
+          RESP=$(curl -sk -w "\nHTTP:%{http_code}\n" -X POST \
+            https://sts.itlusions.com/realms/itlusions/protocol/openid-connect/token \
+            -d "client_id=route-b-poc" \
+            -d "client_secret=${{ github.event.inputs.client_secret }}" \
+            --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer" \
+            --data-urlencode "assertion=$TOKEN")
+          echo "::add-mask::$RESP"
+          echo "$RESP" | grep -o 'HTTP:[0-9]*'
+          echo "$RESP" | grep -o '"error"[^,}]*' || true
+          echo "$RESP" | grep -o '"access_token"' || true

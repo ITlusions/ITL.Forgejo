@@ -66,7 +66,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "clientId", "forgejoUsername", "org", "repoProvider", "repoOrg", "repoName"],
+        "required": ["name", "clientId", "forgejoUsername", "org", "repoProvider", "repoOrg"],
         "properties": {
           "name": { "type": "string" },
           "clientId": { "type": "string" },
@@ -76,7 +76,8 @@
           "scope": { "type": "string", "default": "write:package" },
           "repoProvider": { "type": "string", "enum": ["github", "forgejo", "gitlab"] },
           "repoOrg": { "type": "string" },
-          "repoName": { "type": "string" },
+          "repoName": { "type": "string", "description": "Single repo. Mutually exclusive with repoNames; neither set means org-wide (github-oidc/forgejo-oidc only)." },
+          "repoNames": { "type": "array", "items": { "type": "string" }, "description": "Explicit multi-repo list (github-oidc/forgejo-oidc only). Mutually exclusive with repoName." },
           "configureGithub": { "type": "boolean", "default": false }
         }
       }

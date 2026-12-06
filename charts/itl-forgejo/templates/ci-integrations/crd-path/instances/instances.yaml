@@ -1,0 +1,38 @@
+{{- range .Values.ciIntegrationInstances }}
+---
+# Rendered CIIntegration CR for this entry - see README.md.
+apiVersion: ci.itl.io/v1alpha1
+kind: CIIntegration
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  clientId: {{ .clientId }}
+  forgejoUsername: {{ .forgejoUsername }}
+  org: {{ .org }}
+  teamName: {{ .teamName | default "ci-publishers" }}
+  scope: {{ .scope | default "write:package" }}
+  repoProvider: {{ .repoProvider }}
+  repoOrg: {{ .repoOrg }}
+  repoName: {{ .repoName }}
+  {{- if .authStrategy }}
+  authStrategy: {{ .authStrategy }}
+  {{- end }}
+  {{- if .configureGithub }}
+  configureGithub: {{ .configureGithub }}
+  {{- end }}
+  {{- if .configureForgejo }}
+  configureForgejo: {{ .configureForgejo }}
+  {{- end }}
+  {{- if .signedJwt }}
+  signedJwt:
+    {{- if .signedJwt.certSecretName }}
+    certSecretName: {{ .signedJwt.certSecretName }}
+    {{- end }}
+    {{- if .signedJwt.certSecretKey }}
+    certSecretKey: {{ .signedJwt.certSecretKey }}
+    {{- end }}
+  {{- end }}
+{{- end }}
