@@ -1,0 +1,13 @@
+{% from "_macros_packages.html" import fact %}
+<a class="back" href="/manage/packages"><i class="bi bi-arrow-left"></i> Packages</a>
+<div class="page-head"><div><h1>{{ row.name }}</h1></div></div>
+<div class="card"><dl class="ess" style="--cols:4;">
+{% call fact('Type') %}<span class="pill">{{ row.type }}</span>{% endcall %}
+{% if show_owner %}{% call fact('Owner') %}{{ row.owner }}{% endcall %}{% endif %}
+{% call fact('Repo') %}{% if repo %}<a href="https://github.com/{{ repo }}" target="_blank" rel="noopener">{{ repo }}</a>{% else %}unknown{% endif %}{% endcall %}
+{% call fact('Source file') %}{% if row.path %}<code>{{ row.path }}</code>{% else %}<span class="muted">none found</span>{% endif %}{% endcall %}
+{% call fact('Status') %}<span class="pill {{ status_class }}">{{ status_label }}</span>{% endcall %}
+{% call fact('Published') %}{% if row.published %}<code>{{ row.published_version }}</code> · {{ row.versions }} version(s){% else %}not published{% endif %}{% endcall %}
+{% call fact('Source version') %}{% if row.source_version %}<code>{{ row.source_version }}</code>{% else %}—{% endif %}{% endcall %}
+{% call fact('Last published') %}{% if row.updated %}{{ when(row.updated) }}{% else %}—{% endif %}{% endcall %}
+</dl></div>

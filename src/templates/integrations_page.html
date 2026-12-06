@@ -1,0 +1,43 @@
+<div class="page-head">
+  <h1>CI integrations <span class="muted" style="font-weight:600;">(<span id="ciCount">{{ rows|length }}</span>)</span></h1>
+  <div class="actions"><a class="btn" href="/manage/reprovision"><i class="bi bi-plus-lg"></i>Re-provision repo</a></div>
+</div>
+<div class="filters">
+  <label class="search"><i class="bi bi-funnel"></i><input type="text" id="fQ" value="{{ q }}" placeholder="Filter by client ID or repo"></label>
+  <select id="fPhase"><option value="">Phase: All</option><option>Ready</option><option>Failed</option><option>Pending</option></select>
+  <select id="fAuth"><option value="">Auth: All</option>{% for strategy in strategies %}<option value="{{ strategy }}">{{ strategy }}</option>{% endfor %}</select>
+</div>
+<div class="card" style="padding:0;">
+<table class="data" id="ciTable">
+  <thead><tr><th>Client ID</th><th>Repo</th><th>Auth</th><th>Phase</th><th>Last reconcile</th><th></th></tr></thead>
+  <tbody>{% for row in rows %}<tr class="row-link" data-href="{{ row.url }}" data-text="{{ row.search_text }}"
+    data-phase="{{ row.phase_filter }}" data-auth="{{ row.auth }}">
+  <td><a href="{{ row.url }}"><b>{{ row.name }}</b></a></td>
+  <td>{{ row.repo }}</td>
+  <td><code>{{ row.auth }}</code></td>
+  <td>{% if row.deleting %}<span class="pill pill-amber">Deleting</span>{% else %}{{ row.phase_pill }}{% endif %}</td>
+  <td class="muted">{{ row.last_reconcile }}</td>
+  <td class="chev"><i class="bi bi-chevron-right"></i></td>
+</tr>{% else %}<tr><td colspan="6" class="muted">No CIIntegration CRs found (or the lookup failed).</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% raw %}<script>
+(function () {
+  var q = document.getElementById("fQ"), ph = document.getElementById("fPhase"), au = document.getElementById("fAuth");
+  function apply() {
+    var text = q.value.trim().toLowerCase(), shown = 0;
+    document.querySelectorAll("#ciTable tbody tr[data-text]").forEach(function (tr) {
+      var ok = (!text || tr.dataset.text.indexOf(text) !== -1)
+        && (!ph.value || tr.dataset.phase === ph.value) && (!au.value || tr.dataset.auth === au.value);
+      tr.style.display = ok ? "" : "none";
+      if (ok) shown++;
+    });
+    document.getElementById("ciCount").textContent = shown;
+  }
+  [q, ph, au].forEach(function (el) { el.addEventListener("input", apply); el.addEventListener("change", apply); });
+  document.querySelectorAll("#ciTable tr.row-link").forEach(function (tr) {
+    tr.addEventListener("click", function (e) { if (!e.target.closest("a")) location.href = tr.dataset.href; });
+  });
+  apply();
+})();
+</script>{% endraw %}

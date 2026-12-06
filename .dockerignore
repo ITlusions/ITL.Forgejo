@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+charts
+crds
+docs
+tests
+**/__pycache__
+**/*.pyc
+requirements-dev.txt
+README.md

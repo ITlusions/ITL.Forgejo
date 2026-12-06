@@ -1,0 +1,9 @@
+<div style="text-align:center; padding:3rem 0;">
+<div class="spinner" style="margin:0 auto 1.5rem; width:36px; height:36px; border:3px solid #eee;
+  border-top-color:var(--accent-color); border-radius:50%; animation:spin 0.8s linear infinite;"></div>
+<style>@keyframes spin { to { transform:rotate(360deg); } }</style>
+<h1>Signing you in&hellip;</h1>
+<p class="muted">Redirecting to Keycloak in a moment.
+<a href="{{ target_attr|safe }}">Continue now</a> if nothing happens.</p>
+</div>
+<script>setTimeout(function () { location.href = {{ target_json|safe }}; }, 5000);</script>

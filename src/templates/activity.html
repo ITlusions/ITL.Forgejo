@@ -1,0 +1,32 @@
+{% from "_macros_activity.html" import chip %}
+<div class="page-head"><h1>Recent reconciler activity</h1><div class="actions">{{ chip("", "All", total, want) }} {{ chip("failed", "Failed", counts["failed"], want) }} {{ chip("succeeded", "Succeeded", counts["succeeded"], want) }} {{ chip("running", "Running", counts["running"], want) }}</div></div>
+<form method="post" action="/manage/activity/delete">
+<div class="card" style="padding:0; max-width:980px;">
+<div style="display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);">
+  <label class="small" style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="runAll"> Select all</label>
+  <span class="muted small" id="runCount">0 selected</span><span style="flex:1"></span>
+  <button class="btn btn-outline btn-sm" type="submit" id="runRemove" disabled><i class="bi bi-trash3"></i>Remove selected</button>
+</div>
+<table class="data">
+  <thead><tr><th></th><th>Reconciler run</th><th>Outcome</th><th>Started</th><th>Duration</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td style="width:28px;">{% if r["outcome"] != "running" %}<input type="checkbox" name="name" value="{{ r["name"] }}" class="run-check" aria-label="Select {{ r["name"] }}">{% endif %}</td>
+<td><a href="/manage/activity/run?name={{ r["quoted"] }}"><code>{{ r["name"] }}</code></a></td><td>{{ r["outcome_pill"]|safe }}
+{% if r["reason"] %}<div class="muted small">{{ r["reason"] }}</div>{% endif %}</td>
+<td>{{ r["started"]|safe }}</td><td class="muted">{{ r["duration"] }}</td>
+<td style="text-align:right;"><a class="btn btn-outline btn-sm" href="/manage/activity/run?name={{ r["quoted"] }}">Details</a></td></tr>
+{% else %}<tr><td colspan="6" class="muted">No reconciler runs match.</td></tr>{% endfor %}</tbody>
+</table></div></form>
+{% raw %}<script>
+(function () {
+  var checks = Array.prototype.slice.call(document.querySelectorAll('.run-check'));
+  var all = document.getElementById('runAll'), count = document.getElementById('runCount'), btn = document.getElementById('runRemove');
+  function update() {
+    var n = checks.filter(function (c) { return c.checked; }).length;
+    count.textContent = n + ' selected'; btn.disabled = n === 0;
+    all.checked = n > 0 && n === checks.length;
+  }
+  all.addEventListener('change', function () { checks.forEach(function (c) { c.checked = all.checked; }); update(); });
+  checks.forEach(function (c) { c.addEventListener('change', update); });
+})();
+</script>{% endraw %}
+<p class="muted small">The reconciler is a CronJob, so this shows only the runs the cluster still keeps under its Job history limits. Open a run for its log and failure details; tick runs and remove them once reviewed. Removing deletes the Job and its logs from the cluster; a running Job is never removed.</p>
