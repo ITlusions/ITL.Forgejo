@@ -8,7 +8,7 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ .Release.Name }}-ci-webhook-receiver
+  name: {{ .Release.Name }}-ci-portal
   namespace: {{ .Release.Namespace }}
   annotations:
     cert-manager.io/cluster-issuer: "letsencrypt-issuer"
@@ -27,7 +27,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ .Release.Name }}-ci-webhook-receiver
+                name: {{ .Release.Name }}-ci-portal
                 port:
                   number: {{ .Values.ciWebhookReceiver.port }}
           # A browser requests this on every page load regardless of which page is open
@@ -37,7 +37,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ .Release.Name }}-ci-webhook-receiver
+                name: {{ .Release.Name }}-ci-portal
                 port:
                   number: {{ .Values.ciWebhookReceiver.port }}
           # PWA install files. The browser fetches the manifest and icons itself, without the
@@ -48,7 +48,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ $.Release.Name }}-ci-webhook-receiver
+                name: {{ $.Release.Name }}-ci-portal
                 port:
                   number: {{ $.Values.ciWebhookReceiver.port }}
           {{- end }}
@@ -62,7 +62,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ .Release.Name }}-ci-webhook-receiver
+                name: {{ .Release.Name }}-ci-portal
                 port:
                   number: {{ .Values.ciWebhookReceiver.port }}
 {{- end }}
@@ -70,14 +70,14 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ .Release.Name }}-ci-webhook-receiver
+                name: {{ .Release.Name }}-ci-portal
                 port:
                   number: {{ .Values.ciWebhookReceiver.port }}
           - path: /github-app-callback
             pathType: Exact
             backend:
               service:
-                name: {{ .Release.Name }}-ci-webhook-receiver
+                name: {{ .Release.Name }}-ci-portal
                 port:
                   number: {{ .Values.ciWebhookReceiver.port }}
 {{- if .Values.ciWebhookReceiver.setupAuth.enabled }}
@@ -125,7 +125,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ .Release.Name }}-ci-webhook-receiver
+                name: {{ .Release.Name }}-ci-portal
                 port:
                   number: {{ .Values.ciWebhookReceiver.port }}
           # Same SSO gate as /setup (same Ingress resource, same two middlewares) - not a
@@ -135,7 +135,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ .Release.Name }}-ci-webhook-receiver
+                name: {{ .Release.Name }}-ci-portal
                 port:
                   number: {{ .Values.ciWebhookReceiver.port }}
   tls:

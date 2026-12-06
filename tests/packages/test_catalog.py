@@ -3,10 +3,10 @@
 import io
 import threading
 
-import legacy
-
 from base.services import forgejo
 from base.services import packages as svc
+
+from .support import snap
 
 
 def pub(ptype, name, latest, owner="ITlusions", repo="", versions=1, updated="2026-12-01T00:00:00Z"):
@@ -44,15 +44,13 @@ def test_container_source_matches_registry_by_repo_name_and_namespaced_name():
     assert len(rows) == 1 and rows[0]["source"] and rows[0]["published"]
 
 
-def test_catalog_matches_legacy_for_single_owner():
-    m = legacy.load()
+def test_catalog_for_single_owner_matches_reference():
     published = [pub("helm", "chart-a", "1.0.0", repo="ITlusions/a"), pub("pypi", "lib", "2", versions=4),
                  pub("container", "ITlusions/img", "9")]
     source = [src("helm", "chart-a", "ITlusions/a", "charts/a/Chart.yaml", "1.1.0"), src("pypi", "new", "ITlusions/n", "pyproject.toml", "0.1"),
               src("container", "x", "ITlusions/img", "Dockerfile", detail="base alpine:3")]
     new_rows = svc.build_package_catalog(published, source)
-    old_rows = m.build_package_catalog([{k: v for k, v in p.items() if k != "owner"} for p in published], source)
-    assert [{k: v for k, v in r.items() if k != "owner"} for r in new_rows] == old_rows
+    snap.check([{k: v for k, v in r.items() if k != "owner"} for r in new_rows])
 
 
 def test_same_name_in_two_owners_is_two_rows_and_source_follows_its_org():
@@ -72,8 +70,8 @@ def test_package_owners_configuration(monkeypatch):
     monkeypatch.delenv("FORGEJO_PACKAGES_OWNERS", raising=False)
     monkeypatch.delenv("FORGEJO_PACKAGES_OWNER", raising=False)
     assert forgejo.package_owners() == ["ITlusions"]  # OWNER_ORG default
-    monkeypatch.setenv("FORGEJO_PACKAGES_OWNER", "Legacy")
-    assert forgejo.package_owners() == ["Legacy"]
+    monkeypatch.setenv("FORGEJO_PACKAGES_OWNER", "Solo")
+    assert forgejo.package_owners() == ["Solo"]
     monkeypatch.setenv("FORGEJO_PACKAGES_OWNERS", " A, B ,a,,C")
     assert forgejo.package_owners() == ["A", "B", "C"]
 
@@ -92,18 +90,15 @@ def make_registry(monkeypatch, per_owner, fail=()):
     return calls
 
 
-def test_fetch_published_groups_versions_and_matches_legacy(monkeypatch):
-    m = legacy.load()
+def test_fetch_published_groups_versions_and_matches_reference(monkeypatch):
     data = {"ITlusions": {"helm": [
         {"name": "chart", "version": "1.0.0", "created_at": "2026-01-01T00:00:00Z", "repository": {"full_name": "ITlusions/chart"}},
         {"name": "Chart", "version": "1.1.0", "created_at": "2026-02-01T00:00:00Z"}],
         "pypi": [{"name": "lib", "version": "2", "created_at": "2026-03-01T00:00:00Z"}]}}
     make_registry(monkeypatch, data)
-    monkeypatch.setattr(m, "_get_json", lambda url, headers, timeout=15: data["ITlusions"].get(url.split("type=")[1].split("&")[0], []))
     new_pkgs, new_err = forgejo.fetch_published_packages()
-    old_pkgs, old_err = m.fetch_published_packages()
-    assert new_err == old_err == ""
-    assert [{k: v for k, v in p.items() if k != "owner"} for p in new_pkgs] == old_pkgs
+    assert new_err == ""
+    snap.check([{k: v for k, v in p.items() if k != "owner"} for p in new_pkgs])
     chart = next(p for p in new_pkgs if p["type"] == "helm")
     assert chart["versions"] == 2 and chart["latest"] == "1.1.0" and chart["repo"] == "ITlusions/chart"
 

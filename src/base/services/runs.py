@@ -1,6 +1,6 @@
 """Reconciler Job runs shown on the Activity page.
 
-Behaviour matches the legacy receiver; access goes through the Kubernetes client.
+access goes through the Kubernetes client.
 """
 
 import re
@@ -76,7 +76,7 @@ def get_reconciler_run(name: str):
     k = kube.get_kube()
     try:
         job = k.get_job(CR_NAMESPACE, name)
-    except Exception:  # noqa: BLE001 - legacy parity: any failure reads as "not found"
+    except Exception:  # noqa: BLE001 - keeps the original behaviour: any failure reads as "not found"
         return None
     if job is None:
         return None

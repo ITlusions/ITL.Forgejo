@@ -90,6 +90,13 @@ for both reconcilers, and the three implemented strategies for narrowing it.
   has no per-package-type scope at all) - purely so a later audit can see what a token was
   issued for.
 
+## 7 - CI portal
+
+- [7.1 - Overview](7-ci-portal/7.1-overview.md) - the Flask portal (`src/`) behind `control.git.itlusions.com`: GitHub App
+  webhook and `/setup`, the `/manage` pages, the resources in `templates/ci-portal/`, and how a new image version is
+  deployed.
+- [ci-portal-publishing.md](ci-portal-publishing.md) - how the portal image is built and published, the branching rules,
+  version and base version, and reproducible builds.
 ## Other
 
 - [github-mirror-sync-plan.md](github-mirror-sync-plan.md) - plan for mirroring/syncing with

@@ -2,7 +2,7 @@
 
 import pytest
 
-from manage.support import assert_golden, make_cr
+from manage.support import assert_matches_reference, make_cr
 
 LONG_NAME = "a-very-long-integration-name-" + "x" * 80 + "-ci"
 
@@ -33,12 +33,12 @@ def typical_world(world):
 @pytest.mark.parametrize("path", ["/manage", "/manage?x=1"])
 def test_dashboard_typical(world, client, path):
     typical_world(world)
-    assert_golden(world, client, "GET", path)
+    assert_matches_reference(world, client, "GET", path)
 
 
 def test_dashboard_empty(world, client):
     world.app_configured = False
-    assert_golden(world, client, "GET", "/manage")
+    assert_matches_reference(world, client, "GET", "/manage")
 
 
 def test_dashboard_edge_data(world, client):
@@ -49,19 +49,19 @@ def test_dashboard_edge_data(world, client):
     world.runs = [{"name": "run<1>", "startTime": "2026-12-06T03:00:00Z", "completionTime": "2026-12-06T03:00:00Z", "outcome": "succeeded"}]
     world.installed = {"ITlusions": False}
     world.org_ids = {"ITlusions": 42}
-    assert_golden(world, client, "GET", "/manage")
+    assert_matches_reference(world, client, "GET", "/manage")
 
 
 def test_dashboard_all_ready_and_all_clear(world, client):
     world.crs = [make_cr("one-ci", repo_name="One")]
     world.installed = {"ITlusions": True}
-    assert_golden(world, client, "GET", "/manage")
+    assert_matches_reference(world, client, "GET", "/manage")
 
 
 def test_overview_configured(world, client):
     typical_world(world)
     world.managers = ["manager@example.test", "team:ITlusions/platform"]
-    assert_golden(world, client, "GET", "/manage/overview")
+    assert_matches_reference(world, client, "GET", "/manage/overview")
 
 
 def test_overview_not_configured_multiple_orgs(world, client):
@@ -71,34 +71,34 @@ def test_overview_not_configured_multiple_orgs(world, client):
     world.orgs = {"ITlusions", "Other<Org>", "ThirdOrg"}
     world.installed = {"ITlusions": True, "Other<Org>": False, "ThirdOrg": None}
     world.org_ids = {"Other<Org>": 7}
-    assert_golden(world, client, "GET", "/manage/overview")
+    assert_matches_reference(world, client, "GET", "/manage/overview")
 
 
 def test_overview_no_orgs_no_slug(world, client):
     world.orgs = set()
     world.credentials = {"slug": "  ", "app_id": None}
-    assert_golden(world, client, "GET", "/manage/overview")
+    assert_matches_reference(world, client, "GET", "/manage/overview")
 
 
 def test_integrations_typical_and_filter(world, client):
     typical_world(world)
-    assert_golden(world, client, "GET", "/manage/integrations")
-    assert_golden(world, client, "GET", "/manage/integrations?q=web%22site")
+    assert_matches_reference(world, client, "GET", "/manage/integrations")
+    assert_matches_reference(world, client, "GET", "/manage/integrations?q=web%22site")
 
 
 def test_integrations_empty(world, client):
-    assert_golden(world, client, "GET", "/manage/integrations")
+    assert_matches_reference(world, client, "GET", "/manage/integrations")
 
 
 def test_reprovision_picker(world, client):
     world.crs = [make_cr("itl-website-ci", repo_name="ITL.Website")]
     world.orgs = {"ITlusions", "Empty"}
     world.repos = {"ITlusions": ["ITL.Website", "ITL.Portal", "Odd'Repo"]}
-    assert_golden(world, client, "GET", "/manage/reprovision")
+    assert_matches_reference(world, client, "GET", "/manage/reprovision")
 
 
 def test_reprovision_no_repos(world, client):
-    assert_golden(world, client, "GET", "/manage/reprovision")
+    assert_matches_reference(world, client, "GET", "/manage/reprovision")
 
 
 ACCOUNT_VARIANTS = ["itl-website-ci", "itl-portal-ci", "itlc-plugins-ci", "signed-ci", "org-wide-ci"]
@@ -109,7 +109,7 @@ ACCOUNT_VARIANTS = ["itl-website-ci", "itl-portal-ci", "itlc-plugins-ci", "signe
 def test_account_tabs(world, client, name, tab):
     typical_world(world)
     suffix = f"&tab={tab}" if tab else ""
-    assert_golden(world, client, "GET", f"/manage/accounts?ns=forgejo&name={name}{suffix}")
+    assert_matches_reference(world, client, "GET", f"/manage/accounts?ns=forgejo&name={name}{suffix}")
 
 
 @pytest.mark.parametrize("installed", [True, False, None])
@@ -117,32 +117,32 @@ def test_account_diagnose_app_installed_states(world, client, installed):
     typical_world(world)
     world.installed = {"ITlusions": installed}
     world.crs.append(make_cr("odd-ci", repo_name="Odd", message="doesn't exist on Forgejo yet"))
-    assert_golden(world, client, "GET", "/manage/accounts?ns=forgejo&name=odd-ci&tab=diagnose")
+    assert_matches_reference(world, client, "GET", "/manage/accounts?ns=forgejo&name=odd-ci&tab=diagnose")
 
 
 def test_account_diagnose_workflow_without_read_audience(world, client):
     world.crs = [make_cr("plain-ci", repo_name="Plain")]
-    assert_golden(world, client, "GET", "/manage/accounts?ns=forgejo&name=plain-ci&tab=diagnose")
+    assert_matches_reference(world, client, "GET", "/manage/accounts?ns=forgejo&name=plain-ci&tab=diagnose")
 
 
 def test_account_long_and_quoted_names(world, client):
     world.crs = [make_cr(LONG_NAME, repo_name="Repo", message="it's \"odd\" & <b>")]
     world.crs.append(make_cr("other-ci", repo_names=["Repo"]))
     for tab in ("overview", "repo", "diagnose"):
-        assert_golden(world, client, "GET", f"/manage/accounts?ns=forgejo&name={LONG_NAME}&tab={tab}")
+        assert_matches_reference(world, client, "GET", f"/manage/accounts?ns=forgejo&name={LONG_NAME}&tab={tab}")
 
 
 def test_account_not_found(world, client):
     typical_world(world)
-    assert_golden(world, client, "GET", "/manage/accounts?ns=forgejo&name=missing-ci")
+    assert_matches_reference(world, client, "GET", "/manage/accounts?ns=forgejo&name=missing-ci")
 
 
 def test_account_bare_path_is_404(world, client):
-    assert_golden(world, client, "GET", "/manage/accounts")
+    assert_matches_reference(world, client, "GET", "/manage/accounts")
 
 
 def test_unauthenticated_and_unauthorized(world, client):
-    assert_golden(world, client, "GET", "/manage", identity="")
+    assert_matches_reference(world, client, "GET", "/manage", identity="")
     world.managers = ["someone-else@example.test"]
-    assert_golden(world, client, "GET", "/manage")
-    assert_golden(world, client, "GET", "/manage/accounts?ns=a&name=b")
+    assert_matches_reference(world, client, "GET", "/manage")
+    assert_matches_reference(world, client, "GET", "/manage/accounts?ns=a&name=b")

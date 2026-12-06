@@ -1,0 +1,14 @@
+{{- if .Values.ciWebhookReceiver.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-ci-portal
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: ci-portal
+  ports:
+    - name: http
+      port: {{ .Values.ciWebhookReceiver.port }}
+      targetPort: http
+{{- end }}

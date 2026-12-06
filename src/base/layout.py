@@ -1,7 +1,6 @@
 """Page shell and shared HTML helpers: CSS, navigation, top bar, sidebar, modal, wizard, PWA manifest.
 
-Ported mechanically from the legacy single-file receiver (github_webhook_receiver.py) so the
-rendered HTML stays identical; golden tests compare against the legacy module.
+The tests pin the rendered pages against stored references (tests/snapshots), so a visual change shows up there.
 """
 
 import html

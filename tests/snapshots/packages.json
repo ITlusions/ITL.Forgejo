@@ -1,0 +1,352 @@
+{
+ "tests/packages/test_catalog.py::test_catalog_for_single_owner_matches_reference#1": [
+  {
+   "detail": "base alpine:3",
+   "name": "ITlusions/img",
+   "path": "Dockerfile",
+   "published": true,
+   "published_version": "9",
+   "repo": "ITlusions/img",
+   "source": true,
+   "source_version": "",
+   "status": "in-sync",
+   "type": "container",
+   "updated": "2026-12-01T00:00:00Z",
+   "versions": 1
+  },
+  {
+   "detail": "",
+   "name": "chart-a",
+   "path": "charts/a/Chart.yaml",
+   "published": true,
+   "published_version": "1.0.0",
+   "repo": "ITlusions/a",
+   "source": true,
+   "source_version": "1.1.0",
+   "status": "source-ahead",
+   "type": "helm",
+   "updated": "2026-12-01T00:00:00Z",
+   "versions": 1
+  },
+  {
+   "detail": "",
+   "name": "lib",
+   "path": "",
+   "published": true,
+   "published_version": "2",
+   "repo": "",
+   "source": false,
+   "source_version": "",
+   "status": "registry-only",
+   "type": "pypi",
+   "updated": "2026-12-01T00:00:00Z",
+   "versions": 4
+  },
+  {
+   "detail": "",
+   "name": "new",
+   "path": "pyproject.toml",
+   "published": false,
+   "published_version": "",
+   "repo": "ITlusions/n",
+   "source": true,
+   "source_version": "0.1",
+   "status": "source-only",
+   "type": "pypi",
+   "updated": "",
+   "versions": 0
+  }
+ ],
+ "tests/packages/test_catalog.py::test_fetch_published_groups_versions_and_matches_reference#1": [
+  {
+   "latest": "1.1.0",
+   "name": "chart",
+   "repo": "ITlusions/chart",
+   "type": "helm",
+   "updated": "2026-02-01T00:00:00Z",
+   "versions": 2
+  },
+  {
+   "latest": "2",
+   "name": "lib",
+   "repo": "",
+   "type": "pypi",
+   "updated": "2026-03-01T00:00:00Z",
+   "versions": 1
+  }
+ ],
+ "tests/packages/test_detail.py::test_detail_before_first_scan_is_404#1": "sha256:0aa953c7cb7aa96ee248 len:32162",
+ "tests/packages/test_detail.py::test_detail_matches_reference[container]#1": "sha256:1679a550422f38f6a69f len:37985",
+ "tests/packages/test_detail.py::test_detail_matches_reference[container_empty_stage]#1": "sha256:043efa62b61bf0fc57b5 len:35271",
+ "tests/packages/test_detail.py::test_detail_matches_reference[container_no_from]#1": "sha256:52a8f26e0fd3a3d76741 len:32927",
+ "tests/packages/test_detail.py::test_detail_matches_reference[helm]#1": "sha256:fcf1722ed4394aa85d2b len:36657",
+ "tests/packages/test_detail.py::test_detail_matches_reference[helm_bare]#1": "sha256:e65a00ff705ea3f7bf7a len:34403",
+ "tests/packages/test_detail.py::test_detail_matches_reference[helm_long_values]#1": "sha256:621903adac26369cde96 len:92434",
+ "tests/packages/test_detail.py::test_detail_matches_reference[python]#1": "sha256:6fede9dfb39c32003daf len:36855",
+ "tests/packages/test_detail.py::test_detail_matches_reference[python_setup_py]#1": "sha256:d8fa97b21ff96388b428 len:36172",
+ "tests/packages/test_detail.py::test_detail_source_read_error[HTTP Error 403: Forbidden]#1": "sha256:c8608f375ef6e2b6a0c1 len:32987",
+ "tests/packages/test_detail.py::test_detail_source_read_error[timed out]#1": "sha256:fb5f7f53ed8be23bb9fc len:32917",
+ "tests/packages/test_detail.py::test_name_lookup_is_case_insensitive#1": "sha256:fcf1722ed4394aa85d2b len:36657",
+ "tests/packages/test_detail.py::test_python_detail_lists_no_files#1": "sha256:0cb02ac31f2a7d227040 len:36015",
+ "tests/packages/test_detail.py::test_python_detail_unpublished_has_no_files_card#1": "sha256:8ec2030b977cc6d8cf10 len:35786",
+ "tests/packages/test_detail.py::test_python_detail_without_registry_files#1": "sha256:f942648f9c63067e52c9 len:36012",
+ "tests/packages/test_detail.py::test_registry_only_package_has_no_structure#1": "sha256:e36d361d3378c4e79d5e len:32934",
+ "tests/packages/test_detail.py::test_source_without_repo_has_no_structure#1": "sha256:e21c70ac0f532af1d9e5 len:32769",
+ "tests/packages/test_detail.py::test_unknown_package_is_404#1": "sha256:0aa953c7cb7aa96ee248 len:32162",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[-empty]#1": "sha256:e54968faf12e6fd63d53 len:34376",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[-errors]#1": "sha256:7e70f2a5edef78dd06ec len:36575",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[-first_scan]#1": "sha256:5103fb8b929bff077b0b len:32621",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[-first_scan_counts]#1": "sha256:ca7868bca8b4a4958e9b len:32619",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[-long_names]#1": "sha256:fc9631dbd7927fc6c38a len:35008",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[-markup_in_names]#1": "sha256:a0eb958b0d6b6d24d420 len:34744",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[-rescanning]#1": "sha256:0ea190be018b3a5a2d3e len:36388",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[-typical]#1": "sha256:27325e11b6b0222705d9 len:36296",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=forgejo-empty]#1": "sha256:3ee475ad7f3932908153 len:34383",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=forgejo-errors]#1": "sha256:47d0bee1b946808f3356 len:35043",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=forgejo-first_scan]#1": "sha256:5103fb8b929bff077b0b len:32621",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=forgejo-first_scan_counts]#1": "sha256:ca7868bca8b4a4958e9b len:32619",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=forgejo-long_names]#1": "sha256:f3c2809e88b714126607 len:34389",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=forgejo-markup_in_names]#1": "sha256:48f84f1b227bae8496a3 len:34383",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=forgejo-rescanning]#1": "sha256:29618e4524230b60065a len:34856",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=forgejo-typical]#1": "sha256:5d4f5fa1e9574ab571db len:34764",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=nothing-matches-empty]#1": "sha256:bbc8255d76f333a7bdac len:34391",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=nothing-matches-errors]#1": "sha256:511d310e7713d6720d91 len:34676",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=nothing-matches-first_scan]#1": "sha256:5103fb8b929bff077b0b len:32621",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=nothing-matches-first_scan_counts]#1": "sha256:ca7868bca8b4a4958e9b len:32619",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=nothing-matches-long_names]#1": "sha256:95d37f9fe4a92a2b7e6a len:34397",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=nothing-matches-markup_in_names]#1": "sha256:28e6d80bcd6b27f3bd21 len:34391",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=nothing-matches-rescanning]#1": "sha256:d2ef04f9582c59a0abf1 len:34489",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?q=nothing-matches-typical]#1": "sha256:328a4de4b2e9d34572c1 len:34397",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?status=source-only-empty]#1": "sha256:2c126d774ea8a4f2c9d3 len:34376",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?status=source-only-errors]#1": "sha256:e4e4a2e87415f82480a4 len:35278",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?status=source-only-first_scan]#1": "sha256:5103fb8b929bff077b0b len:32621",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?status=source-only-first_scan_counts]#1": "sha256:ca7868bca8b4a4958e9b len:32619",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?status=source-only-long_names]#1": "sha256:138cb1f2e7fa6af6166f len:34382",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?status=source-only-markup_in_names]#1": "sha256:cdda5d43e41c698420e0 len:34744",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?status=source-only-rescanning]#1": "sha256:e637aa8b5c18f26eef39 len:35091",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?status=source-only-typical]#1": "sha256:70df18a68598aa0d4ec2 len:34999",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=helm-empty]#1": "sha256:871254b3947485f711b6 len:34376",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=helm-errors]#1": "sha256:fc86efb252d472f2d15d len:35379",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=helm-first_scan]#1": "sha256:5103fb8b929bff077b0b len:32621",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=helm-first_scan_counts]#1": "sha256:ca7868bca8b4a4958e9b len:32619",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=helm-long_names]#1": "sha256:a1ecb8a295fd07435e04 len:35008",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=helm-markup_in_names]#1": "sha256:511ef4658bc14eb9f241 len:34376",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=helm-rescanning]#1": "sha256:f97d8c5ea07b1ab28275 len:35192",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=helm-typical]#1": "sha256:22a308c975de3b5567a2 len:35100",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=pypi&status=registry-only&q=cli-empty]#1": "sha256:c1eb7117f94283123cb6 len:34379",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=pypi&status=registry-only&q=cli-errors]#1": "sha256:66b3a9060fbb5bdc0101 len:34983",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=pypi&status=registry-only&q=cli-first_scan]#1": "sha256:5103fb8b929bff077b0b len:32621",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=pypi&status=registry-only&q=cli-first_scan_counts]#1": "sha256:ca7868bca8b4a4958e9b len:32619",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=pypi&status=registry-only&q=cli-long_names]#1": "sha256:a2eeae12026fc43e1f53 len:34385",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=pypi&status=registry-only&q=cli-markup_in_names]#1": "sha256:38082804fb501e87ae65 len:34379",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=pypi&status=registry-only&q=cli-rescanning]#1": "sha256:676377efdf0b1823cd80 len:34796",
+ "tests/packages/test_pages.py::test_catalog_page_matches_reference[?type=pypi&status=registry-only&q=cli-typical]#1": "sha256:d2497f676b103629d4fb len:34704",
+ "tests/packages/test_parsers.py::test_diagrams_match_reference#1": "9b8e3cfafb3803fe3787 len:2038",
+ "tests/packages/test_parsers.py::test_diagrams_match_reference#2": "4b7cdbe1ab90f5b78338 len:720",
+ "tests/packages/test_parsers.py::test_diagrams_match_reference#3": "69efc045cb69c6655e41 len:1914",
+ "tests/packages/test_parsers.py::test_dockerfile_matches_reference#1": {
+  "global_args": [
+   "PY=3.13"
+  ],
+  "layers_final": 2,
+  "layers_total": 4,
+  "meta": {
+   "cmd": "[\"python\", \"-m\", \"app\"]",
+   "expose": "8080"
+  },
+  "stages": [
+   {
+    "base": "python:3.13",
+    "copies_from": [],
+    "index": 0,
+    "name": "build",
+    "steps": [
+     {
+      "args": "/src",
+      "inst": "WORKDIR",
+      "layer": false
+     },
+     {
+      "args": ". .",
+      "inst": "COPY",
+      "layer": true
+     },
+     {
+      "args": "pip install  --no-cache-dir build",
+      "inst": "RUN",
+      "layer": true
+     }
+    ]
+   },
+   {
+    "base": "python:3.13-slim",
+    "copies_from": [
+     "build"
+    ],
+    "index": 1,
+    "name": "",
+    "steps": [
+     {
+      "args": "--from=build /src/dist /app",
+      "inst": "COPY",
+      "layer": true
+     },
+     {
+      "args": "https://example.com/x.tar.gz /opt/",
+      "inst": "ADD",
+      "layer": true
+     },
+     {
+      "args": "A=1",
+      "inst": "ENV",
+      "layer": false
+     },
+     {
+      "args": "8080",
+      "inst": "EXPOSE",
+      "layer": false
+     },
+     {
+      "args": "[\"python\", \"-m\", \"app\"]",
+      "inst": "CMD",
+      "layer": false
+     }
+    ]
+   }
+  ],
+  "warnings": [
+   "No USER instruction in the final stage: the container runs as root.",
+   "ADD from a URL: prefer RUN curl with a checksum."
+  ]
+ },
+ "tests/packages/test_parsers.py::test_helm_matches_reference#1": {
+  "deps": [
+   {
+    "condition": "postgresql.enabled",
+    "name": "postgresql",
+    "repository": "https://charts.example.com",
+    "resolved": "15.5.2",
+    "version": "15.x"
+   },
+   {
+    "alias": "cache",
+    "name": "redis",
+    "repository": "oci://registry.example.com/charts",
+    "resolved": "19.0.1",
+    "version": "19.0.0"
+   }
+  ],
+  "has_lock": true,
+  "keywords": [
+   "git",
+   "forge"
+  ],
+  "maintainers": [
+   {
+    "email": "n@example.com",
+    "name": "Niels"
+   }
+  ],
+  "meta": {
+   "apiVersion": "v2",
+   "appVersion": "1.2.3",
+   "description": "Forgejo on Talos",
+   "name": "itl-forgejo",
+   "version": "0.10.0"
+  },
+  "values": "# comment\nreplicaCount: 2\nimage:\n  repository: forgejo\nconfig: |\n  multi\nservice:\n  port: 3000 # inline\n",
+  "values_keys": [
+   [
+    "replicaCount",
+    "2"
+   ],
+   [
+    "image",
+    ""
+   ],
+   [
+    "config",
+    ""
+   ],
+   [
+    "service",
+    ""
+   ]
+  ]
+ },
+ "tests/packages/test_parsers.py::test_python_matches_reference#1": {
+  "authors": [
+   "Niels"
+  ],
+  "backend": "hatchling.build",
+  "build_requires": [
+   "hatchling"
+  ],
+  "classifiers": 2,
+  "deps": [
+   {
+    "extras": "",
+    "marker": "",
+    "name": "requests",
+    "spec": ">=2.31"
+   },
+   {
+    "extras": "jupyter",
+    "marker": "python_version >= '3.9'",
+    "name": "rich",
+    "spec": ">=13"
+   }
+  ],
+  "description": "CLI",
+  "format": "pyproject.toml",
+  "license": "MIT",
+  "name": "itl-cli",
+  "optional": {
+   "dev": [
+    {
+     "extras": "",
+     "marker": "",
+     "name": "pytest",
+     "spec": ""
+    }
+   ]
+  },
+  "requires_python": ">=3.11",
+  "scripts": {
+   "itl": "itl.cli:main"
+  },
+  "urls": {
+   "Home": "https://example.com"
+  },
+  "version": "2.0.1"
+ },
+ "tests/packages/test_parsers.py::test_python_matches_reference#2": {
+  "authors": [],
+  "backend": "",
+  "build_requires": [],
+  "classifiers": 0,
+  "deps": [
+   {
+    "extras": "",
+    "marker": "",
+    "name": "six",
+    "spec": ""
+   },
+   {
+    "extras": "",
+    "marker": "",
+    "name": "attrs",
+    "spec": ">=21"
+   }
+  ],
+  "description": "old",
+  "format": "setup.py",
+  "license": "",
+  "name": "old-lib",
+  "optional": {},
+  "requires_python": ">=3.8",
+  "scripts": {},
+  "urls": {},
+  "version": "0.3"
+ }
+}

@@ -1,6 +1,6 @@
 """CIIntegration custom resources (ci.itl.io): list, get, patch, request deletion, create.
 
-Behaviour matches the legacy receiver; access goes through the Kubernetes client.
+access goes through the Kubernetes client.
 """
 
 import re
@@ -36,7 +36,7 @@ def _replace_cr(cr: dict) -> None:
 def ciintegration_exists(name: str) -> bool:
     try:
         return _get_cr(CR_NAMESPACE, name) is not None
-    except Exception:  # noqa: BLE001 - legacy parity: any failure reads as "not there"
+    except Exception:  # noqa: BLE001 - keeps the original behaviour: any failure reads as "not there"
         return False
 
 
@@ -94,7 +94,7 @@ def get_ciintegration(namespace: str, name: str):
     (signedJwt, etc)."""
     try:
         return _get_cr(namespace, name)
-    except Exception:  # noqa: BLE001 - legacy parity: any failure reads as "not found"
+    except Exception:  # noqa: BLE001 - keeps the original behaviour: any failure reads as "not found"
         return None
 
 
