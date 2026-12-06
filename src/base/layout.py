@@ -28,7 +28,7 @@ _PAGE_STYLE = """
       --active-bg: #ffe8de; --active-text: #d63600;
       --green: #1e7e34; --green-bg: #e3f4e6; --green-bar: #3f9a52;
       --red: #c42b1c; --red-bg: #fde7e5; --amber: #9a6700; --amber-bg: #fff2cc;
-      --link: #1f6feb;
+      --link: #1f6feb; --info-blue: #1d4ed8;
       --topbar-h: 48px;
     }
     * { box-sizing: border-box; }
@@ -343,6 +343,26 @@ _PAGE_STYLE = """
     .l-foot { border-top: 1px solid var(--line); padding: 14px 0; font-size: .8rem; color: var(--muted); }
     .l-foot .wrap { display: flex; justify-content: space-between; }
 
+
+    /* ── ITL logo, collapsible sidebar, run-status colours ── */
+    .brand-logo { width: 24px; height: 24px; border-radius: 5px; display: block; flex-shrink: 0; }
+    .side-toggle { display: flex; align-items: center; gap: 10px; width: calc(100% - 24px); margin: 0 12px 6px; padding: 6px 8px;
+      background: transparent; border: 1px solid var(--line); border-radius: 4px; color: #666; font: inherit; font-size: .8rem; cursor: pointer; }
+    .side-toggle:hover { background: var(--hover); }
+    .side-toggle i { width: 16px; text-align: center; }
+    html.side-min .sidebar { width: 56px; overflow-x: hidden; }
+    html.side-min .side-link { justify-content: center; padding: 9px 0; }
+    html.side-min .side-link span, html.side-min .side-label, html.side-min .side-toggle span { display: none; }
+    html.side-min .side-toggle { width: 36px; margin: 0 10px 6px; justify-content: center; padding: 6px 0; }
+    html.side-min .side-badge { display: none; }
+    .bar.running { background: #f2b705; }
+    .bar.slow { background: #e8710a; }
+    .bar.stalled { background: var(--info-blue); }
+    .legend { flex-wrap: wrap; }
+    .legend span.l-running::before { background: #f2b705; } .legend span.l-slow::before { background: #e8710a; }
+    .legend span.l-stalled::before { background: var(--info-blue); }
+    .pill-orange { background: #fff0e0; color: #a14f00; } .pill-blue { background: #eaf1ff; color: #1d4ed8; }
+
     @media (max-width: 1000px) {
       .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid-2, .hero-grid, .steps { grid-template-columns: minmax(0, 1fr); }
@@ -353,7 +373,7 @@ _PAGE_STYLE = """
       .top-search { display: none; }
     }
     @media (max-width: 720px) {
-      .sidebar { width: 52px; } .side-link span, .side-label { display: none; }
+      .sidebar { width: 52px; } .side-link span, .side-label { display: none; } .side-toggle { display: none; }
       .d-list { display: none; }
       .form-grid, .form-grid-4 { grid-template-columns: minmax(0, 1fr); }
       .org-chip { display: none; }
@@ -529,7 +549,7 @@ def _topbar_html(identity: str = "", search: str = "") -> str:
     )
     return f"""
 <header class="topbar">
-  <a class="brand" href="/manage"><i class="bi bi-hexagon-fill"></i>{html.escape(MANIFEST_NAME)}</a>
+  <a class="brand" href="/manage"><img class="brand-logo" src="/pwa-icon-192.png" alt="" width="24" height="24">{html.escape(MANIFEST_NAME)}</a>
   <span class="org-chip" title="{html.escape(', '.join(orgs))}"><i class="bi bi-building"></i>{html.escape(org_label)}</span>
   <form class="top-search" method="get" action="/manage/integrations">
     <i class="bi bi-search"></i>
@@ -546,7 +566,7 @@ def _topbar_html(identity: str = "", search: str = "") -> str:
 def _sidebar_html(active: str) -> str:
     def link(key, href, label, icon):
         cls = "side-link active" if key == active else "side-link"
-        return f'<a class="{cls}" href="{href}"><i class="bi {icon}"></i><span>{label}</span></a>'
+        return f'<a class="{cls}" href="{href}" title="{label}"><i class="bi {icon}"></i><span>{label}</span></a>'
     # Only shown for a build that set a version, so a local run renders the same as before.
     build = version_label()
     build_html = (
@@ -554,7 +574,9 @@ def _sidebar_html(active: str) -> str:
         if build else ""
     )
     return (
-        '<nav class="sidebar">'
+        '<nav class="sidebar" aria-label="Main">'
+        '<button class="side-toggle" type="button" id="sideToggle" aria-pressed="false" aria-label="Collapse sidebar" title="Collapse sidebar">'
+        '<i class="bi bi-chevron-bar-left"></i><span>Collapse</span></button>'
         + "".join(link(*item) for item in _NAV)
         + '<div class="side-label">Settings</div>'
         + "".join(link(*item) for item in _NAV_SETTINGS)
@@ -599,6 +621,7 @@ def _doc(title: str, body: str) -> str:
 <link rel="apple-touch-icon" href="/pwa-icon-192.png">
 <meta name="theme-color" content="{PWA_THEME_COLOR}">
 {_PAGE_STYLE}
+<script>try{{if(localStorage.getItem("itl.sideMin")==="1")document.documentElement.classList.add("side-min")}}catch(e){{}}</script>
 </head><body>
 {body}
 </body></html>"""
@@ -643,6 +666,25 @@ _SHELL_JS = """
     btn.disabled = true;
     inp.addEventListener("input", function () { btn.disabled = inp.value.trim() !== inp.dataset.confirm; });
   });
+
+  // Sidebar: full or icons only, remembered per browser
+  var sideBtn = document.getElementById("sideToggle");
+  if (sideBtn) {
+    var root = document.documentElement;
+    function syncSide() {
+      var min = root.classList.contains("side-min");
+      sideBtn.setAttribute("aria-pressed", min ? "true" : "false");
+      var label = min ? "Expand sidebar" : "Collapse sidebar";
+      sideBtn.setAttribute("aria-label", label); sideBtn.title = label;
+      sideBtn.querySelector("i").className = "bi " + (min ? "bi-chevron-bar-right" : "bi-chevron-bar-left");
+    }
+    sideBtn.addEventListener("click", function () {
+      root.classList.toggle("side-min");
+      try { localStorage.setItem("itl.sideMin", root.classList.contains("side-min") ? "1" : "0"); } catch (e) {}
+      syncSide();
+    });
+    syncSide();
+  }
 
   // Search palette (Ctrl/Cmd+K or the top search box)
   var pal = document.getElementById("palette"), q = document.getElementById("palQ"), list = document.getElementById("palList");
@@ -713,7 +755,7 @@ def _page(title: str, body_html: str, wide: bool = False) -> str:
     width = ' style="max-width:820px"' if wide else ""
     return _doc(title, f"""
 <header class="topbar">
-  <a class="brand" href="/"><i class="bi bi-hexagon-fill"></i>{html.escape(MANIFEST_NAME)}</a>
+  <a class="brand" href="/"><img class="brand-logo" src="/pwa-icon-192.png" alt="" width="24" height="24">{html.escape(MANIFEST_NAME)}</a>
   <div class="top-right">{right}</div>
 </header>
 <main class="setup-main"{width}>{body_html}</main>

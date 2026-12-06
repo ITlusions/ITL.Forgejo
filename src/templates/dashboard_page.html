@@ -11,8 +11,8 @@
 </div>
 <div class="grid-2">
   <div class="card">
-    <div class="card-title"><h3>Reconciler runs</h3><div class="legend"><span>succeeded</span><span class="l-failed">failed</span></div></div>
-    <div class="muted small">Recent <code>ci-integration-reconciler</code> Jobs, oldest left - bar height is run duration.</div>
+    <div class="card-title"><h3>Reconciler runs</h3><div class="legend"><span>succeeded</span><span class="l-running">running</span><span class="l-slow">slow</span><span class="l-stalled">stalled</span><span class="l-failed">failed</span></div></div>
+    <div class="muted small">Recent <code>ci-integration-reconciler</code> Jobs, oldest left - bar height is run duration. Slow = over 1.5x the typical run, stalled = still running after 4x.</div>
     {% if bars %}
     <div class="bars">{% for bar in bars %}<div class="bar {{ bar.css_class }}" style="height:{{ bar.height }}%" title="{{ bar.title }}"></div>{% endfor %}</div>
 <div class="bar-axis"><span>{{ oldest_run_ago }}</span><span>now</span></div>
