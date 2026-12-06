@@ -1858,12 +1858,41 @@ def _sidebar_html(active: str) -> str:
     )
 
 
+PWA_THEME_COLOR = "#1d1d1d"
+PWA_FILES = (
+    "/manifest.webmanifest",
+    "/pwa-icon-192.png",
+    "/pwa-icon-512.png",
+    "/pwa-icon-maskable-512.png",
+)
+# Makes the portal installable as an app ("Add to home screen" / "Install"). No service worker
+# on purpose: the pages are live, SSO-gated data, so nothing should be cached for offline use.
+PWA_MANIFEST = {
+    "name": MANIFEST_NAME,
+    "short_name": "CI Onboarding",
+    "description": "Manage CI integrations, packages and reconciler runs.",
+    "start_url": "/manage",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": PWA_THEME_COLOR,
+    "theme_color": PWA_THEME_COLOR,
+    "icons": [
+        {"src": "/pwa-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/pwa-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/pwa-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    ],
+}
+
+
 def _doc(title: str, body: str) -> str:
     return f"""<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)} · {html.escape(MANIFEST_NAME)}</title>
 <link rel="icon" type="image/png" href="/favicon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/pwa-icon-192.png">
+<meta name="theme-color" content="{PWA_THEME_COLOR}">
 {_PAGE_STYLE}
 </head><body>
 {body}
@@ -2078,6 +2107,28 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
         print(f"200 {self.path}", flush=True)
 
+    def _handle_pwa_file(self):
+        # Ungated on purpose (see ingress.yaml): the browser fetches these itself, and they hold
+        # only the app name, colours and brand icons.
+        if self.path == "/manifest.webmanifest":
+            body = json.dumps(PWA_MANIFEST, indent=2).encode()
+            content_type = "application/manifest+json"
+        else:
+            try:
+                with open(f"/scripts/{self.path.lstrip('/')}", "rb") as f:
+                    body = f.read()
+            except FileNotFoundError:
+                self._respond(404, "not found")
+                return
+            content_type = "image/png"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=3600")
+        self.end_headers()
+        self.wfile.write(body)
+        print(f"200 {self.path}", flush=True)
+
     def _require_manager(self):
         """Guard for every /setup and /manage* request. Returns the caller's identity string
         when authorized; otherwise renders the right response itself and returns None - every
@@ -2126,6 +2177,8 @@ this receiver. Ask one of the current managers to add you from
             self._respond(200, "ok")
         elif self.path == "/favicon.png":
             self._handle_favicon()
+        elif self.path in PWA_FILES:
+            self._handle_pwa_file()
         elif self.path == "/":
             self._handle_root()
         elif self.path == "/setup" or self.path.startswith("/setup?"):

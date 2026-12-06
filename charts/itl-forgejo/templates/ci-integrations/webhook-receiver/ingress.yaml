@@ -40,6 +40,18 @@ spec:
                 name: {{ .Release.Name }}-ci-webhook-receiver
                 port:
                   number: {{ .Values.ciWebhookReceiver.port }}
+          # PWA install files. The browser fetches the manifest and icons itself, without the
+          # SSO session cookie in every case, so they must stay ungated like the favicon. They
+          # hold no data: a name, colours and brand icons.
+          {{- range list "/manifest.webmanifest" "/pwa-icon-192.png" "/pwa-icon-512.png" "/pwa-icon-maskable-512.png" }}
+          - path: {{ . }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $.Release.Name }}-ci-webhook-receiver
+                port:
+                  number: {{ $.Values.ciWebhookReceiver.port }}
+          {{- end }}
 {{- if .Values.ciWebhookReceiver.setupAuth.enabled }}
           # The branded splash page setup-auth.yaml's `errors` Middleware shows in place of a
           # bare 401/403 before bouncing into oauth2-proxy's own /oauth2/start - must stay on

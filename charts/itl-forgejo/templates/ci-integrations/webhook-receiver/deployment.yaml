@@ -154,6 +154,11 @@ binaryData:
   # NetworkPolicy. Mounted at /scripts alongside the script itself - same ConfigMap, same
   # volume, no new mount needed.
   favicon.png: {{ .Files.Get "files/favicon.png" | b64enc }}
+  # PWA install icons (manifest.webmanifest, served by the receiver). Generated once from the
+  # brand colours, same ConfigMap and /scripts mount as the favicon.
+  pwa-icon-192.png: {{ .Files.Get "files/pwa-icon-192.png" | b64enc }}
+  pwa-icon-512.png: {{ .Files.Get "files/pwa-icon-512.png" | b64enc }}
+  pwa-icon-maskable-512.png: {{ .Files.Get "files/pwa-icon-maskable-512.png" | b64enc }}
 ---
 {{- $existingManagers := lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-ci-webhook-managers" .Release.Name) }}
 {{- if and .Values.ciWebhookReceiver.managers (not $existingManagers) }}
@@ -195,7 +200,7 @@ spec:
         # through Go template string handling risks corrupting it on a non-UTF-8 byte
         # sequence; base64 is guaranteed plain ASCII and is the exact form actually stored in
         # binaryData below, so hashing it still changes whenever the real file does.
-        checksum/script: {{ printf "%s%s" (.Files.Get "scripts/ci-integrations/webhook-receiver/github_webhook_receiver.py") (.Files.Get "files/favicon.png" | b64enc) | sha256sum }}
+        checksum/script: {{ printf "%s%s" (.Files.Get "scripts/ci-integrations/webhook-receiver/github_webhook_receiver.py") ((printf "%s%s%s%s" (.Files.Get "files/favicon.png" | b64enc) (.Files.Get "files/pwa-icon-192.png" | b64enc) (.Files.Get "files/pwa-icon-512.png" | b64enc) (.Files.Get "files/pwa-icon-maskable-512.png" | b64enc))) | sha256sum }}
     spec:
       serviceAccountName: {{ .Release.Name }}-ci-webhook-receiver
       securityContext:
