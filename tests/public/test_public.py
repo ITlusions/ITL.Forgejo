@@ -21,7 +21,7 @@ def test_healthz(client):
     assert (response.status_code, response.get_data(as_text=True)) == (200, "ok")
 
 
-@pytest.mark.parametrize("path", ["/nope", "/manage/nope", "/favicon.ico", "/setup/import-x"])
+@pytest.mark.parametrize("path", ["/nope", "/manage/nope", "/setup/import-x"])
 def test_unknown_get_is_plain_404(client, path):
     response = client.get(path)
     assert (response.status_code, response.get_data(as_text=True)) == (404, "not found")
@@ -33,6 +33,13 @@ def test_unknown_get_is_plain_404(client, path):
 def test_wrong_method_is_plain_404(client, method, path):
     response = getattr(client, method)(path)
     assert (response.status_code, response.get_data(as_text=True)) == (404, "not found")
+
+
+def test_favicon_ico_serves_the_png(client):
+    # There is no .ico asset; browsers asking for /favicon.ico get the same PNG.
+    ico, png = client.get("/favicon.ico"), client.get("/favicon.png")
+    assert (ico.status_code, ico.mimetype) == (200, "image/png")
+    assert ico.get_data() == png.get_data()
 
 
 def test_favicon_headers_and_bytes(client):

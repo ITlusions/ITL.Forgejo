@@ -25,17 +25,45 @@ def _run_durations(run_list: list) -> list:
     return durations
 
 
+SLOW_FACTOR = 1.5     # a run longer than this many times the baseline is "slow" (orange)
+STALLED_FACTOR = 4.0  # a run still going after this many times the baseline is "stalled" (blue)
+BASELINE_MIN_RUNS = 3  # fewer finished runs than this and there is no baseline to compare against
+
+
+def _baseline(run_list: list, durations: list) -> int:
+    """Median duration of the succeeded runs shown, in seconds; 0 when there are too few to judge."""
+    ok = sorted(d for run, d in zip(run_list, durations) if run["outcome"] == "succeeded" and d)
+    return ok[len(ok) // 2] if len(ok) >= BASELINE_MIN_RUNS else 0
+
+
+def _run_state(outcome: str, duration: int, baseline: int) -> str:
+    """Bar colour: succeeded (green, ""), failed (red), running (yellow), slow (orange: ran longer than
+    the baseline) or stalled (blue: still running far past the baseline)."""
+    if outcome == "failed":
+        return "failed"
+    if baseline and duration:
+        if outcome == "running" and duration > STALLED_FACTOR * baseline:
+            return "stalled"
+        if duration > SLOW_FACTOR * baseline:
+            return "slow"
+    return "" if outcome == "succeeded" else outcome
+
+
 def _run_bars(run_list: list) -> list:
     durations = _run_durations(run_list)
+    baseline = _baseline(run_list, durations)
     longest = max(max(durations, default=1), 1)
-    return [
-        {
-            "css_class": run["outcome"] if run["outcome"] != "succeeded" else "",
+    bars = []
+    for run, duration in zip(run_list, durations):
+        state = _run_state(run["outcome"], duration, baseline)
+        label = state or run["outcome"]
+        bars.append({
+            "css_class": state,
             "height": max(BAR_MIN_HEIGHT_PERCENT, round(100 * duration / longest)) if duration else BAR_MIN_HEIGHT_PERCENT,
-            "title": f'{run["name"]} - {run["outcome"]}, {f"{duration}s" if duration else "duration unknown"}',
-        }
-        for run, duration in zip(run_list, durations)
-    ]
+            "title": f'{run["name"]} - {label}, {f"{duration}s" if duration else "duration unknown"}'
+                     + (f" (baseline {baseline}s)" if baseline else ""),
+        })
+    return bars
 
 
 def _strategy_rows(cis: list, total: int) -> list:
