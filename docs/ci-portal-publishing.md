@@ -1,42 +1,13 @@
 # Publishing the CI portal image
 
-The workflow `.github/workflows/build-and-push-portal.yaml` runs the tests, builds the image from the
-`Dockerfile` in the repo root and pushes it to `git.itlusions.com/itlusions/ci-portal`. It logs in
-with GitHub's ambient OIDC token (no stored secret), the same way the ITL.Website workflow does.
+The pipeline in `.github/workflows/build-and-push-portal.yaml` runs lint and tests, builds the image from the
+`Dockerfile` in the repo root and pushes it to `git.itlusions.com/itlusions/ci-portal`. It logs in to Forgejo with
+GitHub's ambient OIDC token, so no secret is stored anywhere, the same way the ITL.Website workflow does.
 
-That needs two things, once:
-
-1. A `CIIntegration` for this repo, so Forgejo trusts its GitHub Actions tokens and grants `write:package`:
-
-   ```yaml
-   apiVersion: ci.itl.io/v1alpha1
-   kind: CIIntegration
-   metadata:
-     name: itl-forgejo-ci
-     namespace: forgejo
-   spec:
-     authStrategy: github-oidc
-     accessLevel: write
-     scope: write:package
-     org: ITlusions
-     repoOrg: ITlusions
-     repoName: ITL.Forgejo
-     repoProvider: github
-     clientId: itl-forgejo-ci
-     forgejoUsername: itl-forgejo-ci-bot
-     teamName: ci-publishers
-     configureForgejo: false
-     configureGithub: false
-     skipReadAccess: false
-   ```
-
-   The portal creates this automatically for new repositories; this repo existed before it did.
-
-2. The audience of that integration as a repository variable (Settings, Secrets and variables, Variables):
-   `FORGEJO_OIDC_AUDIENCE` = the `status.audience` of `itl-forgejo-ci` (it looks like `u:<id>:<uuid>`).
-   Read it with `kubectl get ciintegration itl-forgejo-ci -n forgejo -o jsonpath='{.status.audience}'`.
-   It identifies the integration and is not a secret.
-
+This repo's trust on the Forgejo side is the `CIIntegration` `itl-forgejo-ci` (github-oidc, `write:package`),
+created with the portal's Re-provision page. Its write audience is
+`u:28:6fe6c347-c52d-4d74-8725-72ce13f3b833` (`kubectl get ciintegration itl-forgejo-ci -n forgejo -o jsonpath='{.status.audience}'`),
+set as `forgejo-oidc-audience` in the workflow. It identifies the integration and is not a secret.
 ## Branching and versions
 
 The pipeline (`.github/workflows/build-and-push-portal.yaml`) is a thin caller of the shared workflows
@@ -57,3 +28,4 @@ until that ITL.Github change is released; pin them to the new tag afterwards.
 
 The shared detect-version workflow treats only the branch `main` as a release, so this repo's
 release branch must be called `main` (it is `master` today).
+
