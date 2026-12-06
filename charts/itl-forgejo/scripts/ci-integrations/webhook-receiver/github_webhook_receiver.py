@@ -40,6 +40,7 @@ ALLOWED_ORGS = set(os.environ.get("ALLOWED_ORGS", "").split(",")) - {""}
 DEFAULT_AUTH_STRATEGY = os.environ.get("DEFAULT_AUTH_STRATEGY", "github-oidc")
 DEFAULT_TEAM_NAME = os.environ.get("DEFAULT_TEAM_NAME", "ci-publishers")
 DEFAULT_SCOPE = os.environ.get("DEFAULT_SCOPE", "write:package")
+DEFAULT_CONFIGURE_GITHUB = os.environ.get("DEFAULT_CONFIGURE_GITHUB", "false").lower() == "true"
 SKIP_FORKS = os.environ.get("SKIP_FORKS", "true").lower() == "true"
 SKIP_ARCHIVED = os.environ.get("SKIP_ARCHIVED", "true").lower() == "true"
 
@@ -560,6 +561,8 @@ def create_ciintegration(client_id: str, username: str, repo_org: str, repo_name
             "authStrategy": DEFAULT_AUTH_STRATEGY,
         },
     }
+    if DEFAULT_CONFIGURE_GITHUB:
+        manifest["spec"]["configureGithub"] = True
     kubectl("apply", "-f", "-", input_text=json.dumps(manifest))
 
 

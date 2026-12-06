@@ -55,8 +55,9 @@ repo's own GitHub Actions workflow still needs, separately, in that repo:
   `audience:` input set to the value this Job generated - read it from
   `<release>-<clientId>-package-read-github-oidc-audience` in the Keycloak namespace
 
-`configureGithub: true` on the matching `ciIntegrationInstances` entry would push that value
-into the repo's GitHub secrets automatically (see
+`configureGithub: true` on the matching `ciIntegrationInstances` entry (CRD path) writes that value
+to the repo's GitHub Actions variables (FORGEJO_OIDC_AUDIENCE) automatically (see
 [docs/1-ci-integrations/1.6-github-automation.md](../../../../../../docs/1-ci-integrations/1.6-github-automation.md)) -
 off by default here (no GitHub PAT configured via `ciIntegrationDefaults.githubTokenSecretName`),
 so today this is a manual step per repo after `helm upgrade`.
+

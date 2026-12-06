@@ -77,3 +77,20 @@ def test_create_manifest(fake_kube):
     assert cr["spec"]["forgejoUsername"] == "itl-website-ci-bot"
     assert cr["spec"]["repoOrg"] == "ITlusions" and cr["spec"]["repoName"] == "ITL.Website"
     assert cr["spec"]["repoProvider"] == "github"
+
+def test_create_ciintegration_sets_configure_github_when_enabled(fake_kube, monkeypatch):
+    from base.services import ciintegrations
+
+    monkeypatch.setattr(ciintegrations, "DEFAULT_CONFIGURE_GITHUB", True)
+    ciintegrations.create_ciintegration("itl-x-ci", "itl-x-ci-bot", "ITlusions", "ITL.X")
+    created = fake_kube.custom[("forgejo", "itl-x-ci")]
+    assert created["spec"]["configureGithub"] is True
+
+
+def test_create_ciintegration_leaves_configure_github_off_by_default(fake_kube):
+    from base.services import ciintegrations
+
+    ciintegrations.create_ciintegration("itl-y-ci", "itl-y-ci-bot", "ITlusions", "ITL.Y")
+    created = fake_kube.custom[("forgejo", "itl-y-ci")]
+    assert "configureGithub" not in created["spec"]
+

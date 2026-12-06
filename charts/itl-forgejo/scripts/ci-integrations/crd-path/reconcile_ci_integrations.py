@@ -46,9 +46,14 @@ FORGEJO_ADMIN_PASS = read_secret_file("/var/run/secrets/creds/password")
 ADMIN_SECRET_NAME = os.environ["ADMIN_SECRET_NAME"]
 # Optional - only read if some CR actually has spec.configureGithub: true. Secret lives in
 # FORGEJO_NAMESPACE (this Job's own namespace), key "token": a GitHub PAT (classic, "repo"
-# scope) or fine-grained PAT with Secrets:write on the target repos. Never required just to
-# reconcile CRs that don't opt into this.
+# scope) or fine-grained PAT with Secrets:write (client-secret/signed-jwt) and Variables:write
+# (github-oidc audience variables) on the target repos. Never required just to reconcile CRs
+# that don't opt into this.
 GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
+# github-oidc + configureGithub: the Forgejo-generated audiences are written to these GitHub
+# Actions variables, so a workflow can read `vars.FORGEJO_OIDC_AUDIENCE` instead of a pasted value.
+AUDIENCE_VARIABLE = "FORGEJO_OIDC_AUDIENCE"
+READ_AUDIENCE_VARIABLE = "FORGEJO_OIDC_READ_AUDIENCE"
 # "exec" (default) calls `forgejo admin ...` directly via kubectl exec - this ServiceAccount's
 # own pods/exec RBAC grant. "shim" instead POSTs to the exec-shim Service (see
 # scripts/security/exec_shim.py / templates/security/shim-proxy.yaml) - this ServiceAccount then needs no
@@ -703,6 +708,64 @@ def ensure_github_signing_key(repo_org, repo_name, private_key_pem):
     return f"set KEYCLOAK_CI_SIGNING_KEY on {repo} via gh"
 
 
+def _gh_env():
+    if not GITHUB_TOKEN_SECRET_NAME:
+        raise RuntimeError(
+            "spec.configureGithub is true but GITHUB_TOKEN_SECRET_NAME is not set - see "
+            "ciIntegrationDefaults.githubTokenSecretName in values.yaml"
+        )
+    return {**os.environ, "GH_TOKEN": read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")}
+
+
+def _gh_variable_get(repo, name, env):
+    """The variable's current value, or None when it does not exist. Any other failure (bad
+    token, no access) raises, so a broken token is not mistaken for "not set yet"."""
+    result = subprocess.run(["gh", "variable", "get", name, "--repo", repo],
+                            capture_output=True, text=True, env=env)
+    if result.returncode == 0:
+        return result.stdout.strip()
+    if "HTTP 404" in result.stderr or "Not Found" in result.stderr:
+        return None
+    raise RuntimeError(f"gh variable get {name} --repo {repo} failed: {result.stderr.strip()}")
+
+
+def _gh_variables_set(repo_org, repo_name, name_value_pairs, env):
+    """Create or update each variable, touching GitHub only when the value differs, so the
+    reconcile loop does not write on every pass but does repair a variable someone changed."""
+    repo = f"{repo_org}/{repo_name}"
+    changed = []
+    for name, value in name_value_pairs:
+        if _gh_variable_get(repo, name, env) == value:
+            continue
+        result = subprocess.run(["gh", "variable", "set", name, "--repo", repo, "--body", value],
+                                capture_output=True, text=True, env=env)
+        if result.returncode != 0:
+            raise RuntimeError(f"gh variable set {name} --repo {repo} failed: {result.stderr.strip()}")
+        changed.append(name)
+    return changed
+
+
+def ensure_github_audience_variables(spec, audience, read_audience):
+    """Round trip for github-oidc: the audience Forgejo just generated goes back into the
+    repo(s) it belongs to as Actions variables. Audiences are not secrets, hence variables."""
+    if spec.repo_name:
+        repo_names = [spec.repo_name]
+    elif spec.repo_names:
+        repo_names = list(spec.repo_names)
+    else:
+        return (f"org-wide integration: set {AUDIENCE_VARIABLE} as an organization variable "
+                "yourself, there is no single repo to write it to")
+    pairs = [(AUDIENCE_VARIABLE, audience)]
+    if read_audience:
+        pairs.append((READ_AUDIENCE_VARIABLE, read_audience))
+    env = _gh_env()
+    parts = []
+    for repo_name in repo_names:
+        changed = _gh_variables_set(spec.repo_org, repo_name, pairs, env)
+        parts.append(f"{spec.repo_org}/{repo_name}: " + (", ".join(changed) if changed else "up to date"))
+    return "GitHub variables " + "; ".join(parts)
+
+
 def _exists(kind, name, namespace):
     result = subprocess.run(["kubectl", "get", kind, name, "-n", namespace],
                              capture_output=True, text=True)
@@ -958,12 +1021,16 @@ class _OidcStrategy(CIAuthStrategy):
     def issuer(self) -> str:
         raise NotImplementedError
 
+    # Only github-oidc can hand the audience back: it writes GitHub Actions variables.
+    writes_audience_variables = False
+
     def provision(self, spec):
-        if spec.configure_github or spec.configure_forgejo:
+        if spec.configure_forgejo or (spec.configure_github and not self.writes_audience_variables):
             raise RuntimeError(
                 f"configureGithub/configureForgejo has no effect with authStrategy "
                 f"{self.name!r} - there is no secret or keypair to write anywhere for an OIDC "
-                f"strategy, remove the flag."
+                f"strategy (only github-oidc with configureGithub writes the audience variables), "
+                f"remove the flag."
             )
         if spec.repo_provider != self.expected_repo_provider:
             raise RuntimeError(f"authStrategy {self.name!r} requires repoProvider: {self.expected_repo_provider}")
@@ -990,6 +1057,10 @@ class _OidcStrategy(CIAuthStrategy):
             )
             steps.append(read_step)
 
+        if spec.configure_github:
+            spec.check_configure_provider("configureGithub", "github")
+            steps.append(ensure_github_audience_variables(spec, audience, read_audience))
+
         return steps, audience, read_audience
 
     def cleanup(self, spec):
@@ -999,6 +1070,7 @@ class _OidcStrategy(CIAuthStrategy):
 class GithubOidcStrategy(_OidcStrategy):
     name = "github-oidc"
     expected_repo_provider = "github"
+    writes_audience_variables = True
     issuer = "https://token.actions.githubusercontent.com"
 
     def _single_claim(self, spec, repo_name):

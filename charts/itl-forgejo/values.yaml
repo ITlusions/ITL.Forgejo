@@ -414,7 +414,11 @@ ciIntegrationDefaults:
   # docs/1-ci-integrations/1.2-security.md.
   adminSecretName: ci-bootstrap-admin-secret
   # Only needed if some entry sets configureGithub: true - a GitHub PAT (key "token") that can
-  # write repo secrets. See docs/1-ci-integrations/1.6-github-automation.md.
+  # write repo secrets (client-secret, signed-jwt) and Actions variables (github-oidc: the
+  # FORGEJO_OIDC_AUDIENCE / FORGEJO_OIDC_READ_AUDIENCE round trip), e.g. a fine-grained token
+  # with "Secrets" and "Variables" read and write on the onboarded repos. When set, repos the
+  # portal onboards automatically get configureGithub: true. See
+  # docs/1-ci-integrations/1.6-github-automation.md.
   githubTokenSecretName: ""
 
 # CI integrations, path 2 of 2: a CIIntegration CRD, reconciled on a schedule instead of by

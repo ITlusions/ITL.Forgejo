@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from base.config.settings import (
     CR_NAMESPACE,
     DEFAULT_AUTH_STRATEGY,
+    DEFAULT_CONFIGURE_GITHUB,
     DEFAULT_SCOPE,
     DEFAULT_TEAM_NAME,
 )
@@ -162,5 +163,7 @@ def create_ciintegration(client_id: str, username: str, repo_org: str, repo_name
             "authStrategy": DEFAULT_AUTH_STRATEGY,
         },
     }
+    if DEFAULT_CONFIGURE_GITHUB:
+        manifest["spec"]["configureGithub"] = True
     kube.get_kube().apply_custom_object(
         kube.CI_GROUP, kube.CI_VERSION, kube.CI_PLURAL, CR_NAMESPACE, client_id, manifest)
