@@ -636,8 +636,10 @@ ciWebhookReceiver:
     repository: git.itlusions.com/itlusions/ci-portal
     tag: v0.2.0
     pullPolicy: IfNotPresent
-  # Only needed if the image is private; the ITlusions package is readable anonymously today.
-  imagePullSecrets: []
+  # The registry rejects the nodes' anonymous token requests (401), so the pod pulls with the Secret that
+  # imagePullCredential writes into this namespace.
+  imagePullSecrets:
+    - name: forgejo-image-pull
   resources:
     requests:
       cpu: 25m
@@ -821,6 +823,9 @@ imagePullCredential:
   # since a Secret only works as an imagePullSecret in the namespace it actually lives in.
   targetNamespaces:
     - itl-website
+    # The CI portal pod pulls its own image from this registry: the registry's token endpoint answers
+    # the nodes' anonymous requests with 401, so it needs this Secret too.
+    - forgejo
   # strategy: static-token only.
   staticToken:
     botUsername: itl-forgejo-packages-bot
