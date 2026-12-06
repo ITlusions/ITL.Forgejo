@@ -28,7 +28,7 @@ jobs:
 
   ci:
     needs: detect-version
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-ci-docker.yml@main
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-ci-docker.yml@v0.2.40
     with:
       image-name: git.itlusions.com/itlusions/ci-portal
       ref: ${{ github.sha }}
@@ -44,7 +44,7 @@ jobs:
 
   docker:
     needs: [ci, auto-tag]
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-docker-retag.yml@main
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-docker-retag.yml@v0.2.40
     with:
       source-image: ${{ needs.ci.outputs.image-tag }}
       target-image: git.itlusions.com/itlusions/ci-portal
@@ -58,5 +58,6 @@ jobs:
     with:
       tag: ${{ needs.auto-tag.outputs.tag }}
       generate-release-notes: true
+
 
 

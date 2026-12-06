@@ -23,10 +23,10 @@ is defined in this repo.
 Used from ITL.Github: `_managed-detect-version`, `_managed-ci-docker` (now also installs a plain
 `requirements.txt` app, and pushes to Forgejo with GitHub OIDC when `forgejo-oidc-audience` is set),
 `_managed-auto-tag`, `_managed-docker-retag` (same OIDC option) and `_managed-release-gh`. The OIDC
-login is the new composite action `forgejo-oidc-login`. The `ci` and `docker` jobs point at `@main`
-until that ITL.Github change is released; pin them to the new tag afterwards.
+login is the new composite action `forgejo-oidc-login`. The `ci` and `docker` jobs are pinned to ITL.Github `v0.2.40`, the first release with these inputs.
 
 The shared detect-version workflow treats only the branch `main` as a release, so this repo's
 release branch must be called `main` (it is `master` today).
+
 
 
