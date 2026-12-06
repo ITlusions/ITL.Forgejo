@@ -25,11 +25,13 @@ permissions:
 
 jobs:
   detect-version:
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-detect-version.yml@v0.2.30
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-detect-version.yml@v0.2.43
+    with:
+      dockerfile: Dockerfile
 
   ci:
     needs: detect-version
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-ci-docker.yml@v0.2.40
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-ci-docker.yml@v0.2.43
     with:
       image-name: git.itlusions.com/itlusions/ci-portal
       ref: ${{ github.sha }}
@@ -37,15 +39,20 @@ jobs:
       push: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
       registry: git.itlusions.com
       forgejo-oidc-audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
+      build-args: |
+        VERSION=${{ needs.detect-version.outputs.image-tag }}
+        VCS_REF=${{ github.sha }}
 
   auto-tag:
     needs: ci
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-auto-tag.yml@v0.2.30
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-auto-tag.yml@v0.2.43
+    with:
+      dockerfile: Dockerfile
 
   docker:
     needs: [ci, auto-tag]
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-docker-retag.yml@v0.2.40
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-docker-retag.yml@v0.2.43
     with:
       source-image: ${{ needs.ci.outputs.image-tag }}
       target-image: git.itlusions.com/itlusions/ci-portal
@@ -55,10 +62,11 @@ jobs:
 
   release:
     needs: [docker, auto-tag]
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-release-gh.yml@v0.2.30
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-release-gh.yml@v0.2.43
     with:
       tag: ${{ needs.auto-tag.outputs.tag }}
       generate-release-notes: true
+
 
 
 

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from flask import Response, render_template, request
 
+from base import version as build_version
 from base.config.settings import OWNER_ORG, PUBLIC_BASE_URL
 from base.layout import PWA_FILES, PWA_MANIFEST, _doc, _page
 from base.portal import respond
@@ -30,6 +31,12 @@ _EXAMPLE_LOG = (
 
 def healthz() -> Response:
     return respond(200, "ok")
+
+
+def version() -> Response:
+    """Which build is running. Not routed by the public Ingress, so it is for the cluster and kubectl
+    port-forward only."""
+    return respond(200, json.dumps(build_version.info()), content_type="application/json")
 
 
 def not_found(_error=None) -> Response:
@@ -85,3 +92,4 @@ def root() -> Response:
         app_ok=credentials.github_app_configured(),
     )
     return respond(200, _doc("Zero-touch CI onboarding", body), content_type="text/html")
+
