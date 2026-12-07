@@ -135,6 +135,7 @@ _NAV_GROUPS = [
     ("Settings", [
         ("integrations", "/manage/integrations", "Integrations", "bi-diagram-3"),
         ("packages", "/manage/packages", "Packages", "bi-box-seam"),
+        ("pipelines", "/manage/pipelines", "Pipelines", "bi-diagram-2"),
         ("configuration", "/manage/configuration", "Configuration", "bi-sliders"),
     ]),
     ("Monitoring", [

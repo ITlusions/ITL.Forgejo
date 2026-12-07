@@ -21,6 +21,7 @@ BLUEPRINT_MODULES = (
     "base.routers.manage",    # dashboard, overview, integrations, reprovision, accounts
     "base.routers.ops",       # activity, webhooks, audit, managers, configuration, data feeds
     "base.routers.packages",  # packages, package detail, scan
+    "base.routers.pipelines",  # pipelines, repo and source detail, scan
 )
 
 

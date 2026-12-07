@@ -95,6 +95,10 @@ for both reconcilers, and the three implemented strategies for narrowing it.
 - [7.1 - Overview](7-ci-portal/7.1-overview.md) - the Flask portal (`src/`) behind `control.git.itlusions.com`: GitHub App
   webhook and `/setup`, the `/manage` pages, the resources in `templates/ci-portal/`, and how a new image version is
   deployed.
+- [7.2 - UI reference](7-ci-portal/7.2-ui-reference.md) - every screen, dialog and action of the proposed portal UI with
+  screenshots: entry and setup, dashboard and portal pages, integrations, runners, identity, pipelines, and all dialogs and
+  flyouts. Sample data, not the running portal.
+- [7.3 - Pipelines](7-ci-portal/7.3-pipelines.md) - the Pipelines page: workflows per repo, central sources, versions and ref statuses
 - [ci-portal-publishing.md](ci-portal-publishing.md) - how the portal image is built and published, the branching rules,
   version and base version, and reproducible builds.
 ## Other
