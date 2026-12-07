@@ -1,5 +1,7 @@
 """Identity: bindings derived from real CIIntegrations, the pure Test & use evaluation, cluster trust preview, add and revoke."""
 
+from datetime import UTC, datetime
+
 import pytest
 from snapshots import Snapshots
 
@@ -52,6 +54,17 @@ class FakeKube:
         return None
 
 
+FROZEN_NOW = datetime(2026, 12, 6, 4, 0, 0, tzinfo=UTC)
+
+
+class FrozenDatetime(datetime):
+    """Relative times ("3 hours ago") on the pages must not depend on the day the suite runs."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return FROZEN_NOW if tz is None else FROZEN_NOW.astimezone(tz)
+
+
 @pytest.fixture
 def world(monkeypatch):
     fake = FakeKube([
@@ -65,6 +78,8 @@ def world(monkeypatch):
     monkeypatch.setattr(svc, "ALLOWED_ORGS", {"ITlusions"})
     from base import portal
     monkeypatch.setattr(portal, "read_managers", lambda: [EMAIL])
+    from base import layout
+    monkeypatch.setattr(layout, "datetime", FrozenDatetime)
     log = []
     monkeypatch.setattr(audit, "append_audit", lambda who, action, target: log.append((who, action, target)))
     monkeypatch.setattr(audit, "read_audit", lambda: [
@@ -230,7 +245,8 @@ def test_trust_preview_is_https_only_and_marked(world, client):
     assert "urn:forgejo" in text and not text.count("url: \"urn")  # only as a comment
     assert "claims.repository in ['ITlusions/ITL.CLI', 'ITlusions/a', 'ITlusions/b']" in text
     _, page = get(client, "/manage/identity?view=trust")
-    assert "Preview only. Not applied." in page and "out-of-band" in page and "Apply to cluster is not available" in page
+    assert "Generated AuthenticationConfiguration (preview of the bindings)" in page and "Live state unknown" in page
+    assert "Disabled:" in page and "CLUSTER_TRUST_ENABLED" in page
     assert svc.authentication_configuration([]).startswith("apiVersion")
     assert "jwt: []" in svc.authentication_configuration([])
 

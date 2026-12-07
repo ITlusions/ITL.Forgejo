@@ -1,6 +1,7 @@
-{% from "_ui_macros.html" import card %}
+{% from "_ui_macros.html" import card, dialog, status_pill %}
 {% include "identity_head.html" %}
-<p class="muted">Forgejo trusts each issuer through the Authorized Integration of each binding (per integration, no global trust setting). This view lists the issuers the bindings actually use.</p>
+{% set obs = trust.observed %}
+<p class="muted">Forgejo trusts each issuer through the Authorized Integration of each binding (per integration, no global trust setting). This view lists the issuers the bindings actually use, and lets an authorised manager ask for the same GitHub tokens to be accepted by the Kubernetes API server.</p>
 <div class="tbl-wrap">
 <table class="data id-table">
   <thead><tr><th scope="col">Issuer</th><th scope="col">Audiences</th><th scope="col">Bindings</th><th scope="col">Trusted by</th></tr></thead>
@@ -8,19 +9,81 @@
     <td data-label="Issuer"><code>{{ i.issuer }}</code><div class="muted small">{{ i.label }}</div></td>
     <td data-label="Audiences">{% for a in i.audiences %}<code>{{ a }}</code>{{ '<br>'|safe if not loop.last }}{% else %}<span class="muted">pending first reconcile</span>{% endfor %}</td>
     <td data-label="Bindings">{% for n in i.bindings %}<a href="/manage/identity?binding={{ n }}">{{ n }}</a>{{ ', ' if not loop.last }}{% endfor %}</td>
-    <td data-label="Trusted by">Forgejo (Authorized Integrations)<div class="muted small">Kubernetes API server: not configured by this portal</div></td>
+    <td data-label="Trusted by">Forgejo (Authorized Integrations)<div class="muted small">Kubernetes API server: {% if obs.state == 'ok' %}see the live state below{% else %}unknown, see the live state below{% endif %}</div></td>
   </tr>{% else %}<tr><td colspan="4" class="muted">{% if error %}Unreadable, see above.{% else %}No issuers in use: there are no bindings.{% endif %}</td></tr>{% endfor %}</tbody>
 </table>
 </div>
-<div class="banner wait" id="trust-preview"><i class="bi bi-eye" aria-hidden="true"></i><div><b>Preview only. Not applied.</b> Nothing below is read from or written to a Kubernetes API server. It is generated from the bindings above, for the case that you want an API server to accept the same tokens. No binding here has a Kubernetes target, so Forgejo does not need it.</div></div>
-{% call card("Generated AuthenticationConfiguration (preview)") %}
+
+{% call card("Live state of the cluster (reported by the applier)") %}
+{% if obs.state == 'ok' %}
+<dl class="kv-list">
+  <dt>Last report</dt><dd>{{ when(obs.observed_at) }} ({{ obs.age_seconds // 60 }} min ago){% if obs.fresh %} {{ status_pill("fresh", "ok") }}{% else %} {{ status_pill("stale", "warn") }}{% endif %}</dd>
+  <dt>Applier mode</dt><dd><code>{{ obs.mode or 'unknown' }}</code></dd>
+  <dt>Configuration hash</dt><dd><code>{{ obs.hash[:16] }}</code></dd>
+</dl>
+{% if not obs.fresh %}<div class="banner wait" role="status"><i class="bi bi-hourglass-split" aria-hidden="true"></i><div><b>Stale.</b> {{ obs.reason }}. Applying stays disabled until the applier reports again.</div></div>{% endif %}
+{% if obs.nodes %}<div class="tbl-wrap"><table class="data"><thead><tr><th scope="col">Node</th><th scope="col">Read</th><th scope="col">Message</th></tr></thead><tbody>
+{% for n in obs.nodes %}<tr><td>{{ n.name }}</td><td>{{ 'ok' if n.ok else 'failed' }}</td><td>{{ n.message }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+<details><summary>Live KubeAuthenticationConfig document</summary><pre class="id-pre">{{ obs.document }}</pre></details>
+{% else %}
+<div class="banner wait" role="status"><i class="bi bi-question-circle-fill" aria-hidden="true"></i><div><b>Live state unknown.</b> {{ obs.reason }}. Nothing is assumed about what the API server trusts today.</div></div>
+{% endif %}
+<p class="muted small">Read from the ConfigMap <code>{{ trust.observed_name }}</code> in <code>{{ trust.namespace }}</code>, written only by the applier. The portal itself never holds Talos credentials and never talks to a node.</p>
+{% endcall %}
+
+{% call card("Change that Apply would make") %}
+{% if trust.diff %}
+  {% if trust.diff.changed %}
+  <p><b>The GitHub issuer entry would be {{ 'added' if trust.diff.github_state == 'absent' else 'replaced' }}.</b>
+  {% if trust.diff.only_github_differs %}Only that entry differs.{% else %}<span class="muted">The computed change touches more than that entry, so applying is refused.</span>{% endif %}</p>
+  <pre class="id-pre" id="trust-diff">{% for line in trust.diff.lines %}{{ line }}
+{% endfor %}</pre>
+  {% else %}<p><b>No change.</b> The live configuration already contains the desired GitHub issuer entry.</p>{% endif %}
+  <p class="muted small">Left untouched, by comparing canonical forms: {% for u in trust.diff.untouched %}<code>{{ u }}</code>{{ ', ' if not loop.last }}{% else %}nothing else exists in the live document{% endfor %}.</p>
+{% else %}
+  <p class="muted">No diff can be shown while the live state is unknown.</p>
+{% endif %}
+{% if trust.fields.problems %}<div class="banner bad" role="alert"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div><b>The desired entry cannot be requested yet.</b><ul>{% for p in trust.fields.problems %}<li>{{ p }}</li>{% endfor %}</ul></div></div>{% endif %}
+<p class="muted small">Desired: {{ trust.fields.audiences|length }} audience(s), {{ trust.fields.repositories|length }} repositor{{ 'y' if trust.fields.repositories|length == 1 else 'ies' }}, username <code>'gh:' + claims.repository</code>.</p>
+{% endcall %}
+
+{% call card("Generated AuthenticationConfiguration (preview of the bindings)") %}
 <pre class="id-pre">{{ preview }}</pre>
-<p class="muted small">One authenticator per issuer; validation is the union of the repositories of that issuer's bindings. A Kubernetes API server only accepts https issuer URLs, so the Forgejo Actions issuer is omitted.</p>
+<p class="muted small">One authenticator per issuer; validation is the union of the repositories of that issuer's bindings. A Kubernetes API server only accepts https issuer URLs, so the Forgejo Actions issuer is omitted. This preview is generated from the bindings; the live document above is what the cluster runs.</p>
+{% endcall %}
+
+{% call card("Apply to cluster") %}
+{% if trust.can_apply %}
+<div class="banner good" role="status"><i class="bi bi-check-circle-fill" aria-hidden="true"></i><div>Ready. This creates a request; it does not change the cluster by itself.</div></div>
 <button class="btn btn-outline" type="button" data-open="apply-trust"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Apply to cluster</button>
+{% else %}
+<button class="btn btn-outline" type="button" disabled aria-describedby="trust-why"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Apply to cluster</button>
+<p class="muted small" id="trust-why"><b>Disabled:</b> {{ trust.block_reason }}</p>
+{% endif %}
+<p class="muted small"><b>What is and is not verified.</b> The portal checks that you are a manager and in the required group{% if trust.required_group %} (<code>{{ trust.required_group }}</code>){% endif %}, that the live state is at most {{ freshness_minutes }} minutes old and that only the GitHub entry changes. It does not verify that a changed configuration is accepted by the API server: the applier checks each node one at a time and rolls back on failure, and that has not been proven against this cluster. Mode <code>observe</code> or <code>plan</code> of the applier only previews: a request is validated and never applied.</p>
 {% endcall %}
-{% from "_ui_macros.html" import dialog %}
-{% set apply_foot %}<button class="btn" type="button" data-close>Close</button>{% endset %}
-{% call dialog("apply-trust", "Apply to cluster is not available", foot=apply_foot, icon="bi-info-circle-fill") %}
-<p>Applying trust to a cluster changes the API server's authentication configuration and restarts the control plane. That is an out-of-band change made with the cluster's own tooling, so this portal does not do it.</p>
-<p class="muted small">Copy the preview above, review it, and apply it through your control-plane configuration.</p>
+
+{% call card("Requests") %}
+{% if trust.requests_error %}<div class="banner bad" role="alert"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div>{{ trust.requests_error }}. The history below is unknown, not empty.</div></div>{% endif %}
+{% if trust.requests %}<div class="tbl-wrap"><table class="data"><thead><tr><th scope="col">Request</th><th scope="col">Phase</th><th scope="col">Detail</th><th scope="col"></th></tr></thead><tbody>
+{% for r in trust.requests %}<tr>
+  <td><code>{{ r.name }}</code><div class="muted small">{{ when(r.created) }} by {{ r.requested_by }}</div>{% if r.reason %}<div class="muted small">{{ r.reason }}</div>{% endif %}</td>
+  <td>{{ r.phase }}{% if r.cancel_requested %}<div class="muted small">cancel requested</div>{% endif %}{% if r.mode %}<div class="muted small">mode {{ r.mode }}</div>{% endif %}</td>
+  <td>{{ r.message }}{% if r.nodes %}<ul class="small">{% for n in r.nodes %}<li>{{ n.name }}: {{ n.state }}{% if n.message %} ({{ n.message }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+    <div class="muted small">{{ r.audiences }} audience(s), {{ r.repositories }} repositor{{ 'y' if r.repositories == 1 else 'ies' }}</div></td>
+  <td>{% if trust.gate_ok and r.cancellable %}<form method="post" action="/manage/identity/trust/cancel"><input type="hidden" name="name" value="{{ r.name }}"><button class="btn btn-outline btn-sm" type="submit">Cancel</button></form>{% elif r.phase == 'Applying' %}<span class="muted small">cannot cancel while Applying</span>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div>
+{% elif not trust.requests_error %}<p class="muted">No requests yet.</p>{% endif %}
 {% endcall %}
+
+{% if trust.can_apply %}
+{% set apply_foot %}<button class="btn" type="submit" id="applyTrustBtn" disabled>Create request</button><button class="btn btn-outline" type="button" data-close>Cancel</button>{% endset %}
+{% call dialog("apply-trust", "Apply to cluster", action="/manage/identity/trust/apply", foot=apply_foot, icon="bi-exclamation-triangle-fill") %}
+<input type="hidden" name="based_on" value="{{ obs.hash }}">
+<input type="hidden" name="desired" value="{{ trust.desired_hash }}">
+<p>Requests that the Kubernetes API server also trusts GitHub Actions tokens for {{ trust.fields.repositories|length }} repositor{{ 'y' if trust.fields.repositories|length == 1 else 'ies' }} and {{ trust.fields.audiences|length }} audience(s). If the applier runs in <code>apply</code> mode it patches the control-plane nodes one at a time, which restarts kube-apiserver on each. A bad document can stop an API server from starting; the applier verifies and rolls back, but that is the risk you are accepting.</p>
+<label class="field" style="margin-top:12px;"><span>Reason (optional)</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
+<label class="field" style="margin-top:12px;"><span>Type <b>{{ trust.confirm_text }}</b> (the word and the number of audiences) to confirm</span>
+  <input type="text" name="confirm" autocomplete="off" data-confirm="{{ trust.confirm_text }}" data-confirm-button="applyTrustBtn"></label>
+{% endcall %}
+{% endif %}

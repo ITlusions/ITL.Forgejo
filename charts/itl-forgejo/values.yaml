@@ -780,6 +780,52 @@ ciWebhookReceiver:
 # + audience mapper, matched by exactly ONE Authorized Integration on that claim - not one
 # azp-keyed Authorized Integration per client as before. See
 # templates/ci-integrations/package-read-access.yaml and docs/1-ci-integrations/1.2-security.md.
+# Cluster trust: lets a portal manager who is also in one Keycloak group press "Apply to cluster", which
+# creates a ClusterTrustRequest that a separate, isolated applier CronJob executes against the Talos
+# KubeAuthenticationConfig of the control-plane nodes (adds the GitHub Actions OIDC issuer to the kube-apiserver).
+# Everything is off by default. Turn it on in stages, see docs/7-ci-portal/7.5-cluster-trust.md:
+# mode observe -> plan -> apply, and unsuspend the CronJob only after the Secret below exists.
+# The ClusterTrustRequest CRD lives in crds/clustertrustrequest.yaml and must be applied by hand (Helm does not
+# install or update CRDs on upgrade). Needs ciWebhookReceiver.enabled.
+clusterTrust:
+  enabled: false
+  # Exact name of the Keycloak group (the leading "/" of a full path is ignored). Empty means NOBODY may
+  # apply: the portal fails closed. Being a portal manager alone is never enough.
+  requiredGroup: ""
+  # observe: only publish the observed ConfigMap, never touches requests (the default, also once unsuspended).
+  # plan: observe + validate pending requests + dry run. apply: plan + really patch the nodes.
+  mode: observe
+  # The CronJob ships suspended. Set false when the talosconfig Secret exists and the node list is filled in.
+  suspend: true
+  schedule: "*/5 * * * *"
+  # Control-plane node IPs, in the order they are patched (one at a time). Also the only addresses the
+  # NetworkPolicy lets the applier reach on port 50000, so the talosconfig endpoints must be these IPs.
+  nodes: []
+  # A Secret in this namespace that you create by hand (the chart never creates or templates it, so no
+  # credential passes through Helm values or the release). The key holds a talosconfig with a dedicated client
+  # certificate of short TTL. Mounted read-only at /talos/config with mode 0400.
+  talosconfigSecret:
+    name: cluster-trust-applier-talosconfig
+    key: config
+  # Per node: how long to wait for kube-apiserver to come back before the run rolls back.
+  verifyTimeoutSeconds: 180
+  # Comma separated issuers the applier will agree to add. The default is the one the CRD also pins.
+  allowedIssuers: "https://token.actions.githubusercontent.com"
+  # Hard stop for one run: nodes x verify timeout plus rollback and margin.
+  activeDeadlineSeconds: 1800
+  # Empty = the portal image (ciWebhookReceiver.image). The image needs the applier package and talosctl,
+  # so use a tag built from the cluster-trust change or later.
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
 # Read-only git access as a new optional client-scope on the EXISTING `forgejo` client
 # (templates/oidc/client.yaml) - not a new client, see
 # templates/oidc/git-pull-access.yaml's own comment for why this differs from packages.*'s

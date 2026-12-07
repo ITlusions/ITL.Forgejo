@@ -23,6 +23,7 @@ from flask import Response, request
 
 from base.config.settings import ALLOWED_ORGS
 from base.layout import _app_page, _page
+from base.services import audit, cluster_trust
 from base.services.github import list_org_owners
 from base.services.managers import manager_entry_matches, read_managers, write_managers
 
@@ -114,6 +115,35 @@ this receiver. Ask one of the current managers to add you from
 </div>"""),
         content_type="text/html",
     )
+
+
+def current_groups() -> frozenset:
+    """Group names oauth2-proxy forwards in X-Auth-Request-Groups: comma separated, trimmed, one leading '/' dropped
+    (Keycloak full-path style). Case is kept: comparison is exact. Empty when the header is absent. The raw header
+    value is never logged or echoed."""
+    groups = set()
+    for part in (request.headers.get("X-Auth-Request-Groups") or "").split(","):
+        part = part.strip()
+        part = part.removeprefix("/")
+        if part:
+            groups.add(part)
+    return frozenset(groups)
+
+
+def require_trust_admin():
+    """Manager AND member of CLUSTER_TRUST_REQUIRED_GROUP, with the feature enabled. Returns the identity or a ready
+    403 Response; every refusal is audited with the reason code and the match result only, never the groups header.
+    Fails closed on a disabled feature, an empty required group and a missing header."""
+    who = require_manager()
+    if isinstance(who, Response):
+        if current_identity():
+            audit.append_audit(current_identity(), "Refused cluster trust change", "not a manager; groups matched no")
+        return who
+    allowed, code = cluster_trust.gate(current_groups())
+    if not allowed:
+        audit.append_audit(who, "Refused cluster trust change", f"{code}; groups matched no")
+        return respond(403, "Refused: " + cluster_trust.GATE_TEXT[code])
+    return who
 
 
 def show(page_key: str, flash: str = "", query: dict | None = None) -> Response:

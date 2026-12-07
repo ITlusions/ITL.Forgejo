@@ -123,6 +123,13 @@ spec:
             # discovery confirmed "plain"/"S256" available); this just turns it on instead of
             # leaving it as a logged-but-unused capability.
             - --code-challenge-method=S256
+            {{- if .Values.clusterTrust.enabled }}
+            # Cluster trust: ask Keycloak for the groups claim so oauth2-proxy can send X-Auth-Request-Groups.
+            # Adds one scope to the default (openid email profile); nothing else about the login changes.
+            # The realm must have a "groups" client scope with a group-membership mapper, see
+            # docs/7-ci-portal/7.5-cluster-trust.md. oauth2-proxy reads the "groups" claim by default.
+            - --scope=openid email profile groups
+            {{- end }}
             - {{ printf "--redirect-url=https://%s/oauth2/callback" .Values.ciWebhookReceiver.ingress.host }}
           env:
             - name: OAUTH2_PROXY_CLIENT_ID
@@ -182,6 +189,11 @@ spec:
     authResponseHeaders:
       - X-Auth-Request-User
       - X-Auth-Request-Email
+      {{- if .Values.clusterTrust.enabled }}
+      # Overwrites any client-supplied copy of this header with the value from oauth2-proxy (or removes it),
+      # so the portal can trust it for the cluster-trust group check.
+      - X-Auth-Request-Groups
+      {{- end }}
       - Authorization
 ---
 apiVersion: traefik.io/v1alpha1

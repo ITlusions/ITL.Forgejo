@@ -1,0 +1,108 @@
+{{- if .Values.clusterTrust.enabled }}
+{{- if not (has .Values.clusterTrust.mode (list "observe" "plan" "apply")) }}
+{{- fail "clusterTrust.mode must be one of observe, plan, apply" }}
+{{- end }}
+{{- if and (not .Values.clusterTrust.suspend) (not .Values.clusterTrust.nodes) }}
+{{- fail "clusterTrust.nodes must list the control-plane IPs before the applier is unsuspended" }}
+{{- end }}
+{{- $portalImage := default dict .Values.ciWebhookReceiver.image }}
+{{- $image := default dict .Values.clusterTrust.image }}
+{{- $resources := default dict .Values.clusterTrust.resources }}
+# The cluster-trust applier: a scheduled Job that is the ONLY holder of Talos credentials. It runs the
+# applier package from the portal image (python3 -m applier) with the talosctl binary baked into that
+# image, reads ClusterTrustRequests, and patches the KubeAuthenticationConfig document node by node.
+# It ships suspended and in observe mode: unsuspending it only publishes the observed ConfigMap. See
+# docs/7-ci-portal/7.5-cluster-trust.md for the order in which to turn things on.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-cluster-trust-applier
+  namespace: {{ .Release.Namespace }}
+spec:
+  schedule: {{ .Values.clusterTrust.schedule | quote }}
+  suspend: {{ .Values.clusterTrust.suspend }}
+  # Never two runs at once: a second applier must not start while the first is mid-rollout.
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No automatic retry: a failed apply is rolled back by the run itself, and a blind retry
+      # is exactly what single-flight is meant to prevent. The next schedule tick resumes.
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ .Values.clusterTrust.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cluster-trust-applier
+        spec:
+          serviceAccountName: {{ .Release.Name }}-cluster-trust-applier
+          restartPolicy: Never
+          {{- with .Values.ciWebhookReceiver.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            # With a non-root user the 0400 Secret file would be unreadable (it is owned by root);
+            # fsGroup makes the kubelet give it to this group with read permission.
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: applier
+              image: "{{ default (default "git.itlusions.com/itlusions/ci-portal" $portalImage.repository) $image.repository }}:{{ default (default "v0.2.2" $portalImage.tag) $image.tag }}"
+              imagePullPolicy: {{ default "IfNotPresent" $image.pullPolicy }}
+              command: ["python3", "-m", "applier"]
+              env:
+                - name: APPLIER_MODE
+                  value: {{ .Values.clusterTrust.mode | quote }}
+                - name: CLUSTER_TRUST_NAMESPACE
+                  value: {{ .Release.Namespace | quote }}
+                - name: CLUSTER_TRUST_OBSERVED_CONFIGMAP
+                  value: {{ printf "%s-cluster-trust-observed" .Release.Name | quote }}
+                - name: TALOSCONFIG
+                  value: /talos/config
+                - name: TALOS_NODES
+                  value: {{ .Values.clusterTrust.nodes | join "," | quote }}
+                - name: TALOSCTL
+                  value: /usr/local/bin/talosctl
+                - name: APPLIER_VERIFY_TIMEOUT_SECONDS
+                  value: {{ .Values.clusterTrust.verifyTimeoutSeconds | quote }}
+                - name: APPLIER_ALLOWED_ISSUERS
+                  value: {{ .Values.clusterTrust.allowedIssuers | quote }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: {{ default "50m" (default dict $resources.requests).cpu }}
+                  memory: {{ default "128Mi" (default dict $resources.requests).memory }}
+                limits:
+                  cpu: {{ default "500m" (default dict $resources.limits).cpu }}
+                  memory: {{ default "256Mi" (default dict $resources.limits).memory }}
+              volumeMounts:
+                # HOME=/tmp in the image; talosctl and Python write small temp files there.
+                - name: tmp
+                  mountPath: /tmp
+                - name: talosconfig
+                  mountPath: /talos
+                  readOnly: true
+          volumes:
+            - name: tmp
+              emptyDir: {}
+            - name: talosconfig
+              # Created by hand, never by this chart (see the operator guide). Not optional: without
+              # the Secret the pod does not start, which is the safe outcome.
+              secret:
+                secretName: {{ .Values.clusterTrust.talosconfigSecret.name | quote }}
+                # 256 decimal is 0400: read-only for the owner. Decimal because YAML parsers disagree on a leading-zero octal.
+                defaultMode: 256
+                items:
+                  - key: {{ .Values.clusterTrust.talosconfigSecret.key | quote }}
+                    path: config
+{{- end }}

@@ -100,6 +100,8 @@ for both reconcilers, and the three implemented strategies for narrowing it.
   flyouts. Sample data, not the running portal.
 - [7.3 - Pipelines](7-ci-portal/7.3-pipelines.md) - the Pipelines page: workflows per repo, central sources, versions and ref statuses
 - [7.4 - Design parity](7-ci-portal/7.4-design-parity.md) - what the portal implements of the artboards, what is deliberately different and what is needed to close the rest.
+- [7.5 - Cluster trust](7-ci-portal/7.5-cluster-trust.md) - the opt-in Apply to cluster flow that adds the GitHub Actions OIDC issuer to the Talos kube-apiserver
+  authentication config: trust boundaries, Keycloak group, the talosconfig Secret, observe -> plan -> apply, break-glass rollback.
 - [ci-portal-publishing.md](ci-portal-publishing.md) - how the portal image is built and published, the branching rules,
   version and base version, and reproducible builds.
 ## Other
