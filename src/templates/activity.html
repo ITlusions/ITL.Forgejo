@@ -1,39 +1,29 @@
-{% from "_ui_macros.html" import title_bar, command_bar, empty_state, status_pill %}
-{% from "_macros_activity.html" import chip %}
-{{ title_bar("Activity log", subtitle="Recent runs of the reconciler", icon="bi-clock-history",
+{% from "_ui_macros.html" import title_bar, command_bar, empty_state, status_pill, bulk_all, bulk_item, bulk_toolbar %}
+{% from "_macros_activity.html" import chip, span_chip %}
+{{ title_bar("Activity log", subtitle="Reconciler runs", icon="bi-clock-history",
              crumbs=[("Home", "/manage"), ("Activity log", None)]) }}
 {% call command_bar("Page actions") %}
-  <a class="cbtn" href="/manage/activity{{ '?outcome=' ~ (want|urlencode) if want else '' }}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
+  <a class="cbtn" href="{{ href(want, span) }}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
+  <a class="cbtn" href="{{ csv_href }}"><i class="bi bi-download" aria-hidden="true"></i>Export to CSV</a>
   <span class="csep" aria-hidden="true"></span>
-  <button class="cbtn danger" type="submit" form="runForm" id="runRemove" disabled><i class="bi bi-trash3" aria-hidden="true"></i>Remove selected</button>
-  <span class="run-count" id="runCount" aria-live="polite">0 selected</span>
+  {{ bulk_toolbar("runs", "Remove selected", form="runForm") }}
 {% endcall %}
-<div class="run-filters" role="group" aria-label="Filter by outcome">{{ chip("", "All", total, want) }} {{ chip("failed", "Failed", counts["failed"], want) }} {{ chip("succeeded", "Succeeded", counts["succeeded"], want) }} {{ chip("running", "Running", counts["running"], want) }}</div>
+<div class="run-filters" role="group" aria-label="Timespan"><span class="run-filter-label">Timespan:</span>{% for key, label in spans %} {{ span_chip(key, label, span, want, href) }}{% endfor %}</div>
+<div class="run-filters" role="group" aria-label="Filter by outcome">{{ chip("", "All", total, want, span, href) }} {{ chip("failed", "Failed", counts["failed"], want, span, href) }} {{ chip("succeeded", "Succeeded", counts["succeeded"], want, span, href) }} {{ chip("running", "Running", counts["running"], want, span, href) }}</div>
 <form method="post" action="/manage/activity/delete" id="runForm">
 {% if rows %}<div class="tbl-wrap">
 <table class="data run-table">
-  <thead><tr><th class="sel"><input type="checkbox" id="runAll" aria-label="Select all runs"></th><th>Reconciler run</th><th>Status</th><th>Started</th><th>Duration</th><th><span class="sr-only">Actions</span></th></tr></thead>
-  <tbody>{% for r in rows %}<tr><td class="sel">{% if r["outcome"] != "running" %}<input type="checkbox" name="name" value="{{ r["name"] }}" class="run-check" aria-label="Select {{ r["name"] }}">{% endif %}</td>
-<td class="run-name"><a href="/manage/activity/run?name={{ r["quoted"] }}"><code>{{ r["name"] }}</code></a></td>
+  <thead><tr><th class="sel">{{ bulk_all("runs", "Select all runs") }}</th><th>Operation</th><th>Status</th><th>Time</th><th>Duration</th><th>Run</th><th><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td class="sel">{% if r["outcome"] != "running" %}{{ bulk_item("runs", "name", r["name"], "Select " ~ r["name"]) }}{% endif %}</td>
+<td>{{ r["operation"] }}</td>
 <td>{{ status_pill(r["status"]["label"], r["status"]["tone"], r["status"]["icon"]) }}{% if r["status"]["note"] %} <span class="run-note">{{ r["status"]["note"] }}</span>{% endif %}
 {% if r["reason"] %}<div class="run-note">{{ r["reason"] }}</div>{% endif %}</td>
 <td>{{ r["started"]|safe }}</td><td class="muted">{{ r["duration"] }}</td>
+<td class="run-name"><a href="/manage/activity/run?name={{ r["quoted"] }}"><code>{{ r["name"] }}</code></a></td>
 <td class="act"><a class="btn btn-outline btn-sm" href="/manage/activity/run?name={{ r["quoted"] }}">Details</a></td></tr>{% endfor %}</tbody>
 </table></div>
-{% else %}<div class="card">{{ empty_state("No reconciler runs match.", icon="bi-clock-history") }}</div>{% endif %}
+{% else %}<div class="card">{{ empty_state("No reconciler runs match.", ("No run started in the " ~ span_label|lower ~ ".") if span != "all" and not want else "", icon="bi-clock-history") }}</div>{% endif %}
 </form>
-{% raw %}<script>
-(function () {
-  var checks = Array.prototype.slice.call(document.querySelectorAll('.run-check'));
-  var all = document.getElementById('runAll'), count = document.getElementById('runCount'), btn = document.getElementById('runRemove');
-  function update() {
-    var n = checks.filter(function (c) { return c.checked; }).length;
-    count.textContent = n + ' selected'; btn.disabled = n === 0;
-    if (all) all.checked = n > 0 && n === checks.length;
-  }
-  if (all) all.addEventListener('change', function () { checks.forEach(function (c) { c.checked = all.checked; }); update(); });
-  checks.forEach(function (c) { c.addEventListener('change', update); });
-})();
-</script>{% endraw %}
+{% if hidden and span != "all" %}<p class="muted small">{{ hidden }} older run{{ "s" if hidden != 1 else "" }} outside this timespan. <a href="{{ href(want, "all") }}">Show all kept runs</a></p>{% endif %}
 <div class="legend run-legend" aria-label="Status colours"><span>succeeded</span><span class="l-running">running</span><span class="l-slow">slow</span><span class="l-stalled">stalled</span><span class="l-failed">failed</span></div>
 <p class="muted small">Colours match the Dashboard: slow is over 1.5x the typical run, stalled is a run still going after 4x. The reconciler is a CronJob, so this shows only the runs the cluster still keeps under its Job history limits. Open a run for its log and failure details; tick runs and remove them once reviewed. Removing deletes the Job and its logs from the cluster; a running Job is never removed.</p>

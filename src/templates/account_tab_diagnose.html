@@ -1,6 +1,13 @@
-{% from "_ui_macros.html" import card %}
-{% from "_macros_manage.html" import check_row %}
+{% from "_ui_macros.html" import card, check_row, fix_row %}
 {% call card("Checks", icon="bi-activity") %}
-<div class="checks">{% for check in checks %}{{ check_row(check.ok, check.label, check.value) }}{% endfor %}</div>
+<div class="checks acc-checklist">{% for check in checks %}{{ check_row(check.state, check.label, check.value) }}{% endfor %}</div>
+<p class="muted small acc-note">Push and read results come from the registry access-failure log only; "no data" means nothing was recorded, not that the request worked.
+<a href="{{ tab_url('workflow') }}">Test workflow</a> runs a real push and pull from the repo.</p>
 {% endcall %}
-{% call card("Test workflow", icon="bi-play-circle") %}{% include "account_diagnostics.html" %}{% endcall %}
+{% call card("Suggested fix", icon="bi-lightbulb") %}
+{% if fixes -%}
+<div class="acc-fixes">{% for fix in fixes %}{{ fix_row(fix.title, fix.detail) }}{% endfor %}</div>
+{%- else -%}
+<p class="muted">Nothing to fix: no check above reports a problem.</p>
+{%- endif %}
+{% endcall %}

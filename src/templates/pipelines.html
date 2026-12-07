@@ -7,6 +7,10 @@
 <p class="muted small" style="margin:6px 0 0;">Checked {{ done }} of {{ total or '...' }} repos. This page refreshes by itself.</p></div>
 {% else %}
 {% if data["error"] %}<div class="card" style="border-left:3px solid #d97706;">{{ data["error"] }}</div>{% endif %}
+{% if data.get("rate_limited") %}<div class="card" style="border-left:3px solid #d97706;">GitHub rate limit reached, scan incomplete{% if data.get("skipped") %} ({{ data["skipped"] }} repositories not checked){% endif %}. Scan again after the limit resets.</div>{% endif %}
+{% if data.get("failed") %}<div class="card" style="border-left:3px solid #d97706;"><b>{{ data["failed"] }} {{ "repository" if data["failed"] == 1 else "repositories" }} could not be scanned</b>
+<ul class="muted small" style="margin:6px 0 0;padding-left:18px;">{% for f in data.get("failures", []) %}<li>{{ f["reason"] }}</li>{% endfor %}</ul>
+{% if data["failed"] > data.get("failures", [])|length %}<p class="muted small" style="margin:6px 0 0;">and {{ data["failed"] - data.get("failures", [])|length }} more.</p>{% endif %}</div>{% endif %}
 {% if running %}<meta http-equiv="refresh" content="3"><p class="muted small">Rescanning: {{ done }} of {{ total or "..." }} repos.</p>{% endif %}
 <div class="tiles">{% for label, value, sub in tiles %}<div class="tile{% if loop.index == 3 and value %} amber{% endif %}"><div class="tile-label">{{ label }}</div><div class="tile-value">{{ value }}</div><div class="tile-sub">{{ sub }}</div></div>{% endfor %}</div>
 <nav class="tabs" style="margin-top:16px;">{% for key, label, icon in tabs %}<a class="tab{{ ' active' if key == tab else '' }}" href="{{ tab_url(key) }}"><i class="bi {{ icon }}"></i>{{ label }}</a>{% endfor %}</nav>

@@ -1,0 +1,49 @@
+{% from "_ui_macros.html" import title_bar, tab_row, card, empty_state, status_pill, essentials, check_row, dialog %}
+{% if not runner %}
+{{ title_bar("Runner not found", icon="bi-cpu", crumbs=[("Home", "/manage"), ("Runners", "/manage/runners"), (name or "unknown", None)]) }}
+{% if kube_error %}<div class="banner bad"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div>{{ kube_error }}</div></div>{% endif %}
+<div class="card">{% call empty_state("No runner named " ~ (name or "(none)"), "It may have been replaced: runner pods get a new name every time they restart.", icon="bi-cpu") %}<a class="btn btn-outline" href="/manage/runners">All runners</a>{% endcall %}</div>
+{% else %}
+{% set pod = runner.pod %}
+{% call title_bar(runner.name, subtitle="Forgejo runner - " ~ runner.scope, icon="bi-cpu",
+                  crumbs=[("Home", "/manage"), ("Runners", "/manage/runners"), (runner.name, None)]) %}
+{{ status_pill(runner.status_label, runner.tone) }}
+{% if runner.managed %}<button class="btn btn-outline" type="button" data-open="restart-one"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Restart</button>{% endif %}
+{% endcall %}
+{{ tab_row([("overview", "Overview", "/manage/runners/detail?name=" ~ runner.name|urlencode),
+            ("logs", "Logs", "/manage/runners/detail?name=" ~ runner.name|urlencode ~ "&tab=logs")], tab, label="Runner sections") }}
+
+{% if tab == "logs" %}
+  {% if not runner.managed %}
+  <div class="card">{% call empty_state("No logs for an unmanaged runner", "It is registered in Forgejo but has no pod in the runners namespace, so the portal has nothing to read.", icon="bi-file-earmark-text") %}{% endcall %}</div>
+  {% else %}
+  <div class="filters">{% for c in containers %}<a class="btn {{ 'btn-sm' if c == container else 'btn-outline btn-sm' }}" href="/manage/runners/detail?name={{ runner.name|urlencode }}&tab=logs&container={{ c }}">{{ c }}</a>{% endfor %}
+    <span class="muted small">Last lines of the {{ container }} container. Anything that looks like a credential is masked.</span></div>
+  {% if logs_error %}<div class="banner bad"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div>{{ logs_error }}</div></div>
+  {% elif logs %}<pre class="run-log">{{ logs }}</pre>
+  {% else %}<div class="card">{% call empty_state("The log is empty", icon="bi-file-earmark-text") %}{% endcall %}</div>{% endif %}
+  {% endif %}
+{% else %}
+  {{ essentials([("Status", runner.status_label), ("Platform", runner.platform), ("Scope", runner.scope),
+                 ("Labels", runner.labels|join(", ") if runner.labels else ""), ("Version", runner.version or pod.version if pod else runner.version),
+                 ("Pool", runner.pool or "unmanaged"), ("Pod", pod.name if pod else ""), ("Node", pod.node if pod else ""),
+                 ("Started", pod.ago if pod else ""), ("Restarts", pod.restarts if pod else "")], title="Essentials") }}
+  {% call card("Current job") %}<p class="muted">Forgejo does not say which job a runner is executing, so none is shown.</p>{% endcall %}
+  {% call card("Health") %}
+    {% if pod %}
+    {{ check_row("ok" if pod.phase == "Running" else "bad", "Pod running", "Phase " ~ pod.phase) }}
+    {{ check_row("ok" if pod.ready else "warn", "Containers ready", (pod.containers.values()|select|list|length) ~ " of " ~ (pod.containers|length) ~ " containers ready" if pod.containers else "no container status") }}
+    {{ check_row("ok" if pod.restarts < 3 else "warn", "No restart loop", pod.restarts ~ " restart(s)") }}
+    {% else %}{{ check_row("none", "Pod health", "No pod: this runner is not managed by the chart") }}{% endif %}
+    {% if api_ok %}{{ check_row("ok" if runner.api_id else "bad", "Registered with Forgejo", "Forgejo lists this runner" if runner.api_id else "Forgejo does not list a runner with this name") }}
+    {% else %}{{ check_row("none", "Registered with Forgejo", "No data: " ~ api_error) }}{% endif %}
+  {% endcall %}
+  {% if runner.managed %}
+  {% set one_foot %}<button class="btn btn-danger" type="submit">Restart runner</button><button class="btn btn-outline" type="button" data-close>Cancel</button>{% endset %}
+  {% call dialog("restart-one", "Restart " ~ runner.name ~ "?", action="/manage/runners/restart", foot=one_foot, icon="bi-arrow-repeat") %}
+    <input type="hidden" name="pod" value="{{ runner.name }}">
+    <p>The pod is deleted and recreated under a new name. A job running on it is interrupted. This is recorded in the audit log.</p>
+  {% endcall %}
+  {% endif %}
+{% endif %}
+{% endif %}

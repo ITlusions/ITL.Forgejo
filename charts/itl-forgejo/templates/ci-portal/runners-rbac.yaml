@@ -1,0 +1,48 @@
+{{- $runnerActions := default dict (default dict .Values.ciWebhookReceiver.runners) }}
+{{- if and .Values.ciWebhookReceiver.enabled .Values.actionsRunner.enabled }}
+# The Runners pages read the runner Deployment, its pods and logs in the runners namespace. Read only by default.
+# Scale and Restart need write verbs, which are a separate opt-in (ciWebhookReceiver.runners.manage): without it the
+# portal answers "lacks permission" on those two actions and everything else keeps working.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-portal-runners
+  namespace: {{ .Values.actionsRunner.namespace }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  # Runner labels and capacity. No Secrets: the registration token is never read by the portal.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get"]
+{{- if $runnerActions.manage }}
+  # Scale: patch the replica count only. Restart: delete a runner pod (its Deployment recreates it).
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-portal-runners
+  namespace: {{ .Values.actionsRunner.namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-portal
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-portal-runners
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

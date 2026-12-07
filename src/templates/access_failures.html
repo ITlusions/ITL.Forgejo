@@ -1,0 +1,24 @@
+{% from "_ui_macros.html" import title_bar, command_bar, empty_state %}
+{{ title_bar("Access failures", subtitle="Rejected registry requests, last 24 hours", icon="bi-shield-exclamation",
+             crumbs=[("Home", "/manage"), ("Access failures", None)]) }}
+{% call command_bar("Page actions") %}
+  <a class="cbtn" href="/manage/access-failures"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
+{% endcall %}
+<div class="card">
+{% if failures %}
+  <div class="tbl-wrap"><table class="tbl af-table">
+    <thead><tr><th>When</th><th>Integration</th><th>Operation</th><th>Run</th><th>Error</th><th></th></tr></thead>
+    <tbody>
+    {% for f in failures %}
+      <tr><td>{{ f.when }}</td><td>{{ f.integration }}</td><td>{{ f.operation }}</td><td>{{ f.run or "" }}</td><td>{{ f.error }}</td>
+        <td>{% if f.integration %}<a href="/manage/integrations/{{ f.integration }}?tab=diagnose">Diagnose</a>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+{% elif source_available %}
+  {{ empty_state("No access failures", "No rejected registry pull or push in the last 24 hours.", icon="bi-shield-check") }}
+{% else %}
+  {% call empty_state("No access-failure data source", missing, icon="bi-shield-exclamation") %}
+    <p class="af-enable"><strong>To enable:</strong> {{ how_to_enable }}</p>
+  {% endcall %}
+{% endif %}
+</div>

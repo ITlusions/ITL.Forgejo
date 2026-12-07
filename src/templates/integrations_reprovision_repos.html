@@ -1,0 +1,10 @@
+{% if unreadable %}<div class="banner wait"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div>Could not read the repositories of {{ unreadable|join(", ") }} from GitHub: the App may not be installed there, or GitHub is unreachable.</div></div>{% endif %}
+{% if not groups %}{% if not unreadable %}<p class="muted">The App's installations list no repositories for the configured orgs.</p>{% endif %}
+{% else %}
+<label class="check int-rp-all"><input type="checkbox" id="rpAll"> Select all ({{ repo_count }})</label>
+{% for group in groups %}<section class="int-rp-group" aria-label="{{ group.org }}">
+  <h3>{{ group.org }} ({{ group.repos|length }})</h3>
+  {% for repo in group.repos %}<label class="check int-rp-row"><input type="checkbox" name="org_repo" value="{{ group.org }}/{{ repo.name }}"{% if repo.archived or repo.onboarded %} disabled{% endif %}><span>{{ repo.name }}{% if repo.archived %} <span class="muted small">archived, skipped</span>{% elif repo.onboarded %} <span class="muted small">has integration</span>{% endif %}</span></label>
+  {% endfor %}
+</section>{% endfor %}
+{% endif %}

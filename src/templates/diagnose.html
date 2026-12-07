@@ -1,0 +1,25 @@
+{% from "_ui_macros.html" import title_bar, command_bar, empty_state, card %}
+{% call title_bar("Diagnose and solve problems", subtitle="Across all integrations", icon="bi-heart-pulse",
+             crumbs=[("Home", "/manage"), ("Diagnose and solve problems", None)]) %}
+<a class="btn btn-outline" href="/manage/diagnose?refresh=1"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Run all checks</a>
+{% endcall %}
+{% if checked_at %}<p class="muted small dg-checked">Checked again at {{ checked_at }}. The checks only read: integrations, the GitHub App installations and the registry denial log.</p>{% endif %}
+<section class="card dg-card" aria-label="Problems found">
+  <h2>Problems found ({{ problems|length }})</h2>
+  {% if problems %}
+  <ul class="dg-list">
+    {%- for p in problems %}
+    <li class="dg-row">
+      <i class="bi {{ p.icon }} dg-ic" aria-hidden="true"></i>
+      <div class="dg-t"><div class="dg-title">{{ p.title }}</div>
+        <div class="dg-detail">{{ p.detail }}{% if p.ago %} <span class="muted">({{ p.ago }})</span>{% endif %}</div></div>
+      {%- if p.action == "Install" %}<a class="btn btn-sm" href="{{ p.href }}" target="_blank" rel="noopener">{{ p.action }}</a>
+      {%- else %}<a class="btn btn-outline btn-sm" href="{{ p.href }}">{{ p.action }}</a>{% endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+  {% else %}
+  {{ empty_state("No problems found", "Every integration is reconciled and the GitHub App is installed where it is needed.", icon="bi-check-circle") }}
+  {% endif %}
+</section>
+<p class="muted small dg-note">Registry denials (push and pull rejected by Forgejo) are listed here once the Access failures page has a readable source; see <a href="/manage/access-failures">Access failures</a>.</p>

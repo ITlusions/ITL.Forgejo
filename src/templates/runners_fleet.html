@@ -1,0 +1,52 @@
+{% from "_ui_macros.html" import status_pill, empty_state, dialog, bulk_all, bulk_item %}
+{% macro stat(label, value, sub, tone="") -%}
+<div class="tile{{ tone }}"><div class="tile-label">{{ label }}</div>
+  <div class="tile-value">{% if value is none %}<span class="muted" title="Not readable from the current sources">n/a</span>{% else %}{{ value }}{% endif %}</div>
+  <div class="tile-sub">{{ sub }}</div></div>
+{%- endmacro %}
+{% set t = snap.tiles %}
+<div class="tiles run-tiles">
+  {{ stat("Online", t.online, "pods ready or runner active", " green" if t.online else "") }}
+  {{ stat("Busy", t.busy, "needs Forgejo admin read") }}
+  {{ stat("Idle", t.idle, "needs Forgejo admin read") }}
+  {{ stat("Offline", t.offline, "not ready, or reported offline", " red" if t.offline else "") }}
+  {{ stat("Jobs queued", t.queued, "waiting for a runner") }}
+</div>
+<form class="filters run-filters" method="get" action="/manage/runners">
+  <label>Platform <select name="platform">{% for v, l in platforms %}<option value="{{ v }}"{{ ' selected' if v == platform }}>{{ l }}</option>{% endfor %}</select></label>
+  <label>Status <select name="status">{% for v, l in status_filters %}<option value="{{ v }}"{{ ' selected' if v == status }}>{{ l }}</option>{% endfor %}</select></label>
+  <button class="btn btn-outline btn-sm" type="submit">Apply</button>
+  <span class="muted small">Showing {{ runners|length }} of {{ total }} records.</span>
+</form>
+{% if not runners %}
+<div class="card">{% call empty_state("No runners" if not total else "No runner matches the filters",
+  "No runner pods exist in " ~ namespace ~ " and Forgejo lists none." if not total else "Clear a filter to see the others.", icon="bi-cpu") %}{% endcall %}</div>
+{% else %}
+<form id="runnersForm" method="post" action="/manage/runners/restart">
+<div class="tbl-wrap run-table"><table class="data">
+<thead><tr><th class="sel">{{ bulk_all("runners") }}</th><th>Runner</th><th>Platform</th><th>Scope</th><th>Labels</th><th>Status</th><th>Current job</th></tr></thead>
+<tbody>{% for r in runners %}<tr>
+  <td class="sel">{% if r.managed %}{{ bulk_item("runners", "pod", r.name, "Select " ~ r.name) }}{% endif %}</td>
+  <td><a href="/manage/runners/detail?name={{ r.name|urlencode }}"><code>{{ r.name }}</code></a>{% if not r.managed %} <span class="chip" title="Registered in Forgejo, no pod in {{ namespace }}">unmanaged</span>{% endif %}</td>
+  <td><span class="chip run-forgejo">{{ r.platform }}</span></td>
+  <td>{{ r.scope }}</td>
+  <td>{% for l in r.labels %}<span class="chip">{{ l.split(':')[0] }}</span> {% else %}<span class="muted">unknown</span>{% endfor %}</td>
+  <td>{{ status_pill(r.status_label, r.tone) }}</td>
+  <td><span class="muted" title="Forgejo does not say which job a runner is executing">-</span></td>
+</tr>{% endfor %}</tbody></table></div>
+</form>
+<div class="run-cards">{% for r in runners %}
+  <a class="run-card" href="/manage/runners/detail?name={{ r.name|urlencode }}">
+    <div class="rc-top"><code>{{ r.name }}</code>{{ status_pill(r.status_label, r.tone) }}</div>
+    <div class="muted small">{{ r.platform }} - {{ r.scope }}</div>
+    <div>{% for l in r.labels %}<span class="chip">{{ l.split(':')[0] }}</span> {% endfor %}</div>
+  </a>{% endfor %}</div>
+{% endif %}
+<p class="muted small run-note">The current job per runner is not exposed by Forgejo's API, so that column stays empty.
+Drain and Remove are not offered: Forgejo has no drain state for a runner, and deleting a registration needs an
+administrator write token the portal does not hold. Restart deletes the runner pod; its Deployment recreates it.</p>
+{% set restart_foot %}<button class="btn btn-danger" type="submit" form="runnersForm">Restart runners</button><button class="btn btn-outline" type="button" data-close>Cancel</button>{% endset %}
+{% call dialog("restart-runners", "Restart the selected runners?", foot=restart_foot, icon="bi-arrow-repeat") %}
+  <p>The selected runner pods are deleted and recreated by their Deployment. A job running on one of them is interrupted
+  and has to be re-run. Each restart is recorded in the audit log.</p>
+{% endcall %}

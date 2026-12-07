@@ -1,0 +1,20 @@
+{% from "_ui_macros.html" import empty_state %}
+<section class="card">
+  <h2>GitHub</h2>
+  <p class="muted">Not applicable: there is no GitHub runner controller in this stack, so nothing registers runners with
+  the GitHub App.</p>
+</section>
+<section class="card">
+  <h2>Forgejo</h2>
+  <p class="muted">Forgejo runners register with a token tied to a scope. The chart fetches the instance token through
+  Forgejo's admin API and stores it in a Secret; runner pods read it at start and register themselves under their pod name.</p>
+  <div class="tbl-wrap"><table class="data">
+  <thead><tr><th>Scope</th><th>Token</th><th>Used by</th></tr></thead>
+  <tbody><tr><td>Instance - {{ host }}</td>
+    <td><span class="muted">Not shown. Stored in the Secret <code>forgejo-actions-runner-token</code> in <code>{{ namespace }}</code>; the portal never reads it.</span></td>
+    <td>{% for p in snap.pools %}<code>{{ p.name }}</code> {% else %}<span class="muted">no pool</span>{% endfor %}</td></tr></tbody></table></div>
+  <p class="muted small run-note">Reset is not offered. The registration-token endpoint of Forgejo's API returns the
+  current token and cannot rotate it, and the portal holds no permission on that Secret. To rotate: reset the registration
+  token in Forgejo (Site administration, Actions, Runners), delete the Secret, run the chart's upgrade so its token Job
+  fetches the new one, then restart the runners here. Running runners keep working until restarted.</p>
+</section>

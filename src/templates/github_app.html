@@ -1,0 +1,79 @@
+{% from "_ui_macros.html" import title_bar, command_bar, card, empty_state, status_pill, essentials, fix_row, bulk_all, bulk_toolbar, dialog %}
+{% if not configured %}
+{{ title_bar("GitHub App", subtitle="The App behind the CI onboarding", icon="bi-github",
+             crumbs=[("Home", "/manage"), ("GitHub App", None)]) }}
+<div class="card">{% call empty_state("No GitHub App configured", "No App credentials are stored yet, so nothing is onboarded automatically.", icon="bi-github") %}<a class="btn" href="/setup">Run setup</a>{% endcall %}</div>
+{% else %}
+{% call title_bar("GitHub App", subtitle=(name ~ " · id " ~ app_id) if app_id else name, icon="bi-github",
+             crumbs=[("Home", "/manage"), ("GitHub App", None)]) %}
+<a class="btn btn-outline" href="/manage/github-app?refresh=1"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
+{% if slug %}<a class="btn btn-outline" href="https://github.com/apps/{{ slug }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>Open App on GitHub</a>{% endif %}
+<button class="btn btn-ghost" type="button" data-open="removeApp"><i class="bi bi-trash3" aria-hidden="true"></i>Delete configuration</button>
+{% endcall %}
+
+{% if read_error %}
+<div class="banner bad"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div>Could not read the App from GitHub ({{ read_error }}). Permissions and events below fall back to what the portal asks for, and are marked as such.</div></div>
+{% endif %}
+
+{{ essentials([
+  ("Owner", owner or "unknown"),
+  ("Webhook", webhook),
+  ("Events", events ~ ("" if events_real else " (what the portal asks for; GitHub could not be read)")),
+  ("Permissions", (permissions if permissions_known else "unknown (GitHub could not be read); the portal asks for " ~ expected) ),
+  ("Default auth", default_auth),
+], json_dialog="app-json", json_label="JSON view") }}
+
+{% if warnings %}
+<section class="card ga-warn" aria-label="Permission warnings">
+  {%- for w in warnings %}{{ fix_row(w.title, w.detail, w.label, w.href, tone=w.tone) }}{% endfor %}
+</section>
+{% elif permissions_known %}
+<p class="muted small">Granted permissions match what the App requests, and nothing beyond what the portal uses (read-only: {{ expected }}).</p>
+{% endif %}
+
+<section class="card ga-orgs" aria-label="Organizations">
+  <h2><i class="bi bi-building" aria-hidden="true"></i>Organizations</h2>
+  {% if rows %}
+  <form id="orgInstall" method="get" action="/manage/github-app"></form>
+  {% call command_bar("Installation actions") %}{{ bulk_toolbar("orgs", "Install on checked orgs", icon="bi-box-arrow-up-right", form="orgInstall", danger=False) }}{% endcall %}
+  <div class="tbl-wrap"><table class="data">
+    <thead><tr><th class="sel">{{ bulk_all("orgs") }}</th><th>Org</th><th>Installation</th><th></th></tr></thead>
+    <tbody>
+    {%- for r in rows %}
+      <tr>
+        <td class="sel">{% if r.state is sameas false %}<input type="checkbox" name="install" value="{{ r.org }}" form="orgInstall" data-bulk-item="orgs" aria-label="Select {{ r.org }}">{% endif %}</td>
+        <td><code>{{ r.org }}</code></td>
+        <td>{% if r.state is sameas true %}{{ status_pill("Installed", "green", "bi-check-circle-fill") }}
+            {% elif r.state is sameas false %}{{ status_pill("Not installed", "amber", "bi-dash-circle") }}
+            {% else %}{{ status_pill("Unknown", "neutral") }}{% if r.error %} <span class="muted small">{{ r.error }}</span>{% endif %}{% endif %}</td>
+        <td>{% if r.href %}<a class="btn btn-sm" href="{{ r.href }}" target="_blank" rel="noopener">Install</a>{% endif %}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table></div>
+  {% if install_links %}
+  <div class="banner wait ga-links"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><div>Open each link and approve the installation on GitHub (one consent screen per org):
+    <ul>{% for l in install_links %}<li><a href="{{ l.href }}" target="_blank" rel="noopener">Install on {{ l.org }}</a></li>{% endfor %}</ul></div></div>
+  {% endif %}
+  {% else %}
+  <p class="muted">No allowed orgs configured.</p>
+  {% endif %}
+</section>
+
+{% call dialog("app-json", "JSON view", foot='<button class="btn btn-outline" type="button" data-close>Close</button>'|safe, icon="bi-braces") %}
+<p class="muted small">The App as the portal sees it. Secrets (client secret, webhook secret, private key) are never included.</p>
+<pre class="ga-json" tabindex="0">{{ json_text }}</pre>
+{% endcall %}
+
+{% set remove_body %}
+<p class="danger-note">This forgets the stored App credentials (Secret <code>{{ secret_name }}</code>)
+so setup can configure a new App. New repos stop being onboarded until then.</p>
+<p class="small">It does <b>not</b> touch existing CIIntegrations, and does not delete or uninstall the App on GitHub -
+do that on github.com if you mean to retire it.</p>
+{{ confirm_field(confirm_text, "removeAppBtn") }}
+{%- endset %}
+{% set remove_foot -%}
+<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-danger" type="submit" id="removeAppBtn">Delete configuration</button>
+{%- endset %}
+{{ modal("removeApp", "Delete App configuration", remove_body, remove_foot, action="/manage/app/remove") }}
+{% endif %}

@@ -4,6 +4,7 @@ access goes through the Kubernetes client.
 """
 
 import re
+from datetime import UTC, datetime, timedelta
 
 from base.config.settings import CR_NAMESPACE
 from base.services import kube
@@ -58,6 +59,39 @@ def list_recent_reconciler_runs(limit: int = 10) -> list:
         })
     out.reverse()  # most recent first
     return out
+
+
+RUNS_SCAN_LIMIT = 500  # upper bound on Jobs read for a time window; the CronJob history limit is far lower
+
+
+def list_reconciler_runs_since(hours: float, now: datetime | None = None) -> list:
+    """Reconciler runs that started within the last ``hours`` hours, most recent first (same shape as
+    ``list_recent_reconciler_runs``). A time window instead of "the last N Jobs": the dashboard chart says
+    "last 24 h", so it must not show a run from last week just because few runs happened since.
+
+    Only Jobs still present are listed: the CronJob's history limit decides how many finished Jobs the
+    cluster keeps, so a long window can show fewer runs than really happened. A Job that has no startTime
+    yet (never scheduled, or failed before it started) cannot be placed in time, so it is kept rather than
+    hidden, because a failure that vanishes from the chart is worse than one drawn as a stub.
+    ``now`` is injectable for tests."""
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(hours=hours)
+    out = []
+    for run in list_recent_reconciler_runs(limit=RUNS_SCAN_LIMIT):
+        start = _parse_time(run.get("startTime", ""))
+        if start is None or start >= cutoff:
+            out.append(run)
+    return out
+
+
+def _parse_time(ts: str):
+    if not ts:
+        return None
+    try:
+        dt = datetime.fromisoformat(ts)  # 3.11+ reads the trailing Z
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 _RUN_NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")

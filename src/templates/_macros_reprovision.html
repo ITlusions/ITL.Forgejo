@@ -1,0 +1,32 @@
+{#- The repo picker shared by the Re-provision page and the Integrations flyout. Put it inside a <form method="post"
+    action="/manage/reprovision">; every ticked box posts as org_repo=org/repo. The select-all box and the
+    "N selected" counter are wired here, scoped to the container id. groups: views.reprovision.load_groups(). -#}
+{% macro picker(groups, repo_count, id="rpPicker") -%}
+<div class="rp-picker" id="{{ id }}">
+<div class="rp-bar">
+  <label class="check"><input type="checkbox" data-rp-all> Select all ({{ repo_count }})</label>
+  <span class="muted small" data-rp-count aria-live="polite">0 selected</span>
+</div>
+{% for group in groups %}<section class="card rp-group" aria-label="{{ group.org }}">
+  <h3>{{ group.org }} ({{ group.repos|length }})</h3>
+  <div class="rp-list">{% for repo in group.repos %}<label class="check rp-row{{ ' off' if repo.skipped else '' }}"><input type="checkbox" name="org_repo" value="{{ group.org }}/{{ repo.name }}" data-exists="{{ '1' if repo.onboarded else '' }}"{% if repo.skipped %} disabled{% endif %}><span>{{ repo.name }}{% if repo.onboarded %} <span class="muted small">has integration</span>{% endif %}{% if repo.skipped %} <span class="muted small">archived, skipped</span>{% elif repo.archived %} <span class="muted small">archived</span>{% endif %}</span></label>{% endfor %}</div>
+</section>{% endfor %}
+</div>
+{% raw %}<script>
+(function () {
+  var root = document.currentScript.previousElementSibling;
+  if (!root) return;
+  var boxes = Array.prototype.slice.call(root.querySelectorAll("input[name=org_repo]:not([disabled])"));
+  var all = root.querySelector("[data-rp-all]"), count = root.querySelector("[data-rp-count]");
+  function update() {
+    var n = boxes.filter(function (cb) { return cb.checked; }).length;
+    count.textContent = n + " selected";
+    all.checked = n > 0 && n === boxes.length;
+    all.indeterminate = n > 0 && n < boxes.length;
+  }
+  all.addEventListener("change", function () { boxes.forEach(function (cb) { cb.checked = all.checked; }); update(); });
+  boxes.forEach(function (cb) { cb.addEventListener("change", update); });
+  update();
+})();
+</script>{% endraw %}
+{%- endmacro %}

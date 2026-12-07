@@ -108,6 +108,18 @@ def test_scan_error_banner(monkeypatch, client):
     assert "contents (HTTP 403)" in get(client, "/manage/pipelines")[1]
 
 
+def test_failed_repos_and_rate_limit_notes(monkeypatch, client):
+    data = scan_data()
+    data.update(failed=7, skipped=3, rate_limited=True,
+                failures=[{"repo": f"o/r{i}", "reason": f"o/r{i}: HTTP 404: x"} for i in range(5)])
+    seed(monkeypatch, data)
+    _, body = get(client, "/manage/pipelines")
+    assert "7 repositories could not be scanned" in body and "o/r0: HTTP 404" in body and "and 2 more" in body
+    assert "rate limit reached, scan incomplete" in body and "contents: read" not in body
+    data.update(failed=1, failures=data["failures"][:1], rate_limited=False)
+    assert "1 repository could not be scanned" in get(client, "/manage/pipelines")[1]
+
+
 def test_repo_detail_has_diagram_and_refs(monkeypatch, client):
     seed(monkeypatch, scan_data())
     code, body = get(client, "/manage/pipelines/repo?name=ITlusions/app")

@@ -1,0 +1,26 @@
+{% from "_ui_macros.html" import card %}
+{% include "identity_head.html" %}
+<p class="muted">Forgejo trusts each issuer through the Authorized Integration of each binding (per integration, no global trust setting). This view lists the issuers the bindings actually use.</p>
+<div class="tbl-wrap">
+<table class="data id-table">
+  <thead><tr><th scope="col">Issuer</th><th scope="col">Audiences</th><th scope="col">Bindings</th><th scope="col">Trusted by</th></tr></thead>
+  <tbody>{% for i in issuers %}<tr>
+    <td data-label="Issuer"><code>{{ i.issuer }}</code><div class="muted small">{{ i.label }}</div></td>
+    <td data-label="Audiences">{% for a in i.audiences %}<code>{{ a }}</code>{{ '<br>'|safe if not loop.last }}{% else %}<span class="muted">pending first reconcile</span>{% endfor %}</td>
+    <td data-label="Bindings">{% for n in i.bindings %}<a href="/manage/identity?binding={{ n }}">{{ n }}</a>{{ ', ' if not loop.last }}{% endfor %}</td>
+    <td data-label="Trusted by">Forgejo (Authorized Integrations)<div class="muted small">Kubernetes API server: not configured by this portal</div></td>
+  </tr>{% else %}<tr><td colspan="4" class="muted">{% if error %}Unreadable, see above.{% else %}No issuers in use: there are no bindings.{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+<div class="banner wait" id="trust-preview"><i class="bi bi-eye" aria-hidden="true"></i><div><b>Preview only. Not applied.</b> Nothing below is read from or written to a Kubernetes API server. It is generated from the bindings above, for the case that you want an API server to accept the same tokens. No binding here has a Kubernetes target, so Forgejo does not need it.</div></div>
+{% call card("Generated AuthenticationConfiguration (preview)") %}
+<pre class="id-pre">{{ preview }}</pre>
+<p class="muted small">One authenticator per issuer; validation is the union of the repositories of that issuer's bindings. A Kubernetes API server only accepts https issuer URLs, so the Forgejo Actions issuer is omitted.</p>
+<button class="btn btn-outline" type="button" data-open="apply-trust"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Apply to cluster</button>
+{% endcall %}
+{% from "_ui_macros.html" import dialog %}
+{% set apply_foot %}<button class="btn" type="button" data-close>Close</button>{% endset %}
+{% call dialog("apply-trust", "Apply to cluster is not available", foot=apply_foot, icon="bi-info-circle-fill") %}
+<p>Applying trust to a cluster changes the API server's authentication configuration and restarts the control plane. That is an out-of-band change made with the cluster's own tooling, so this portal does not do it.</p>
+<p class="muted small">Copy the preview above, review it, and apply it through your control-plane configuration.</p>
+{% endcall %}

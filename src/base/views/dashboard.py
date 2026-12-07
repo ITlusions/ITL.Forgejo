@@ -2,15 +2,26 @@
 
 from datetime import UTC, datetime
 
+from flask import current_app
+
 from base import layout
 from base.portal import page
-from base.services import ciintegrations, runs
+from base.services import ciintegrations, nav_counts, runs
 from base.views.manage_common import HELPERS, display_name, render
 
 BAR_MIN_HEIGHT_PERCENT = 8
-RUNS_SHOWN = 30
-RECENT_COUNT = 5
+RUNS_SHOWN = 30  # no longer used by the dashboard itself; other pages import it
+RUNS_WINDOW_HOURS = 24
 SECONDS_PER_DAY = 86400
+RECENT_COUNT = 5
+# (label, icon, candidate paths): the first path the app serves is used, none means no link. The runner pool
+# and identity binding pages are built by other areas, so their entry points are looked up, not assumed.
+QUICK_LINKS = (
+    ("Re-provision repos", "bi-arrow-repeat", ("/manage/reprovision",)),
+    ("New runner pool", "bi-cpu", ("/manage/runners/new",)),
+    # The identity page has no page of its own for a new binding; the Add binding flyout lives on the list.
+    ("Add identity binding", "bi-person-badge", ("/manage/identity#add-binding",)),
+)
 
 
 def _run_durations(run_list: list) -> list:
@@ -77,39 +88,66 @@ def _strategy_rows(cis: list, total: int) -> list:
     ]
 
 
+def run_chart_context() -> dict:
+    """The reconciler-run chart over the last RUNS_WINDOW_HOURS hours, oldest bar first. Shared by the
+    dashboard and the Overview monitoring tab so both draw the same window."""
+    run_list = list(reversed(runs.list_reconciler_runs_since(RUNS_WINDOW_HOURS, now=datetime.now(UTC))))
+    return {
+        "bars": _run_bars(run_list),
+        "oldest_run_ago": layout._ago(run_list[0]["startTime"]) if run_list and run_list[0]["startTime"] else "",
+        "window_hours": RUNS_WINDOW_HOURS,
+    }
+
+
+def _count_tile(key: str, label: str, sub: str, href: str) -> dict | None:
+    """A tile for an area that is not part of the core receiver (runners, identity). No count, no tile:
+    a made-up number would be worse than a missing tile."""
+    count = nav_counts.count_for(key)
+    return None if count is None else {"label": label, "value": count, "sub": sub, "href": href}
+
+
+def _quick_links() -> list:
+    """Shortcuts, only to pages this build really serves (matched against the URL map)."""
+    registered = {rule.rule for rule in current_app.url_map.iter_rules() if "GET" in (rule.methods or ())}
+    links = []
+    for label, icon, candidates in QUICK_LINKS:
+        href = next((path for path in candidates if path.split("?", 1)[0].split("#", 1)[0] in registered), "")
+        if href:
+            links.append({"label": label, "icon": icon, "href": href})
+    return links
+
+
 @page("dashboard", "Dashboard")
 def render_dashboard(identity: str, query: dict) -> str:
     cis = ciintegrations.list_ciintegrations()
     total = len(cis)
     ready = [ci for ci in cis if ci["phase"] == "Ready"]
     failed = [ci for ci in cis if ci["phase"] == "Failed"]
-    week_ago = datetime.now(UTC).timestamp() - 7 * SECONDS_PER_DAY
-    new_this_week = sum(
-        1 for ci in cis if layout._parse_ts(ci["age"]) and layout._parse_ts(ci["age"]).timestamp() > week_ago
-    )
+    pending = total - len(ready) - len(failed)
     last = max((ci["lastReconcileTime"] for ci in cis if layout._parse_ts(ci["lastReconcileTime"])),
                key=lambda ts: layout._parse_ts(ts), default="")
-
-    run_list = list(reversed(runs.list_recent_reconciler_runs(limit=RUNS_SHOWN)))
     recent = sorted(cis, key=lambda c: c["age"] or "", reverse=True)[:RECENT_COUNT]
+
+    tiles = [{"label": "Integrations", "value": total, "href": "/manage/integrations",
+              "sub": f"{len(ready)} ready · {len(failed)} failed · {pending} pending" if total else "none yet"}]
+    tiles += [t for t in (
+        _count_tile("runners", "Runners", "registered", "/manage/runners"),
+        _count_tile("identity", "Identity", "bindings", "/manage/identity"),
+    ) if t]
 
     return render(
         "dashboard_page.html",
         greeting_name=display_name(identity),
-        total=total,
-        new_this_week_text=f"+{new_this_week} this week" if new_this_week else "none new this week",
-        ready_count=len(ready),
-        ready_percent_text=f"{round(100 * len(ready) / total)}% of total" if total else "no integrations yet",
+        tiles=tiles,
         failed_count=len(failed),
-        failed_sub=failed[0]["name"] if failed else "nothing failing",
         last_reconcile_short=layout._ago(last, short=True),
-        bars=_run_bars(run_list),
-        oldest_run_ago=layout._ago(run_list[0]["startTime"]) if run_list else "",
         attention=layout._attention_items(cis),
         recent=[
-            {"href": HELPERS["account_url"](ci["namespace"], ci["name"]), "label": layout._ci_repo_label(ci),
-             "when": HELPERS["when"](ci["age"])}
+            {"href": HELPERS["account_url"](ci["namespace"], ci["name"]), "name": ci["name"],
+             "label": layout._ci_repo_label(ci), "phase": ci["phase"], "when": HELPERS["when"](ci["age"])}
             for ci in recent
         ],
         strategies=_strategy_rows(cis, total),
+        quick_links=_quick_links(),
+        **run_chart_context(),
     )

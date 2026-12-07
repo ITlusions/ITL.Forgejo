@@ -9,7 +9,8 @@ Layout of this package
     legacy.py       rules for pre-redesign markup, kept so unconverted pages still render
     <area>.py       one per page area, empty until its owner fills it:
                     public, dashboard, overview, integrations, account, activity, webhooks, audit,
-                    reprovision, managers, configuration, packages, dialogs
+                    reprovision, managers, configuration, packages, dialogs, diagnose, runners, identity, github_app,
+                    forgejo_status, access_failures
 
 Writing area CSS (the only thing a page agent edits here)
     Open your own ``<area>.py`` and put rules in its ``CSS`` string. Never edit the shared files.
@@ -67,6 +68,14 @@ Jinja macros (templates/_ui_macros.html)
         Open with any element carrying ``data-open="add-mgr"``; close with ``data-close`` (backdrop click closes too).
         ``action`` wraps the dialog in a POST form, so submit buttons in ``foot`` submit it. Hidden inputs go in the body.
 
+    Shared pieces for multi-page areas (same file):
+        {{ stepper(["Basics", "Labels", "Review"], active=2) }}            generic wizard row ("Step 2 of 3")
+        {{ essentials([("Status", "Ready"), ("Orgs", 2)], json_href="/x.json") }}   collapsible key/value block
+        {{ check_row("ok", "Instance reachable", "HTTP 200", "Open", "/x") }}   state: ok bad warn wait none
+        {{ fix_row("App not installed", "on ITlusions", "Install", href="/x") }}  or post="/x", fields={...}
+        bulk selection: bulk_all(id) / bulk_item(id, name, value, label) / bulk_toolbar(id, "Delete", form=... | opens=...)
+    Sidebar badges: base.services.nav_counts. CSV downloads: base.views.csv_export.csv_response.
+
 Python helpers (base.layout)
     ``_phase_pill`` / ``_outcome_pill`` return status pills; ``_modal`` is the Python twin of the ``dialog`` macro.
 """
@@ -81,6 +90,7 @@ SHARED_MODULES = ("base", "components", "legacy", "overlays", "shell")
 AREA_MODULES = (
     "public", "dashboard", "overview", "integrations", "account", "activity", "webhooks", "audit",
     "reprovision", "managers", "configuration", "packages", "dialogs",
+    "diagnose", "runners", "identity", "github_app", "forgejo_status", "access_failures",
 )
 for _name in SHARED_MODULES + AREA_MODULES:
     import_module(f"{__name__}.{_name}")

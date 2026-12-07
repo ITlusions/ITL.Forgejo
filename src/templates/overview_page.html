@@ -1,42 +1,74 @@
-{% from "_macros_manage.html" import essential %}
-{% from "_ui_macros.html" import title_bar, tab_row, card, status_pill %}
-{% call title_bar("Overview", subtitle="GitHub App and installations", icon="bi-grid-1x2", crumbs=[("Home", "/manage"), ("Overview", None)]) %}
-<a class="btn btn-outline" href="/manage/reprovision"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Re-provision</a>
-<form method="post" action="/manage/managers/sync-owners" class="ov-inline"><button class="btn btn-outline" type="submit"><i class="bi bi-people" aria-hidden="true"></i>Sync org owners</button></form>
+{% from "_macros_manage.html" import essential, tile %}
+{% from "_macros_start.html" import runs_chart, attention_card %}
+{% from "_ui_macros.html" import title_bar, tab_row, card, status_pill, essentials, dialog, check_row %}
+{% set attn_label = "Needs attention (" ~ attention|length ~ ")" if attention else "Needs attention" %}
+{% call title_bar(manifest_name, subtitle="GitHub App · " ~ owner, icon="bi-github", crumbs=[("Home", "/manage"), (manifest_name, None), ("Overview", None)]) %}
+<a class="btn btn-outline" href="/manage/overview{{ '?tab=' ~ tab if tab != 'monitoring' else '' }}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
+{% if configured %}<button class="btn btn-outline" type="button" data-open="install-orgs"><i class="bi bi-building-add" aria-hidden="true"></i>Install on orgs</button>{% endif %}
 {% if slug %}<a class="btn btn-outline" href="https://github.com/apps/{{ slug }}" target="_blank" rel="noopener"><i class="bi bi-github" aria-hidden="true"></i>Open App on GitHub</a>{% endif %}
+{% if configured %}<form method="post" action="/manage/managers/sync-owners" class="ov-inline"><button class="btn btn-outline" type="submit"><i class="bi bi-people" aria-hidden="true"></i>Sync org owners</button></form>
+<button class="btn btn-ghost" type="button" data-open="removeApp"><i class="bi bi-trash3" aria-hidden="true"></i>Remove configuration</button>
+{% else %}<a class="btn" href="/setup">Run setup &rarr;</a>{% endif %}
 {% endcall %}
-{#- One page, three anchored sections: the portal has no per-tab routes, so the tab row scrolls to them. -#}
-{{ tab_row([("props", "Properties", "#properties", "bi-list-ul"), ("app", "GitHub App", "#github-app", "bi-github"), ("orgs", "Installations (" ~ org_rows|length ~ ")", "#installations", "bi-building")], active="", label="Overview sections") }}
+
+{%- if configured %}
+{% set app_status %}{{ status_pill("Configured", "green") }}{% endset %}
+{% else %}
+{% set app_status %}{{ status_pill("Not configured", "amber") }}{% endset %}
+{% endif %}
+{% set webhook_value %}{{ status_pill(webhook_label, webhook_tone) }}{% if webhook_detail %} <span class="muted small">{{ webhook_detail }}</span>{% endif %}{% endset %}
+{{ essentials([
+  ("App", (slug ~ " (id " ~ app_id ~ ")") if slug else manifest_name),
+  ("Status", app_status),
+  ("Webhook", webhook_value),
+  ("Orgs", orgs|join(", ")),
+  ("Last reconcile", last_reconcile_text if last_reconcile_short != "—" else ""),
+  ("Default auth", default_auth_strategy),
+], json_dialog="ov-json" if json_view else "") }}
+
+{{ tab_row([
+  ("monitoring", "Monitoring", "/manage/overview", "bi-activity"),
+  ("properties", "Properties", "/manage/overview?tab=properties", "bi-list-ul"),
+  ("attention", attn_label, "/manage/overview?tab=attention", "bi-exclamation-triangle"),
+  ("started", "Get started", "/manage/overview?tab=started", "bi-rocket-takeoff"),
+], active=tab, label="Overview sections") }}
+
+{%- if tab == "monitoring" %}
+<div class="tiles ov-tiles">
+  {{ tile("Integrations", total, "CIIntegration resources") }}
+  {{ tile("Ready", ready_count, "reconciled", " green") }}
+  {{ tile("Failed", failed_count, "need a look" if failed_count else "nothing failing", " red" if failed_count else "") }}
+  {{ tile("Last reconcile", last_reconcile_short, "most recent CR reconcile") }}
+</div>
+<div class="grid-2 ov-grid">
+  {{ runs_chart(bars, oldest_run_ago, window_hours) }}
+  {{ attention_card(attention, limit=attention_preview, more_href="/manage/overview?tab=attention") }}
+</div>
+
+{%- elif tab == "properties" %}
 <section id="properties" class="ov-section" aria-label="Properties">
-<div class="card"><dl class="ess" style="--cols:4; margin:0;">
-  {{ essential("GitHub App", slug or manifest_name) }}
+<div class="card"><dl class="ess" style="--cols:2; margin:0;">
+  {{ essential("App slug", slug or "—") }}
   {{ essential("App ID", app_id or "—") }}
+  {{ essential("Owner", owner) }}
+  {{ essential("Webhook", (public_base_url ~ "/github-webhook")) }}
+  {{ essential("Events", events|join(", ") if facts.ok and events else ("—" if not configured else "could not be read from GitHub")) }}
+  {% if not configured %}{{ essential("Permissions", "—") }}
+  {%- elif facts.ok %}{{ essential("Permissions", permissions|map("join", ": ")|join(", ") or "none") }}
+  {%- else %}{{ essential("Permissions", "could not be read from GitHub") }}{% endif %}
   {{ essential("Allowed orgs", orgs|join(", ") or "—") }}
   {{ essential("CR namespace", cr_namespace) }}
-  {{ essential("Webhook events", "repository") }}
-  {{ essential("Default auth", default_auth_strategy) }}
   {{ essential("Managers", manager_count) }}
   {{ essential("Integrations", integration_summary) }}
 </dl></div>
+<p class="muted small">Events and permissions are what GitHub reports for the installed App right now, not what the manifest asked for.</p>
 </section>
 <div class="grid-2 ov-grid">
 {%- if configured -%}
 <section id="github-app" class="card ov-section"><h2><i class="bi bi-github" aria-hidden="true"></i>GitHub App</h2>
 <p class="ov-line">{{ status_pill("Configured", "green") }}
   <span class="small">webhook <code>{{ public_base_url }}/github-webhook</code></span></p>
-<p class="muted small">Credentials stored in Secret <code>{{ credentials_secret_name }}</code>.</p>
-<button class="btn btn-ghost" type="button" data-open="removeApp">Remove App configuration</button></section>
-{% set remove_body %}
-<p class="danger-note">This forgets the stored App credentials (Secret <code>{{ credentials_secret_name }}</code>)
-so setup can configure a new App. New repos stop being onboarded until then.</p>
-<p class="small">It does <b>not</b> touch existing CIIntegrations, and does not delete or uninstall the App on GitHub -
-do that on github.com if you mean to retire it.</p>
-{{ confirm_field(slug or manifest_name, "removeAppBtn") }}
-{%- endset %}
-{% set remove_foot -%}
-<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-danger" type="submit" id="removeAppBtn">Remove configuration</button>
-{%- endset %}
-{{ modal("removeApp", "Remove App configuration", remove_body, remove_foot, action="/manage/app/remove") }}
+<p class="muted small">Credentials stored in Secret <code>{{ credentials_secret_name }}</code>.</p></section>
 {%- else -%}
 <section id="github-app" class="card ov-section"><h2><i class="bi bi-github" aria-hidden="true"></i>GitHub App</h2>
 <p class="ov-line">{{ status_pill("Not configured", "amber") }}</p>
@@ -51,3 +83,45 @@ do that on github.com if you mean to retire it.</p>
 {%- endfor %}
 {%- for button in install_buttons %}<a class="btn ov-install" href="{{ button.href }}" target="_blank" rel="noopener">Install on {{ button.org }} &rarr;</a> {% endfor %}</section>
 </div>
+
+{%- elif tab == "attention" %}
+{{ attention_card(attention) }}
+
+{%- else %}
+<section class="card" aria-label="Get started">
+  <div class="card-title"><h2>Get started</h2></div>
+  {%- for state, title, detail, href, action in get_started %}{{ check_row(state, title, detail, action, href) }}{% endfor %}
+</section>
+{%- endif %}
+
+{#- Dialogs live outside the tab content so the header buttons work on every tab. -#}
+{% if json_view %}
+{% set json_foot %}<button class="btn btn-outline" type="button" data-close>Close</button>{% endset %}
+{% call dialog("ov-json", "GitHub App JSON", foot=json_foot) %}
+<p class="muted small">The App record as this portal knows it. It holds no credentials.</p>
+<pre class="json">{{ json_view }}</pre>
+{% endcall %}
+{% endif %}
+{% if configured %}
+{% set orgs_foot %}<button class="btn btn-outline" type="button" data-close>Close</button>{% endset %}
+{% call dialog("install-orgs", "Install on orgs", foot=orgs_foot) %}
+{%- for row in org_rows %}
+<div class="list-row"><code>{{ row.org }}</code>
+  {%- if row.installed is sameas true %}{{ status_pill("Installed", "green") }}
+  {%- elif row.installed is sameas false %}{% for b in install_buttons if b.org == row.org %}<a class="btn btn-sm" href="{{ b.href }}" target="_blank" rel="noopener">Install</a>{% endfor %}
+  {%- else %}{{ status_pill("Unknown", "neutral") }}{% endif %}</div>
+{%- else %}<p class="muted">No allowed orgs configured.</p>{% endfor %}
+<p class="muted small">GitHub has no API to install an App for you: the button opens GitHub's own consent page for that org.</p>
+{% endcall %}
+{% set remove_body %}
+<p class="danger-note">This forgets the stored App credentials (Secret <code>{{ credentials_secret_name }}</code>)
+so setup can configure a new App. New repos stop being onboarded until then.</p>
+<p class="small">It does <b>not</b> touch existing CIIntegrations, and does not delete or uninstall the App on GitHub -
+do that on github.com if you mean to retire it.</p>
+{{ confirm_field(slug or manifest_name, "removeAppBtn") }}
+{%- endset %}
+{% set remove_foot -%}
+<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-danger" type="submit" id="removeAppBtn">Remove configuration</button>
+{%- endset %}
+{{ modal("removeApp", "Remove App configuration", remove_body, remove_foot, action="/manage/app/remove") }}
+{% endif %}

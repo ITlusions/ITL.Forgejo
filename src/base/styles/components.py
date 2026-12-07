@@ -119,6 +119,43 @@ CSS = """
     .empty h3 { color: var(--ink); margin-bottom: 4px; }
     .empty p { margin: 0 auto 12px; max-width: 420px; }
 
+    /* ── Stepper (macro stepper), essentials, check rows, fix rows, bulk toolbar counter ── */
+    .stepper-cap { font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+    .stepper { list-style: none; display: flex; gap: 0; margin: 0 0 18px; padding: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+    .stepper-step { display: flex; align-items: center; gap: 8px; padding: 10px 18px 9px; margin-bottom: -1px; border-bottom: 3px solid transparent;
+      color: var(--muted); white-space: nowrap; }
+    .stepper-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+      background: var(--line-soft); color: var(--muted); font-size: .72rem; font-weight: 700; flex: none; }
+    .stepper-label { font-weight: 600; font-size: .86rem; }
+    .stepper-step.active { color: var(--ink); border-bottom-color: var(--accent); }
+    .stepper-step.active .stepper-dot { background: var(--accent); color: var(--ink); }
+    .stepper-step.done { color: var(--ink); }
+    .stepper-step.done .stepper-dot { background: var(--green); color: #fff; }
+
+    details.essentials { padding: 0; }
+    details.essentials > summary { display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; list-style: none; }
+    details.essentials > summary::-webkit-details-marker { display: none; }
+    details.essentials > summary::before { content: "\\25B8"; color: #777; font-size: .8rem; }
+    details.essentials[open] > summary::before { content: "\\25BE"; }
+    .ess-title { font-family: var(--heading-font); font-weight: 700; color: var(--ink); font-size: .95rem; }
+    details.essentials > summary .more { margin-left: auto; font-size: .78rem; font-weight: 400; }
+    .ess-list { padding: 0 16px 14px; }
+
+    .check-row, .fix-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); background: var(--surface); }
+    .check-row:last-child, .fix-row:last-child { border-bottom: 0; }
+    .check-t, .fix-t { flex: 1; min-width: 0; }
+    .check-title, .fix-title { font-weight: 600; color: var(--ink); font-size: .86rem; }
+    .check-detail, .fix-detail { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+    .check-ic, .fix-ic { font-size: 1.05rem; flex: none; }
+    .check-row.ok .check-ic { color: var(--green); } .check-row.bad .check-ic { color: var(--red); }
+    .check-row.warn .check-ic, .check-row.wait .check-ic { color: var(--amber); } .check-row.none .check-ic { color: #aaa; }
+    .fix-row.warn { background: var(--amber-bg); } .fix-row.warn .fix-ic { color: var(--amber); }
+    .fix-row.bad { background: var(--red-bg); } .fix-row.bad .fix-ic { color: var(--red); }
+    .fix-row.info { background: var(--blue-bg); } .fix-row.info .fix-ic { color: var(--info-blue); }
+    .check-row form, .fix-row form { display: inline-flex; margin: 0; }
+    .run-count { font-size: .78rem; color: var(--muted); padding: 0 8px; }
+    th.sel, td.sel { width: 36px; padding-right: 0; }
+
     @media (max-width: 1000px) {
       .tiles, .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid-2 { grid-template-columns: minmax(0, 1fr); }

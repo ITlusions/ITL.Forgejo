@@ -1,0 +1,15 @@
+{% from "_ui_macros.html" import card, empty_state %}
+<p class="muted small acc-lead">Reconciler runs are cluster-wide: each run reconciles every integration, so they are listed as such. A run is marked
+<i>named in log</i> only when its log tail contains <code>{{ name }}</code>. Portal changes are attributed to this integration by the target name each entry was recorded with.</p>
+{% if entries -%}
+<div class="tbl-wrap"><table class="data acc-activity">
+<thead><tr><th scope="col">Operation</th><th scope="col">Status</th><th scope="col">Time</th><th scope="col">Run</th></tr></thead>
+<tbody>{% for e in entries %}<tr>
+<td>{{ e.operation }}{% if e.mentions %} <span class="pill pill-blue">named in log</span>{% endif %}</td>
+<td>{% if e.status %}<span class="pill pill-{{ e.status.tone }}"><i class="bi {{ e.status.icon }}" aria-hidden="true"></i>{{ e.status.label }}</span>{% if e.status.note %} <span class="muted small">{{ e.status.note }}</span>{% endif %}{% else %}<span class="muted">by {{ e.by or "unknown" }}</span>{% endif %}</td>
+<td class="muted"><span title="{{ e.ts }}">{{ e.time }}</span></td>
+<td>{% if e.run %}<a href="/manage/activity/run?name={{ e.run|urlencode }}">{{ e.run }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div>
+{%- else -%}
+<div class="card">{{ empty_state("No activity yet", "No reconciler runs were found and nothing was changed on this integration through the portal.", icon="bi-clock-history") }}</div>
+{%- endif %}

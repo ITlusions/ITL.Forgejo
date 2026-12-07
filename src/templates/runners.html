@@ -1,0 +1,27 @@
+{% from "_ui_macros.html" import title_bar, command_bar, tab_row, empty_state, bulk_toolbar %}
+{% call title_bar("Runners", subtitle="Forgejo Actions runners in " ~ namespace ~ " - " ~ host, icon="bi-cpu",
+             crumbs=[("Home", "/manage"), ("Runners", None)]) %}
+<a class="btn" href="/manage/runners/new"><i class="bi bi-plus-lg" aria-hidden="true"></i>New pool</a>
+{% endcall %}
+{% call command_bar("Runner actions") %}
+  <a class="cbtn" href="/manage/runners/new"><i class="bi bi-plus-lg" aria-hidden="true"></i>New pool</a>
+  {% if tab == "fleet" %}{{ bulk_toolbar("runners", "Restart", icon="bi-arrow-repeat", opens="restart-runners", danger=False) }}{% endif %}
+  <span class="csep"></span>
+  <a class="cbtn" href="/manage/runners{{ '?tab=' ~ tab if tab != 'fleet' else '' }}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
+{% endcall %}
+{{ tab_row(tabs, tab, label="Runner sections") }}
+
+{% if snap.kube_error %}
+<div class="banner bad"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div><b>Runner pods could not be read.</b> {{ snap.kube_error }}</div></div>
+{% endif %}
+{% if snap.api_error and tab in ("fleet", "queue") %}
+<div class="banner wait"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><div>Forgejo's runner list is not readable: {{ snap.api_error }}.
+Busy, idle and queue figures are unknown rather than zero.</div></div>
+{% endif %}
+
+{% if tab == "fleet" %}{% include "runners_fleet.html" %}
+{% elif tab == "pools" %}{% include "runners_pools.html" %}
+{% elif tab == "queue" %}{% include "runners_queue.html" %}
+{% elif tab == "groups" %}{% include "runners_groups.html" %}
+{% elif tab == "registration" %}{% include "runners_registration.html" %}
+{% endif %}

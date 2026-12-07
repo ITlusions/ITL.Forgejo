@@ -22,6 +22,12 @@ BLUEPRINT_MODULES = (
     "base.routers.ops",       # activity, webhooks, audit, managers, configuration, data feeds
     "base.routers.packages",  # packages, package detail, scan
     "base.routers.pipelines",  # pipelines, repo and source detail, scan
+    "base.routers.diagnose",  # /manage/diagnose
+    "base.routers.runners",  # /manage/runners
+    "base.routers.identity",  # /manage/identity
+    "base.routers.github_app",  # /manage/github-app
+    "base.routers.forgejo_status",  # /manage/forgejo
+    "base.routers.access_failures",  # /manage/access-failures
 )
 
 
