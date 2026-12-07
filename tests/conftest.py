@@ -18,3 +18,15 @@ for _cluster_var in ("KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT"):
     os.environ.pop(_cluster_var, None)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _fresh_nav_counts():
+    """The sidebar badges are cached for a few seconds. Without a reset every test sees the previous test's counts when
+    the suite runs fast and its own when it runs slow (CI), so the stored pages could never match both."""
+    from base.services import nav_counts
+    nav_counts.reset()
+    yield
+    nav_counts.reset()
