@@ -674,7 +674,7 @@ ciWebhookReceiver:
   # changing their values. The image listens on 8080.
   image:
     repository: git.itlusions.com/itlusions/ci-portal
-    tag: v0.2.1
+    tag: v0.2.2
     pullPolicy: IfNotPresent
   # The registry rejects the nodes' anonymous token requests (401), so the pod pulls with the Secret that
   # imagePullCredential writes into this namespace.
@@ -691,7 +691,19 @@ ciWebhookReceiver:
   # org, scopes read:package and read:organization); without it Forgejo answers the registry API with 403.
   packages:
     owners: []
-    tokenSecretName: ""  # One GitHub App, installed independently across every org here - not one App per org.
+    tokenSecretName: ""
+  # Prometheus metrics, served on GET /metrics (not routed by the public Ingress, so only reachable inside the
+  # cluster). annotations: the usual prometheus.io/* scrape hints on the Service. allowFromNamespace: lets pods in
+  # that namespace reach the portal port through the default-deny NetworkPolicy (empty: nothing is added).
+  # serviceMonitor: a ServiceMonitor for the Prometheus Operator, only rendered when its CRD exists.
+  metrics:
+    annotations: true
+    allowFromNamespace: ""
+    serviceMonitor:
+      enabled: false
+      interval: 30s
+      labels: {}
+  # One GitHub App, installed independently across every org here - not one App per org.
   # Installing on an additional org beyond the first is a plain "Install" click on the App's
   # own settings page (GitHub-native, needs no code here) - this list only controls which
   # orgs' events this receiver actually ACTS on, as a safety net independent of which orgs the

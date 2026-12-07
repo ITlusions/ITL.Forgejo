@@ -1,0 +1,23 @@
+{{- $metrics := default dict .Values.ciWebhookReceiver.metrics }}
+{{- $monitor := default dict $metrics.serviceMonitor }}
+{{- if and .Values.ciWebhookReceiver.enabled $monitor.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") }}
+# Scrape config for the Prometheus Operator. Rendered only when its CRD exists, so enabling it on a cluster
+# without the operator is a no-op instead of a failed upgrade.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}-ci-portal
+  namespace: {{ .Release.Namespace }}
+  {{- with $monitor.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ci-portal
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ default "30s" $monitor.interval }}
+{{- end }}

@@ -1,39 +1,37 @@
+{% from "_ui_macros.html" import card, flyout %}
 {% from "_macros_manage.html" import hidden_ci %}
 {% if rows -%}
-<div class="card" style="padding:0;"><table class="data">
-<thead><tr><th>Repo</th><th>Identity</th><th>Auth strategy</th><th>Access level</th></tr></thead>
+<div class="tbl-wrap acc-repos"><table class="data">
+<thead><tr><th scope="col">Repo</th><th scope="col">Identity</th><th scope="col">Auth strategy</th><th scope="col">Access level</th></tr></thead>
 <tbody>{% for row in rows %}<tr><td>{{ row.repo }}</td><td>{% if row.is_self %}<b>{{ row.name }}</b> <span class="muted small">(this)</span>{% else %}<a href="{{ row.url }}">{{ row.name }}</a>{% endif %}</td><td><code>{{ row.auth }}</code></td><td><span class="pill {{ 'pill-green' if row.level == 'write' else 'pill-neutral' }}">{{ row.level }}</span></td></tr>{% endfor %}</tbody></table></div>
 {%- else -%}
 <p class="muted">Org-wide identity - it covers every repo under its org, so there is no per-repo list.</p>
 {%- endif %}
 {% macro grant_button() -%}
-{% if can_grant %}<button class="btn btn-outline" type="button" data-open="grantIdentity"><i class="bi bi-person-plus"></i>Grant identity</button>{% endif %}
+{% if can_grant %}<button class="btn btn-outline" type="button" data-open="grantIdentity"><i class="bi bi-person-plus" aria-hidden="true"></i>Grant identity</button>{% endif %}
 {%- endmacro %}
-<div class="d-section">
+{% call card("Change repo access", icon="bi-folder2") %}
 {%- if is_oidc -%}
 <form class="inline-form" method="post" action="/manage/accounts/add-repo">
   {{ hidden_ci(ns, name) }}
-  <input type="text" name="repo" placeholder="another repo name in {{ repo_org }}" required>
+  <input type="text" name="repo" placeholder="another repo name in {{ repo_org }}" aria-label="Repo name" required>
   <button class="btn" type="submit">Add repo</button>{{ grant_button() }}
 </form>
-<p class="muted small"><b>Add repo</b> lets this identity publish from another repo. <b>Grant identity</b> lets another
+<p class="muted small acc-note"><b>Add repo</b> lets this identity publish from another repo. <b>Grant identity</b> lets another
 existing identity use one of this identity's repos.</p>
 {%- else -%}
-<div class="inline-form">{{ grant_button() }}</div><p class="muted small"><code>{{ auth_strategy }}</code> uses one dedicated Keycloak client per repo, so this identity cannot cover a second repo. Switch it to github-oidc/forgejo-oidc under <b>Edit access</b>, or re-provision a separate identity for the other repo.</p>
+<div class="inline-form">{{ grant_button() }}</div><p class="muted small acc-note"><code>{{ auth_strategy }}</code> uses one dedicated Keycloak client per repo, so this identity cannot cover a second repo. Switch it to github-oidc/forgejo-oidc under <b>Configuration</b>, or re-provision a separate identity for the other repo.</p>
 {%- endif -%}
-</div>
+{% endcall %}
 {% if can_grant %}
-{% set grant_body %}
-{{ hidden_ci(ns, name) }}
-<div class="form-grid">
-  <label class="field" style="grid-column:1 / -1;">Identity<select name="target">{% for ci in grantable %}<option value="{{ ci.namespace }}|{{ ci.name }}">{{ ci.name }}</option>{% endfor %}</select></label>
-  <label class="field">Repo<select name="repo">{% for repo in current_repos %}<option value="{{ repo }}">{{ repo }}</option>{% endfor %}</select></label>
-  <label class="field">Access level<select name="accessLevel"><option value="write">write</option><option value="read">read</option></select></label>
-</div>
-<p class="muted small" style="margin-bottom:0;">Only github-oidc/forgejo-oidc identities can be granted a second repo.</p>
-{%- endset %}
 {% set grant_foot -%}
-<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn" type="submit">Grant access</button>
+<button class="btn" type="submit">Grant access</button><button class="btn btn-outline" type="button" data-close>Cancel</button>
 {%- endset %}
-{{ modal("grantIdentity", "Grant identity access", grant_body, grant_foot, action="/manage/accounts/grant-access") }}
+{% call flyout("grantIdentity", "Grant identity access", action="/manage/accounts/grant-access", foot=grant_foot) %}
+{{ hidden_ci(ns, name) }}
+<label class="field">Identity<select name="target">{% for ci in grantable %}<option value="{{ ci.namespace }}|{{ ci.name }}">{{ ci.name }}</option>{% endfor %}</select></label>
+<label class="field">Repo<select name="repo">{% for repo in current_repos %}<option value="{{ repo }}">{{ repo }}</option>{% endfor %}</select></label>
+<label class="field">Access level<select name="accessLevel"><option value="write">write</option><option value="read">read</option></select></label>
+<p class="muted small">Only github-oidc/forgejo-oidc identities can be granted a second repo.</p>
+{% endcall %}
 {% endif %}

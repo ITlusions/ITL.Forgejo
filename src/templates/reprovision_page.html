@@ -1,29 +1,41 @@
-<div class="page-head"><div><h1>Re-provision a repo manually</h1>
-<p class="muted" style="margin:6px 0 0;">For a repo that existed before the App was installed, or whose webhook
+{% from "_ui_macros.html" import title_bar, empty_state, dialog %}
+{{ title_bar("Re-provision", subtitle="Automation task", icon="bi-arrow-repeat",
+             crumbs=[("Home", "/manage"), ("Re-provision", None)]) }}
+<p class="muted small rp-note">For a repo that existed before the App was installed, or whose webhook
 was missed - applies the same default CIIntegration CR <code>/github-webhook</code> would have, skipping any
-repo that already has one.</p></div></div>
+repo that already has one.</p>
 {% if not repo_count -%}
-<div class="card"><p class="muted" style="margin:0;">No repos found via GitHub for any configured org - the App may not be installed yet (see <a href="/manage/overview">Overview</a>), or the lookup failed.</p></div>
+<div class="banner wait"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div>No repos found via GitHub for any configured org - the App may not be installed yet (see <a href="/manage/overview">Overview</a>), or the lookup failed.</div></div>
 {%- else -%}
-<form method="post" action="/manage/reprovision">
-<div class="picker">
-  <div class="picker-head"><span>Select repos to re-provision ({{ repo_count }})</span>
-    <label class="check small"><input type="checkbox" onclick="
-      var c = this.checked; this.closest('.picker').querySelectorAll('input[name=org_repo]').forEach(function (cb) { cb.checked = c; });
-    "> Select all</label></div>
-  <div class="picker-body">{% for group in groups %}<div class="picker-group">{{ group.org }}</div>{% for repo in group.repos %}<label class="picker-row"><input type="checkbox" name="org_repo" value="{{ group.org }}/{{ repo.name }}" data-exists="{{ '1' if repo.onboarded else '' }}">{{ repo.name }}{% if repo.onboarded %} <span class="muted small">&middot; onboarded</span>{% endif %}</label>{% endfor %}{% endfor %}</div>
+<form method="post" action="/manage/reprovision" class="rp-form">
+<div class="rp-bar">
+  <label class="check"><input type="checkbox" id="rpAll"> Select all ({{ repo_count }})</label>
+  <span class="muted small" id="rpCount" aria-live="polite">0 selected</span>
 </div>
-<button class="btn" type="button" style="margin-top:12px;" id="previewBtn">Re-provision selected</button>
+{% for group in groups %}<section class="card rp-group" aria-label="{{ group.org }}">
+  <h3>{{ group.org }} ({{ group.repos|length }})</h3>
+  <div class="rp-list">{% for repo in group.repos %}<label class="check rp-row"><input type="checkbox" name="org_repo" value="{{ group.org }}/{{ repo.name }}" data-exists="{{ '1' if repo.onboarded else '' }}"><span>{{ repo.name }}{% if repo.onboarded %} <span class="muted small">has integration</span>{% endif %}</span></label>{% endfor %}</div>
+</section>{% endfor %}
+<div class="actions"><button class="btn" type="button" id="previewBtn"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Re-provision selected</button></div>
 {% set preview_foot -%}
-<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn" type="submit" id="previewConfirm">Re-provision</button>
+<button class="btn btn-outline" type="button" data-close>Cancel</button><button class="btn" type="submit" id="previewConfirm">Re-provision</button>
 {%- endset -%}
-{{ modal("reprovisionPreview", "Re-provision preview", '<div id="previewBody"></div>'|safe, preview_foot) }}
+{% call dialog("reprovisionPreview", "Re-provision preview", foot=preview_foot) %}<div id="previewBody"></div>{% endcall %}
 </form>
 {% raw %}<script>
 (function () {
   var dlg = document.getElementById("reprovisionPreview");
+  var boxes = Array.from(document.querySelectorAll("input[name=org_repo]"));
+  var all = document.getElementById("rpAll"), count = document.getElementById("rpCount");
+  function update() {
+    var n = boxes.filter(function (cb) { return cb.checked; }).length;
+    count.textContent = n + " selected";
+    all.checked = n > 0 && n === boxes.length;
+  }
+  all.addEventListener("change", function () { boxes.forEach(function (cb) { cb.checked = all.checked; }); update(); });
+  boxes.forEach(function (cb) { cb.addEventListener("change", update); });
   document.getElementById("previewBtn").addEventListener("click", function () {
-    var picked = Array.from(document.querySelectorAll("input[name=org_repo]:checked"));
+    var picked = boxes.filter(function (cb) { return cb.checked; });
     var fresh = picked.filter(function (cb) { return !cb.dataset.exists; });
     var known = picked.filter(function (cb) { return cb.dataset.exists; });
     function rows(list, label, cls) {

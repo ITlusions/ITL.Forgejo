@@ -1,21 +1,27 @@
+{% from "_ui_macros.html" import title_bar, command_bar, empty_state, status_pill %}
 {% from "_macros_activity.html" import chip %}
-<div class="page-head"><h1>Recent reconciler activity</h1><div class="actions">{{ chip("", "All", total, want) }} {{ chip("failed", "Failed", counts["failed"], want) }} {{ chip("succeeded", "Succeeded", counts["succeeded"], want) }} {{ chip("running", "Running", counts["running"], want) }}</div></div>
-<form method="post" action="/manage/activity/delete">
-<div class="card" style="padding:0; max-width:980px;">
-<div style="display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);">
-  <label class="small" style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="runAll"> Select all</label>
-  <span class="muted small" id="runCount">0 selected</span><span style="flex:1"></span>
-  <button class="btn btn-outline btn-sm" type="submit" id="runRemove" disabled><i class="bi bi-trash3"></i>Remove selected</button>
-</div>
-<table class="data">
-  <thead><tr><th></th><th>Reconciler run</th><th>Outcome</th><th>Started</th><th>Duration</th><th></th></tr></thead>
-  <tbody>{% for r in rows %}<tr><td style="width:28px;">{% if r["outcome"] != "running" %}<input type="checkbox" name="name" value="{{ r["name"] }}" class="run-check" aria-label="Select {{ r["name"] }}">{% endif %}</td>
-<td><a href="/manage/activity/run?name={{ r["quoted"] }}"><code>{{ r["name"] }}</code></a></td><td>{{ r["outcome_pill"]|safe }}
-{% if r["reason"] %}<div class="muted small">{{ r["reason"] }}</div>{% endif %}</td>
+{{ title_bar("Activity log", subtitle="Recent runs of the reconciler", icon="bi-clock-history",
+             crumbs=[("Home", "/manage"), ("Activity log", None)]) }}
+{% call command_bar("Page actions") %}
+  <a class="cbtn" href="/manage/activity{{ '?outcome=' ~ (want|urlencode) if want else '' }}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
+  <span class="csep" aria-hidden="true"></span>
+  <button class="cbtn danger" type="submit" form="runForm" id="runRemove" disabled><i class="bi bi-trash3" aria-hidden="true"></i>Remove selected</button>
+  <span class="run-count" id="runCount" aria-live="polite">0 selected</span>
+{% endcall %}
+<div class="run-filters" role="group" aria-label="Filter by outcome">{{ chip("", "All", total, want) }} {{ chip("failed", "Failed", counts["failed"], want) }} {{ chip("succeeded", "Succeeded", counts["succeeded"], want) }} {{ chip("running", "Running", counts["running"], want) }}</div>
+<form method="post" action="/manage/activity/delete" id="runForm">
+{% if rows %}<div class="tbl-wrap">
+<table class="data run-table">
+  <thead><tr><th class="sel"><input type="checkbox" id="runAll" aria-label="Select all runs"></th><th>Reconciler run</th><th>Status</th><th>Started</th><th>Duration</th><th><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td class="sel">{% if r["outcome"] != "running" %}<input type="checkbox" name="name" value="{{ r["name"] }}" class="run-check" aria-label="Select {{ r["name"] }}">{% endif %}</td>
+<td class="run-name"><a href="/manage/activity/run?name={{ r["quoted"] }}"><code>{{ r["name"] }}</code></a></td>
+<td>{{ status_pill(r["status"]["label"], r["status"]["tone"], r["status"]["icon"]) }}{% if r["status"]["note"] %} <span class="run-note">{{ r["status"]["note"] }}</span>{% endif %}
+{% if r["reason"] %}<div class="run-note">{{ r["reason"] }}</div>{% endif %}</td>
 <td>{{ r["started"]|safe }}</td><td class="muted">{{ r["duration"] }}</td>
-<td style="text-align:right;"><a class="btn btn-outline btn-sm" href="/manage/activity/run?name={{ r["quoted"] }}">Details</a></td></tr>
-{% else %}<tr><td colspan="6" class="muted">No reconciler runs match.</td></tr>{% endfor %}</tbody>
-</table></div></form>
+<td class="act"><a class="btn btn-outline btn-sm" href="/manage/activity/run?name={{ r["quoted"] }}">Details</a></td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="card">{{ empty_state("No reconciler runs match.", icon="bi-clock-history") }}</div>{% endif %}
+</form>
 {% raw %}<script>
 (function () {
   var checks = Array.prototype.slice.call(document.querySelectorAll('.run-check'));
@@ -23,10 +29,11 @@
   function update() {
     var n = checks.filter(function (c) { return c.checked; }).length;
     count.textContent = n + ' selected'; btn.disabled = n === 0;
-    all.checked = n > 0 && n === checks.length;
+    if (all) all.checked = n > 0 && n === checks.length;
   }
-  all.addEventListener('change', function () { checks.forEach(function (c) { c.checked = all.checked; }); update(); });
+  if (all) all.addEventListener('change', function () { checks.forEach(function (c) { c.checked = all.checked; }); update(); });
   checks.forEach(function (c) { c.addEventListener('change', update); });
 })();
 </script>{% endraw %}
-<p class="muted small">The reconciler is a CronJob, so this shows only the runs the cluster still keeps under its Job history limits. Open a run for its log and failure details; tick runs and remove them once reviewed. Removing deletes the Job and its logs from the cluster; a running Job is never removed.</p>
+<div class="legend run-legend" aria-label="Status colours"><span>succeeded</span><span class="l-running">running</span><span class="l-slow">slow</span><span class="l-stalled">stalled</span><span class="l-failed">failed</span></div>
+<p class="muted small">Colours match the Dashboard: slow is over 1.5x the typical run, stalled is a run still going after 4x. The reconciler is a CronJob, so this shows only the runs the cluster still keeps under its Job history limits. Open a run for its log and failure details; tick runs and remove them once reviewed. Removing deletes the Job and its logs from the cluster; a running Job is never removed.</p>

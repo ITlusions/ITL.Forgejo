@@ -1,8 +1,12 @@
-<a class="back" href="/manage/activity"><i class="bi bi-arrow-left"></i> Activity</a>
-<div class="page-head"><div><h1><code>{{ name }}</code></h1></div><div class="actions">{% if run["outcome"] != "running" %}<form method="post" action="/manage/activity/delete" style="margin:0;"><input type="hidden" name="name" value="{{ name }}"><button class="btn btn-outline" type="submit"><i class="bi bi-trash3"></i>Remove this run</button></form>{% endif %}</div></div>
+{% from "_ui_macros.html" import title_bar %}
+{% call title_bar(name, subtitle="Reconciler run", icon="bi-clock-history",
+                  crumbs=[("Home", "/manage"), ("Activity log", "/manage/activity"), ("Run", None)]) %}
+  <a class="btn btn-outline" href="/manage/activity"><i class="bi bi-arrow-left" aria-hidden="true"></i>Activity</a>
+  {% if run["outcome"] != "running" %}<form method="post" action="/manage/activity/delete" class="inline-act"><input type="hidden" name="name" value="{{ name }}"><button class="btn btn-outline" type="submit"><i class="bi bi-trash3" aria-hidden="true"></i>Remove this run</button></form>{% endif %}
+{% endcall %}
 <div class="card"><dl class="ess" style="--cols:3;">{% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ value|safe }}</dd></div>{% endfor %}</dl></div>
-<div class="logpanel" style="margin-top:16px;">
-  <div class="logpanel-head"><span><i class="bi bi-terminal"></i> reconciler log</span><span class="small">last {{ tail_lines }} lines</span></div>
-  <div class="logpanel-body" style="max-height:60vh;overflow:auto;white-space:pre-wrap;">{% for line in log_lines %}<div>{{ line }}</div>{% else %}<div class="muted">No log output.</div>{% endfor %}</div>
+<div class="logpanel run-log">
+  <div class="logpanel-head"><span><i class="bi bi-terminal" aria-hidden="true"></i> reconciler log</span><span class="small">last {{ tail_lines }} lines</span></div>
+  <div class="logpanel-body">{% for line in log_lines %}<div>{{ line }}</div>{% else %}<div class="muted">No log output.</div>{% endfor %}</div>
 </div>
 <p class="muted small">Logs are read live from the Job's pod. Once the Job is removed, or the cluster prunes it, they're gone.</p>

@@ -1,23 +1,36 @@
 {% from "_macros_managers.html" import add_manager_script %}
-<div class="page-head"><h1>Managers ({{ managers|length }})</h1>
-  <div class="actions"><button class="btn" type="button" data-open="addManager"><i class="bi bi-person-plus"></i>Add manager</button></div></div>
-<div style="max-width:720px;">
-<p class="muted small" style="margin-top:0;">Who may open /setup and /manage. Checked against the identity the SSO
-gateway vouches for (email, or GitHub login). An entry can be a person or a whole GitHub team
-(<code>team:org/team-slug</code>) - team membership is checked live on GitHub.</p>
-<div class="card" style="padding:0;">
-<table class="data"><thead><tr><th>Identity</th><th></th></tr></thead><tbody>{% for m in managers %}<tr>
-  <td>{% if m.startswith(team_prefix) %}<i class="bi bi-people muted"></i> <code>{{ m }}</code>{% else %}<code>{{ m }}</code>{% endif %}{% if m == identity %} <span class="muted small">(you)</span>{% endif %}</td>
-  <td style="text-align:right;"><form method="post" action="/manage/managers/remove" style="margin:0;">
+{% from "_ui_macros.html" import title_bar, command_bar, flyout %}
+{{ title_bar("Managers (" ~ managers|length ~ ")", subtitle="Who may open /setup and /manage", icon="bi-people",
+             crumbs=[("Home", "/manage"), ("Managers", None)]) }}
+{% call command_bar("Page actions") %}
+  <button class="cbtn" type="button" data-open="addManager"><i class="bi bi-person-plus" aria-hidden="true"></i>Add manager</button>
+  <form method="post" action="/manage/managers/sync-owners"><button class="cbtn" type="submit"><i class="bi bi-github" aria-hidden="true"></i>Sync GitHub org owners</button></form>
+  <a class="cbtn" href="/manage/managers"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
+{% endcall %}
+<p class="muted small mgr-note">Checked against the identity the SSO gateway vouches for (email, or GitHub login).
+An entry can be a person or a whole GitHub team (<code>team:org/team-slug</code>) - team membership is checked live on GitHub.</p>
+<div class="tbl-wrap"><table class="data mgr-table">
+<thead><tr><th>Identity</th><th>Type</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>{% for m in managers %}<tr>
+  <td>{% if m.startswith(team_prefix) %}<i class="bi bi-people muted" aria-hidden="true"></i> <code>{{ m }}</code>{% else %}<code>{{ m }}</code>{% endif %}{% if m == identity %} <span class="muted small">(you)</span>{% endif %}</td>
+  <td>{{ "Team" if m.startswith(team_prefix) else "User" }}</td>
+  <td class="act"><form method="post" action="/manage/managers/remove">
     <input type="hidden" name="identity" value="{{ m }}">
-    <button class="btn btn-ghost btn-sm" type="submit" {% if managers|length <= 1 %}disabled title='at least one manager must remain'{% endif %}>Remove</button>
+    <button class="btn btn-outline btn-sm" type="submit" {% if managers|length <= 1 %}disabled title='at least one manager must remain'{% endif %}><i class="bi bi-person-dash" aria-hidden="true"></i>Remove</button>
   </form></td>
-</tr>{% endfor %}</tbody></table>
+</tr>{% endfor %}</tbody></table></div>
+<p class="muted small">Sync GitHub org owners adds every org owner across {{ orgs }} - it needs the App's members:read permission.</p>
+{% set add_foot %}<button class="btn" type="submit">Add manager</button><button class="btn btn-outline" type="button" data-close>Cancel</button>{% endset %}
+{% call flyout("addManager", "Add manager", action="/manage/managers/add", foot=add_foot) %}
+<div class="segmented" role="radiogroup" aria-label="Kind of manager">
+  <label><input type="radio" name="is_team" value="" checked> User</label>
+  <label><input type="radio" name="is_team" value="1"> Team</label>
 </div>
-<form method="post" action="/manage/managers/sync-owners" style="margin-top:12px;">
-  <button class="btn btn-ghost" type="submit">Sync GitHub org owners now &rarr;</button>
-  <span class="muted small">Adds every org owner across {{ orgs }} - needs the App's members:read permission.</span>
-</form>
-</div>
-{{ modal|safe }}
+<label class="field"><span id="mgrHint">Search GitHub members, or type an email address</span>
+  <div class="ac-wrap">
+    <input type="text" name="identity" id="mgrInput" required autocomplete="off" placeholder="Start typing a name">
+    <div class="ac-list" id="mgrList" hidden></div>
+  </div></label>
+<p class="muted small mgr-picked" id="mgrPicked"></p>
+{% endcall %}
 {{ add_manager_script(managers_json) }}

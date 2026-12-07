@@ -6,8 +6,47 @@ charts/itl-forgejo/charts/*.tgz
 
 # Python
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 .coverage
+.coverage.*
 coverage.xml
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local configuration and secrets: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Browser automation output (screenshots, snapshots)
+.playwright-mcp/
+
+# Editors and operating system
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Scratch and logs
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej

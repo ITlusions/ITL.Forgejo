@@ -1,1 +1,3 @@
-<div class="page-head"><h1>Package</h1></div><div class="card"><p style="margin:0;">That package isn't in the latest scan. <a href="/manage/packages">Back to packages</a></p></div>
+{% from "_ui_macros.html" import title_bar, empty_state %}
+{{ title_bar("Package", icon="bi-box-seam", crumbs=[("Home", "/manage"), ("Packages", "/manage/packages"), ("Package", None)]) }}
+<div class="card">{% call empty_state("Package not found", "That package isn't in the latest scan.", icon="bi-box-seam") %}<a class="btn btn-outline" href="/manage/packages">Back to packages</a>{% endcall %}</div>

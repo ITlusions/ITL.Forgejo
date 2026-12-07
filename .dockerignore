@@ -9,3 +9,9 @@ tests
 **/*.pyc
 requirements-dev.txt
 README.md
+**/.ruff_cache
+**/.pytest_cache
+.venv
+venv
+.playwright-mcp
+*.log

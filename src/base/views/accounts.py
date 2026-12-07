@@ -13,9 +13,9 @@ from base.views.manage_common import HELPERS, query_params, render
 
 ACCOUNT_TABS = [
     ("overview", "Overview", "bi-info-circle"),
-    ("edit", "Edit access", "bi-pencil-square"),
-    ("repo", "Repo access", "bi-folder2"),
-    ("diagnose", "Diagnose and test", "bi-activity"),
+    ("edit", "Configuration", "bi-pencil-square"),
+    ("repo", "Repositories", "bi-folder2"),
+    ("diagnose", "Diagnose", "bi-activity"),
 ]
 OIDC_STRATEGIES = ("github-oidc", "forgejo-oidc")
 EDITABLE_STRATEGIES = ["client-secret", "signed-jwt", "github-oidc", "forgejo-oidc"]
@@ -250,7 +250,8 @@ def render_account(identity: str, ns: str, name: str, tab: str = "overview", fla
         repo_label=_repo_label_of(spec),
         provider_icon={"github": "bi-github", "gitlab": "bi-gitlab"}.get(provider, "bi-git"),
         open_repo_url=_open_repo_url(spec),
-        tabs=[{"key": key, "label": label, "icon": icon, "active": key == tab} for key, label, icon in ACCOUNT_TABS],
+        active_tab=tab,
+        tabs=[(key, label, HELPERS["account_url"](ns, name, key), icon) for key, label, icon in ACCOUNT_TABS],
         pending_delete=pending_delete,
         deleted_by=annotations.get(DELETE_REQUESTED_BY_ANNOTATION, "?"),
         deleted_ago=layout._ago(annotations.get(DELETE_REQUESTED_AT_ANNOTATION, "")),
@@ -259,7 +260,7 @@ def render_account(identity: str, ns: str, name: str, tab: str = "overview", fla
         spec=spec, status=status,
         **_tab_context(tab, ns, name, spec, status, current_repos),
     )
-    return respond(200, layout._app_page(name, "integrations", identity, content, flash=flash),
+    return respond(200, layout._app_page(name, "integrations", identity, content, flash=flash, areas=("account",)),
                    content_type="text/html")
 
 

@@ -6,6 +6,7 @@ bp = Blueprint("public", __name__)
 
 bp.add_url_rule("/healthz", view_func=public.healthz)
 bp.add_url_rule("/version", view_func=public.version)
+bp.add_url_rule("/metrics", view_func=public.metrics_page)
 bp.add_url_rule("/favicon.png", view_func=public.favicon)
 bp.add_url_rule("/favicon.ico", endpoint="favicon_ico", view_func=public.favicon)
 bp.add_url_rule("/", view_func=public.root)
