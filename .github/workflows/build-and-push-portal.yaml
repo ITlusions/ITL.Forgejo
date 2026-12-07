@@ -3,7 +3,8 @@ name: CI Portal
 # GitFlow, same as the Helm and Python package pipelines (see the BrainCell API on-push.yml):
 #   feature/**, PRs  -> lint, test, build the image (no push)
 #   develop push     -> same, plus push a dev tag, e.g. 0.1.2-develop.7-abc1234
-#   main push        -> push 0.1.3, auto-tag v0.1.3, retag the image to v0.1.3, GitHub release
+#   main push        -> push 0.1.3, tag and release ci-portal/v0.1.3, retag the image to v0.1.3 (an image tag cannot
+#                       contain a slash, so the image keeps the plain v0.1.3), GitHub release
 # Everything is a shared workflow from ITlusions/ITL.Github; the registry login is GitHub OIDC.
 # FORGEJO_OIDC_AUDIENCE (repository variable) is the itl-forgejo-ci CIIntegration's write audience. Not a secret.
 on:
@@ -25,13 +26,14 @@ permissions:
 
 jobs:
   detect-version:
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-detect-version.yml@v0.2.43
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-detect-version.yml@v0.2.45
     with:
       dockerfile: Dockerfile
+      tag-prefix: ci-portal/v  # this repo releases more than the portal (the chart), so tags are per component
 
   ci:
     needs: detect-version
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-ci-docker.yml@v0.2.43
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-ci-docker.yml@v0.2.45
     with:
       image-name: git.itlusions.com/itlusions/ci-portal
       ref: ${{ github.sha }}
@@ -46,23 +48,24 @@ jobs:
   auto-tag:
     needs: ci
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-auto-tag.yml@v0.2.43
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-auto-tag.yml@v0.2.45
     with:
       dockerfile: Dockerfile
+      tag-prefix: ci-portal/v
 
   docker:
     needs: [ci, auto-tag]
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-docker-retag.yml@v0.2.43
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-docker-retag.yml@v0.2.45
     with:
       source-image: ${{ needs.ci.outputs.image-tag }}
       target-image: git.itlusions.com/itlusions/ci-portal
-      target-tag: ${{ needs.auto-tag.outputs.tag }}
+      target-tag: v${{ needs.auto-tag.outputs.version }}  # plain: image tags cannot contain a slash
       registry: git.itlusions.com
       forgejo-oidc-audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
 
   release:
     needs: [docker, auto-tag]
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-release-gh.yml@v0.2.43
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-release-gh.yml@v0.2.45
     with:
       tag: ${{ needs.auto-tag.outputs.tag }}
       generate-release-notes: true

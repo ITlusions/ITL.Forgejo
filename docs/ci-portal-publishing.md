@@ -18,7 +18,7 @@ is defined in this repo.
 |---|---|
 | `feature/**`, `release/**`, `hotfix/**`, pull requests | lint, test, build the image, no push |
 | `develop` push | same, then push a dev tag such as `0.1.2-develop.7-abc1234` |
-| `main` push | push `0.1.3`, auto-tag `v0.1.3`, retag the image to `v0.1.3`, create the GitHub release |
+| `main` push | push `0.1.3`, tag and release `ci-portal/v0.1.3`, retag the image to `v0.1.3`, create the GitHub release |
 
 Used from ITL.Github: `_managed-detect-version`, `_managed-ci-docker` (now also installs a plain
 `requirements.txt` app, and pushes to Forgejo with GitHub OIDC when `forgejo-oidc-audience` is set),
