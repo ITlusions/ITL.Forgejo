@@ -46,8 +46,13 @@ spec:
                 - "-c"
                 - |
                   set -eu
-                  curl -sL "https://github.com/cli/cli/releases/download/v2.63.0/gh_2.63.0_linux_amd64.tar.gz" \
-                    | tar xz -C /tmp
+                  # Retries: the first DNS lookups right after the pod starts sometimes fail ("Could not resolve host"). A silent
+                  # curl piped into tar turned that into "tar: invalid magic" and failed the whole run. -f/-S keep real errors
+                  # visible, and the checksum (from the release's gh_2.63.0_checksums.txt) makes sure the binary is the pinned one.
+                  curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 120 -o /tmp/gh.tgz \
+                    "https://github.com/cli/cli/releases/download/v2.63.0/gh_2.63.0_linux_amd64.tar.gz"
+                  echo "a3a8df5164693e81acf9000b63a2da1a8aca25e4d2c640c466bcedf22c83d5fb  /tmp/gh.tgz" | sha256sum -c -
+                  tar xzf /tmp/gh.tgz -C /tmp
                   cp /tmp/gh_2.63.0_linux_amd64/bin/gh /shared/gh
                   chmod +x /shared/gh
               volumeMounts:
