@@ -1,0 +1,11 @@
+{% from "_ui_macros.html" import card, empty_state %}
+{% if not available -%}
+<div class="card">{{ empty_state("No access-failure data", "The registry access-failure source is not available, so nothing can be shown for this integration. This is not a statement that nothing failed." ~ (" " ~ unavailable_reason if unavailable_reason else ""), icon="bi-shield-exclamation") }}</div>
+{%- elif not failures -%}
+<div class="card">{{ empty_state("No access failures", "No rejected registry request for this integration in the last " ~ hours ~ " hours.", icon="bi-shield-check") }}</div>
+{%- else -%}
+<div class="tbl-wrap"><table class="data acc-fail">
+<thead><tr><th scope="col">When</th><th scope="col">Operation</th><th scope="col">Run</th><th scope="col">Error</th></tr></thead>
+<tbody>{% for f in failures %}<tr><td>{{ f.when }}</td><td data-label="Operation"><code>{{ f.operation }}</code></td><td data-label="Run">{{ f.run or "—" }}</td><td data-label="Error">{{ f.error }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="muted small acc-note">Rejected registry requests of the last {{ hours }} hours that the access-failure log attributes to this integration.</p>
+{%- endif %}

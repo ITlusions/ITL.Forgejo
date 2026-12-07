@@ -35,6 +35,7 @@ class KubeClient:
         self._core = client.CoreV1Api(self._api)
         self._batch = client.BatchV1Api(self._api)
         self._custom = client.CustomObjectsApi(self._api)
+        self._apps = client.AppsV1Api(self._api)
 
     # -- custom objects (CIIntegration) --------------------------------------------------
 
@@ -166,6 +167,28 @@ class KubeClient:
     def pod_log_tail(self, namespace, pod, container=None, tail_lines=500) -> str:
         return self._core.read_namespaced_pod_log(
             pod, namespace, container=container or None, tail_lines=tail_lines)
+
+    def delete_pod(self, namespace, name) -> bool:
+        """True if the pod was deleted, False if it was already gone. A controller recreates it."""
+        try:
+            self._core.delete_namespaced_pod(name, namespace)
+            return True
+        except ApiException as e:
+            if e.status == 404:
+                return False
+            raise
+
+    # -- deployments (read, and scale only) ------------------------------------------------
+
+    def list_deployments(self, namespace, label_selector=None) -> list:
+        items = _raw(self._apps.list_namespaced_deployment(
+            namespace, label_selector=label_selector, _preload_content=False)).get("items", [])
+        return sorted(items, key=_creation_key)
+
+    def scale_deployment(self, namespace, name, replicas: int) -> None:
+        """Merge-patch the scale subresource: needs `patch` on `deployments/scale`, nothing broader."""
+        self._apps.patch_namespaced_deployment_scale(
+            name, namespace, {"spec": {"replicas": int(replicas)}}, _content_type="application/merge-patch+json")
 
 
 _instance = None

@@ -2,10 +2,10 @@
 (function () {
   var input = document.getElementById("mgrInput"), list = document.getElementById("mgrList"),
       hint = document.getElementById("mgrHint"), picked = document.getElementById("mgrPicked");
-  var radios = document.querySelectorAll("#addManager input[name=is_team]");
+  var teamBox = document.getElementById("mgrTeam");
 {% endraw %}  var managers = {{ managers_json|safe }};
 {% raw %}  var dir = null, shown = [], sel = 0;
-  function kind() { return document.querySelector("#addManager input[name=is_team]:checked").value ? "team" : "user"; }
+  function kind() { return teamBox.checked ? "team" : "user"; }
   function esc(t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
   function isManager(it) { return managers.indexOf(it.kind === "team" ? ("team:" + it.value).toLowerCase() : it.value) !== -1; }
   function render() {
@@ -46,10 +46,10 @@
     var row = e.target.closest(".ac-item"); if (row) { e.preventDefault(); pick(+row.dataset.i); }
   });
   input.addEventListener("blur", function () { setTimeout(function () { list.hidden = true; }, 150); });
-  radios.forEach(function (r) { r.addEventListener("change", function () {
-    hint.textContent = kind() === "team" ? "Search GitHub teams" : "Search GitHub members, or type an email address";
+  teamBox.addEventListener("change", function () {
+    hint.textContent = kind() === "team" ? "Search GitHub teams (org/team)" : "Email, GitHub login or org/team";
     input.value = ""; picked.textContent = ""; input.focus();
-  }); });
+  });
   if (location.hash === "#add") document.getElementById("addManager").showModal();
 })();
 </script>{% endraw %}{% endmacro %}

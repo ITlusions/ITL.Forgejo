@@ -1,0 +1,31 @@
+{% from "_ui_macros.html" import empty_state, flyout %}
+{% if not snap.pools %}
+<div class="card">{% call empty_state("No runner pools", "No Deployment exists in " ~ namespace ~ ". Pools are created by the Helm chart (values actionsRunner).", icon="bi-boxes") %}<a class="btn" href="/manage/runners/new">New pool</a>{% endcall %}</div>
+{% else %}
+<div class="tbl-wrap"><table class="data">
+<thead><tr><th>Pool</th><th>Platform</th><th>Scope</th><th>Labels</th><th>Replicas</th><th>Capacity</th><th>Queue</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>{% for p in snap.pools %}<tr>
+  <td><code>{{ p.name }}</code></td>
+  <td><span class="chip run-forgejo">Forgejo</span></td>
+  <td>{{ p.scope }}</td>
+  <td>{% for l in p.labels %}<span class="chip">{{ l }}</span> {% else %}<span class="muted">unknown</span>{% endfor %}</td>
+  <td>{{ p.ready }} of {{ p.desired }} ready{% if p.desired >= p.max_replicas %} <span class="pill pill-amber">at limit</span>{% endif %}</td>
+  <td>{% if p.capacity %}{{ p.capacity }} job(s) per pod{% else %}<span class="muted">unknown</span>{% endif %}</td>
+  <td>{% if p.queue is none %}<span class="muted" title="Needs Forgejo admin read">n/a</span>{% else %}{{ p.queue }}{% endif %}</td>
+  <td class="act"><button class="btn btn-outline btn-sm" type="button" data-open="scale-{{ p.name }}"><i class="bi bi-arrows-expand" aria-hidden="true"></i>Scale</button></td>
+</tr>{% endfor %}</tbody></table></div>
+<p class="muted small run-note">Dashed chip = Forgejo runner Deployment. There is no autoscaler, so a pool has one replica count,
+not a min and max; the limit of {{ max_replicas }} is the portal's own safety bound for the Scale action. Pause is not
+offered: scaling to 0 does the same and is reversible. A <code>helm upgrade</code> resets replicas to the chart value
+<code>actionsRunner.replicas</code>; change that value to make a scale permanent.</p>
+{% for p in snap.pools %}
+  {% set scale_foot %}<button class="btn" type="submit">Apply</button><button class="btn btn-outline" type="button" data-close>Cancel</button>{% endset %}
+  {% call flyout("scale-" ~ p.name, "Scale " ~ p.name, action="/manage/runners/scale", foot=scale_foot) %}
+    <input type="hidden" name="pool" value="{{ p.name }}">
+    <label class="field">Replicas
+      <input type="number" name="replicas" min="0" max="{{ p.max_replicas }}" value="{{ p.desired }}" required>
+      <span class="hint">0 to {{ p.max_replicas }}. Replicas now: {{ p.desired }} ({{ p.ready }} ready).</span></label>
+    <p class="muted small">Pods removed by scaling down interrupt any job they are running. The change is audited.</p>
+  {% endcall %}
+{% endfor %}
+{% endif %}

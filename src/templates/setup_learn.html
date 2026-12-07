@@ -1,38 +1,30 @@
-{% from "_ui_macros.html" import title_bar %}
+{% from "_ui_macros.html" import title_bar, stepper %}
 {{ title_bar("Set up GitHub App", subtitle="GitHub App · " ~ owner_org, icon="bi-github", crumbs=[("Home", "/manage"), ("Set up", None)]) }}
-{{ wizard|safe }}
+{{ stepper(steps, 1) }}
 <div class="wbody">
 <div class="card">
-<h2>Zero-touch CI onboarding for {{ owner_org }}</h2>
-<p>This wizard creates one GitHub App that watches for new repositories in
-<b>{{ owner_org }}</b> and automatically wires up their CI access - no static tokens, no manual
-onboarding per repo.</p>
-<h3>What it sets up</h3>
+<h2>What gets created</h2>
 <ul class="docs-list">
-<li><b>OIDC Trusted Publishing and Consuming</b> - a repo's CI workflow exchanges its own
-short-lived GitHub Actions OIDC token for credentials on the fly. Zero Trust: no
-npm/PyPI/Docker secret sitting in the repo to leak or rotate.</li>
-<li>A GitHub App with exactly one permission (<code>metadata: read</code>) and one webhook
-event (<code>repository</code>) - just enough to notice a new repo, nothing more. It never
-calls the GitHub API with write access; provisioning happens through this cluster's own RBAC.</li>
-<li>A <code>CIIntegration</code> custom resource per new repo, applied automatically the
-moment the webhook fires - that's what actually grants the write + read CI access.</li>
+<li>One GitHub App owned by <b>{{ owner_org }}</b>, with one webhook event (<code>repository</code>) so it notices
+every new repository.</li>
+<li>A webhook to this receiver. It creates a <code>CIIntegration</code> custom resource per new repository, and the
+reconciler turns that into OIDC trusted publishing plus per-repo registry access: no static tokens, no manual onboarding.</li>
+<li>No write access on GitHub. The App only reads; provisioning happens through this cluster's own RBAC.</li>
 </ul>
-<h3>How this wizard works</h3>
-<ol class="docs-list">
-<li><b>Create</b> - review GitHub's own confirmation page and click "Create GitHub App".
-Credentials come straight back here, nothing to copy-paste.</li>
-<li><b>Install</b> - pick which org(s) in <code>allowedOrgs</code> to install it on. A
-separate, deliberate consent step GitHub has no API to automate - this wizard gets you
-straight to the right page per org instead of leaving you to find it.</li>
-</ol>
 <h3>Permissions requested</h3>
 <p class="chips">{% for key, value in permissions %}<span class="perm">{{ key }}: {{ value }}</span>{% endfor %}</p>
-<p class="muted small">Reference: <code>docs/7-ci-portal/7.1-overview.md</code>
-in this chart has the full manifest-flow and RBAC details, for anyone changing this later.</p>
+<h3>How this wizard works</h3>
+<ol class="docs-list">
+<li><b>Create</b> - review GitHub's own confirmation page and click "Create GitHub App". Credentials come straight
+back here, nothing to copy-paste. Already have an App? Import its credentials instead.</li>
+<li><b>Install</b> - pick which org(s) in <code>allowedOrgs</code> to install it on. GitHub has no API for that consent
+step, so this wizard takes you to the right page per org.</li>
+</ol>
+<p class="muted small">Reference: <code>docs/7-ci-portal/7.1-overview.md</code> in this chart has the full manifest-flow and
+RBAC details, for anyone changing this later.</p>
 </div>
 <div class="wbar">
   <a class="btn" href="/setup?step=create">Next: Create &rsaquo;</a>
-  <a class="btn btn-outline" href="/">Back</a>
+  <a class="btn btn-outline" href="/manage">Cancel</a>
 </div>
 </div>

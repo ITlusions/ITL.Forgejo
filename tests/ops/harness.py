@@ -26,7 +26,7 @@ class World:
         self.data = {
             "runs": [], "run_details": {}, "audit": [], "managers": [IDENTITY], "deliveries": [], "credentials": {},
             "owners": [], "directory": [], "cis": [], "app_configured": True, "redeliver_error": None,
-            "delete_result": None,
+            "delete_result": None, "schedule": None,
         }
         self.data.update(data)
         d = self.data
@@ -47,6 +47,7 @@ class World:
             "github_app_configured": lambda: d["app_configured"],
             "app_installed_on": lambda org: True,
             "resolve_org_ids": lambda orgs: {},
+            "read_reconcile_schedule": lambda: d["schedule"],
         }
 
     def _delete_runs(self, names):
@@ -71,9 +72,13 @@ def world(monkeypatch):
     import base.services.credentials
     import base.services.github
     import base.services.managers
+    import base.services.reconcile_schedule
     import base.services.runs
+    import base.views.managers
 
     monkeypatch.setattr(base.layout, "datetime", FrozenDatetime)
+    # The "GitHub owner" lookup is cached for a minute; every test starts with an empty cache.
+    base.views.managers.forget_org_owners()
 
     def make(**data):
         new = World(**data)
@@ -90,6 +95,7 @@ def world(monkeypatch):
             "list_ciintegrations": [base.services.ciintegrations],
             "github_app_configured": [base.layout], "app_installed_on": [base.layout],
             "resolve_org_ids": [base.layout],
+            "read_reconcile_schedule": [base.services.reconcile_schedule],
         }
         for name, modules in targets.items():
             for module in modules:

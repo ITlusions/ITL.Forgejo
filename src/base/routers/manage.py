@@ -61,3 +61,18 @@ def post_account_delete():
 @bp.post("/manage/accounts/grant-access")
 def post_account_grant_access():
     return accounts.handle_account_grant_access()
+
+
+@bp.get("/manage/integrations/reprovision-repos")
+def manage_integrations_reprovision_repos():
+    return integrations.reprovision_repos()
+
+
+@bp.post("/manage/accounts/delete-many")
+def post_accounts_delete_many():
+    return accounts.handle_accounts_delete_many()
+
+
+@bp.post("/manage/accounts/remove-access")
+def post_account_remove_access():
+    return accounts.handle_account_remove_access()

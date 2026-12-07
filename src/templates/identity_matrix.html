@@ -1,0 +1,11 @@
+{% include "identity_head.html" %}
+<div class="tbl-wrap">
+<table class="data id-matrix">
+  <thead><tr><th scope="col">Repository</th>{% for c in matrix.columns %}<th scope="col">Forgejo / {{ c }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in matrix.rows %}<tr>
+    <th scope="row">{{ row.repo }}{% if row.wildcard %} <span class="pill pill-amber">wildcard</span>{% endif %}</th>
+    {% for c in matrix.columns %}{% set cell = row.cells.get(c) %}<td data-label="{{ c }}">{% if cell %}{% for hit in cell %}<a class="id-cell {{ hit.access }}" href="/manage/identity?binding={{ hit.binding }}" title="{{ hit.binding }}"><i class="bi bi-key" aria-hidden="true"></i>{{ hit.access }}{% if row.wildcard %} (wildcard){% endif %}</a> {% endfor %}{% else %}<span class="muted">none</span>{% endif %}</td>{% endfor %}
+  </tr>{% else %}<tr><td class="muted">{% if error %}Unreadable, see above.{% else %}No bindings, so no access to show.{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+<p class="muted small">A projection of the real bindings: each cell is a Forgejo team the binding's bot joins, with the access level the reconciler gives it. Select a cell to open that binding. Empty cells mean no access through a binding. Kubernetes and OpenBao columns do not exist because those targets are not implemented.</p>

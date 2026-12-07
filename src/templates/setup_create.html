@@ -1,12 +1,11 @@
-{% from "_ui_macros.html" import title_bar %}
+{% from "_ui_macros.html" import title_bar, stepper, status_pill %}
 {{ title_bar("Create the " ~ manifest_name ~ " GitHub App", subtitle="GitHub App · " ~ owner_org, icon="bi-github", crumbs=[("Home", "/manage"), ("Set up", "/setup"), ("Create", None)]) }}
-{{ wizard|safe }}
+{{ stepper(steps, 2) }}
 <div class="wbody">
 <div class="card">
 <h2>Create on GitHub</h2>
 <p>This creates a new GitHub App owned by the <b>{{ owner_org }}</b> org, with the webhook and
-permissions already filled in from this chart's own configuration - name, webhook URL, the
-single <code>metadata: read</code> permission, and the <code>repository</code> event. Review
+permissions already filled in from this chart's own configuration. Review
 on GitHub's own confirmation page next, then click "Create GitHub App" there. GitHub redirects
 back here afterward and this flow finishes automatically - nothing to copy-paste.</p>
 <p class="note-box">
@@ -30,22 +29,34 @@ icon.</p>
   <summary>Already have an App? Import its credentials</summary>
   <p class="muted small">For when someone else already created the App
   (another operator, a secrets pipeline, or you creating it directly on github.com yourself)
-  and you just need to hand its credentials to this cluster - no browser click-through, no
-  GitHub login needed here at all. Paste the six values GitHub gave at creation time.</p>
+  and you just need to hand its credentials to this cluster. No GitHub login is needed here.
+  The portal looks the installation up itself, so there is no Installation ID to enter.</p>
+  <div class="keybox" id="keyFileBox">
+    <h3>Private key: file on the pod (default)</h3>
+    <p class="small">Copy the App's <code>.pem</code> file to <code>{{ key_file }}</code> in the portal pod
+    (for example with <code>kubectl cp</code>). The portal reads it from there, so the key is never shown here and never
+    passes through your browser. It is removed from the pod once it is stored in the cluster.</p>
+    <p class="small">{% if key_file_found %}{{ status_pill("Key file found", "green", "bi-check-circle-fill") }} a usable private key is waiting at that path.
+    {%- else %}{{ status_pill("No key file yet", "neutral") }} nothing usable at that path right now. Reload this page after copying it.{% endif %}</p>
+  </div>
   <form method="post" action="/setup/import">
     <div class="fgrid">
       <div class="field"><label for="imp-app-id">App ID</label><input id="imp-app-id" type="text" name="app_id" placeholder="App ID" required></div>
       <div class="field"><label for="imp-client-id">Client ID</label><input id="imp-client-id" type="text" name="client_id" placeholder="Client ID" required></div>
-      <div class="field"><label for="imp-client-secret">Client secret</label><input id="imp-client-secret" type="text" name="client_secret" placeholder="Client secret" required></div>
-      <div class="field"><label for="imp-webhook-secret">Webhook secret</label><input id="imp-webhook-secret" type="text" name="webhook_secret" placeholder="Webhook secret" required></div>
+      <div class="field"><label for="imp-client-secret">Client secret</label><input id="imp-client-secret" type="text" name="client_secret" placeholder="Client secret" required autocomplete="off"></div>
+      <div class="field"><label for="imp-webhook-secret">Webhook secret</label><input id="imp-webhook-secret" type="text" name="webhook_secret" placeholder="Webhook secret" required autocomplete="off"></div>
       <div class="field wide"><label for="imp-slug">App slug</label><input id="imp-slug" type="text" name="slug" placeholder="App slug (from its github.com/apps/&lt;slug&gt; URL)" required></div>
-      <div class="field wide">
-        <label for="pemFile">Private key</label>
-        <input type="file" accept=".pem,.key,.txt" id="pemFile">
-        <span class="muted small">Drop the private key .pem file here, or paste its text directly below.</span>
-        <textarea name="pem" id="pemText" placeholder="-----BEGIN RSA PRIVATE KEY-----..." required rows="6" aria-label="Private key text"></textarea>
-      </div>
     </div>
+    <details class="fallback">
+      <summary>Fallback: paste the private key in the browser</summary>
+      <p class="note-box small"><b>Less safe.</b> The key then travels through your browser and the proxy in front of the
+      portal. Use the pod file above whenever you can; leave this empty to use it.</p>
+      <div class="field wide">
+        <label for="pemFile">Private key file</label>
+        <input type="file" accept=".pem,.key,.txt" id="pemFile">
+        <textarea name="pem" id="pemText" placeholder="-----BEGIN RSA PRIVATE KEY-----..." rows="6" aria-label="Private key text" autocomplete="off"></textarea>
+      </div>
+    </details>
     <script>
       document.getElementById("pemFile").addEventListener("change", function (e) {
         var file = e.target.files[0];
@@ -55,11 +66,12 @@ icon.</p>
         reader.readAsText(file);
       });
     </script>
-    <button class="btn" type="submit">Import credentials</button>
+    <button class="btn" type="submit">Import credentials, next: Install &rsaquo;</button>
   </form>
 </details>
 
 <div class="wbar">
   <a class="btn btn-outline" href="/setup">&lsaquo; Previous</a>
+  <a class="btn btn-outline" href="/manage">Cancel</a>
 </div>
 </div>

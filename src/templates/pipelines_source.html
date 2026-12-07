@@ -1,0 +1,14 @@
+{% from "_macros_packages.html" import fact %}
+<a class="back" href="/manage/pipelines"><i class="bi bi-arrow-left"></i> Pipelines</a>
+<div class="page-head"><div><h1>{{ slug }} <span class="pill">{{ 'central source' if central else 'external source' }}</span></h1></div>
+  <div class="actions"><a class="btn btn-outline" href="https://github.com/{{ slug }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i>Open repo</a></div></div>
+<div class="card"><dl class="ess" style="--cols:4;">
+{% call fact('Latest version') %}{% if info.latest %}<code>{{ info.latest }}</code>{% else %}<span class="muted">no version tag</span>{% endif %}{% endcall %}
+{% call fact('Consumers') %}{{ info.consumers|map(attribute='repo')|unique|list|length }} repos{% endcall %}
+{% if central %}{% call fact('Reusable workflows') %}{{ info.reusable|length }}{% endcall %}{% call fact('Actions') %}{{ info.actions|length }}{% endcall %}{% endif %}
+</dl></div>
+{% if central and (info.reusable or info.actions) %}<div class="card" style="margin-top:16px;"><h2 style="font-size:1.05rem;">Contents</h2>
+<ul style="margin:8px 0 0;padding-left:18px;">{% for p in info.reusable %}<li><code>{{ p }}</code> <span class="muted small">reusable workflow</span></li>{% endfor %}{% for p in info.actions %}<li><code>{{ p }}</code> <span class="muted small">action</span></li>{% endfor %}</ul></div>{% endif %}
+<div class="card" style="margin-top:16px;padding:0;"><table class="data"><thead><tr><th>Consumer</th><th>Workflow</th><th>Uses</th><th>Ref</th><th>Status</th></tr></thead><tbody>
+{% for c in info.consumers %}<tr><td><a href="/manage/pipelines/repo?name={{ quote(c.repo) }}">{{ c.repo }}</a></td><td><code>{{ c.workflow }}</code></td><td>{% if c.path %}<code>{{ c.path }}</code>{% else %}—{% endif %}</td><td><code>{{ c.ref[:14] }}</code></td><td><span class="pill {{ pill[c.status] }}">{{ c.status }}</span></td></tr>
+{% else %}<tr><td colspan="5" class="muted">No repository calls this source yet.</td></tr>{% endfor %}</tbody></table></div>

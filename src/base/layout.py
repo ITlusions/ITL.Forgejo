@@ -129,16 +129,23 @@ _NAV_GROUPS = [
     ("", [
         ("dashboard", "/manage", "Dashboard", "bi-grid-1x2"),
         ("overview", "/manage/overview", "Overview", "bi-speedometer2"),
-        ("activity", "/manage/activity", "Activity", "bi-clock-history"),
-        ("managers", "/manage/managers", "Managers", "bi-people"),
+        ("activity", "/manage/activity", "Activity log", "bi-clock-history"),
+        ("managers", "/manage/managers", "Access control (IAM)", "bi-people"),
+        ("diagnose", "/manage/diagnose", "Diagnose and solve problems", "bi-heart-pulse"),
     ]),
     ("Settings", [
         ("integrations", "/manage/integrations", "Integrations", "bi-diagram-3"),
+        ("runners", "/manage/runners", "Runners", "bi-cpu"),
+        ("identity", "/manage/identity", "Identity", "bi-person-badge"),
+        ("pipelines", "/manage/pipelines", "Pipelines", "bi-diagram-2"),
         ("packages", "/manage/packages", "Packages", "bi-box-seam"),
         ("configuration", "/manage/configuration", "Configuration", "bi-sliders"),
+        ("github_app", "/manage/github-app", "GitHub App", "bi-github"),
+        ("forgejo", "/manage/forgejo", "Forgejo", "bi-git"),
     ]),
     ("Monitoring", [
         ("webhooks", "/manage/webhooks", "Webhook deliveries", "bi-broadcast"),
+        ("access_failures", "/manage/access-failures", "Access failures", "bi-shield-exclamation"),
         ("audit", "/manage/audit", "Audit log", "bi-journal-text"),
     ]),
     ("Automation", [
@@ -147,23 +154,39 @@ _NAV_GROUPS = [
 ]
 _NAV = [item for _label, items in _NAV_GROUPS for item in items]
 _MANAGE_ROUTES = {href: key for key, href, _label, _icon in _NAV}
+# Nav keys that carry a count badge; the number comes from base.services.nav_counts (same key).
+# A badge in the "warn" tone is something that needs a look when non-zero.
+_NAV_BADGES = {"integrations": "", "runners": "", "identity": "", "access_failures": "warn"}
+
+
+def _with_time(item: dict, ts: str) -> dict:
+    """Attach the source's own timestamp (``at``) and its relative form (``ago``) to a feed item.
+    No timestamp, no keys: a time is never invented."""
+    if _parse_ts(ts) is not None:
+        item["at"] = ts
+        item["ago"] = _ago(ts)
+    return item
 
 
 def _attention_items(cis: list) -> list:
     """What needs a human: failed or pending integrations, pending deletions, and orgs the
     App isn't installed on. Shared by the dashboard's "Needs attention" card and the
-    notifications bell, so both always agree."""
+    notifications bell, so both always agree. Integration items carry ``at``/``ago`` from the
+    resource's own timestamps (last reconcile for a failure, creation for a pending one); a pending
+    deletion and the org items have no source timestamp and so none."""
     items = []
     for ci in sorted(cis, key=lambda c: c["name"]):
         if ci.get("deleteRequested"):
             items.append({"icon": "bi-trash3 warn", "title": ci["name"], "sub": "Deletion pending - access is revoked on the next reconcile",
                           "href": _account_url(ci["namespace"], ci["name"]), "action": "View"})
         elif ci["phase"] == "Failed":
-            items.append({"icon": "bi-x-circle bad", "title": ci["name"], "sub": (ci["message"] or "reconcile failed")[:140],
-                          "href": _account_url(ci["namespace"], ci["name"], "diagnose"), "action": "Diagnose"})
+            items.append(_with_time({"icon": "bi-x-circle bad", "title": ci["name"], "sub": (ci["message"] or "reconcile failed")[:140],
+                                     "href": _account_url(ci["namespace"], ci["name"], "diagnose"), "action": "Diagnose"},
+                                    ci.get("lastReconcileTime", "")))
         elif ci["phase"] != "Ready":
-            items.append({"icon": "bi-hourglass-split warn", "title": ci["name"], "sub": "Pending first reconcile",
-                          "href": _account_url(ci["namespace"], ci["name"]), "action": "View"})
+            items.append(_with_time({"icon": "bi-hourglass-split warn", "title": ci["name"], "sub": "Pending first reconcile",
+                                     "href": _account_url(ci["namespace"], ci["name"]), "action": "View"},
+                                    ci.get("age", "")))
     if not github_app_configured():
         items.append({"icon": "bi-exclamation-triangle warn", "title": "GitHub App", "sub": "Not configured yet",
                       "href": "/setup", "action": "Set up"})
@@ -179,7 +202,7 @@ def _attention_items(cis: list) -> list:
 def _search_items(cis: list) -> list:
     items = [{"group": "Integrations", "label": ci["name"], "sub": _ci_repo_label(ci), "icon": "bi-diagram-3",
               "href": _account_url(ci["namespace"], ci["name"])} for ci in sorted(cis, key=lambda c: c["name"])]
-    items += [{"group": "Pages", "label": label, "sub": "", "icon": icon, "href": href}
+    items += [{"group": "Pages", "chip": "Page", "label": label, "sub": "", "icon": icon, "href": href}
               for _key, href, label, icon in _NAV]
     items += [
         {"group": "Actions", "label": "Re-provision repos", "sub": "", "icon": "bi-plus-lg", "href": "/manage/reprovision"},
@@ -205,6 +228,7 @@ def _topbar_html(identity: str = "", search: str = "") -> str:
     )
     return f"""
 <header class="topbar">
+  <button class="menu-btn" type="button" id="menuBtn" aria-label="Open menu" aria-controls="mainNav" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button>
   <a class="brand" href="/manage"><img class="brand-logo" src="/pwa-icon-192.png" alt="" width="26" height="26">{html.escape(MANIFEST_NAME)}</a>
   <form class="top-search" method="get" action="/manage/integrations" role="search">
     <i class="bi bi-search" aria-hidden="true"></i>
@@ -212,30 +236,47 @@ def _topbar_html(identity: str = "", search: str = "") -> str:
     <span class="kbd">Ctrl K</span>
   </form>
   <div class="top-right">
+    <button class="icon-btn top-search-btn" type="button" id="topSearchBtn" title="Search" aria-label="Search"><i class="bi bi-search" aria-hidden="true"></i></button>
     {bell}
     {user_html}
   </div>
 </header>"""
 
 
-def _sidebar_html(active: str) -> str:
+def _sidebar_html(active: str, counts: dict | None = None) -> str:
+    """The navigation. ``counts`` maps a badge key to its number (None or missing: no badge); left
+    out, the cached real counts from base.services.nav_counts are used."""
+    if counts is None:
+        from base.services import nav_counts
+        counts = nav_counts.get_counts()
+
     def link(key, href, label, icon):
         cls = "side-link active" if key == active else "side-link"
         current = ' aria-current="page"' if key == active else ""
+        n = counts.get(key) if key in _NAV_BADGES else None
+        badge = ""
+        if n is not None:
+            tone = _NAV_BADGES[key]
+            badge = f'<span class="side-badge{" warn" if tone and n else ""}" aria-label="{n} items">{n}</span>'
         return (f'<a class="{cls}" href="{href}" title="{label}"{current}>'
-                f'<i class="bi {icon}" aria-hidden="true"></i><span>{label}</span></a>')
+                f'<i class="bi {icon}" aria-hidden="true"></i><span>{label}</span>{badge}</a>')
     groups = "".join(
-        (f'<div class="side-label">{group}</div>' if group else "") + "".join(link(*item) for item in items)
+        '<div class="side-group">'
+        + (f'<div class="side-label">{group}</div>' if group else "") + "".join(link(*item) for item in items)
+        + "</div>"
         for group, items in _NAV_GROUPS
     )
     # Only shown for a build that set a version, so a local run renders the same as before.
     build = version_label()
     build_html = f'<div class="side-label side-build">{html.escape(build)}</div>' if build else ""
     return (
-        '<nav class="sidebar" aria-label="Main">'
+        '<nav class="sidebar" id="mainNav" aria-label="Main">'
         '<button class="side-toggle" type="button" id="sideToggle" aria-pressed="false" aria-label="Collapse sidebar" title="Collapse sidebar">'
         '<i class="bi bi-chevron-bar-left" aria-hidden="true"></i><span>Collapse</span></button>'
+        '<label class="side-filter"><i class="bi bi-search" aria-hidden="true"></i>'
+        '<input type="search" id="sideFilter" placeholder="Filter menu" aria-label="Filter menu" autocomplete="off"></label>'
         + groups
+        + '<div class="side-empty" id="sideEmpty" hidden>No matching pages</div>'
         + build_html
         + "</nav>"
     )
@@ -344,6 +385,56 @@ _SHELL_JS = """
     syncSide();
   }
 
+  // Phone: the menu button opens the sidebar as an overlay drawer (see the shell stylesheet)
+  var menuBtn = document.getElementById("menuBtn"), scrim = document.getElementById("sideScrim");
+  function setDrawer(open) {
+    document.body.classList.toggle("nav-open", open);
+    if (menuBtn) { menuBtn.setAttribute("aria-expanded", open ? "true" : "false"); menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu"); }
+  }
+  if (menuBtn) {
+    menuBtn.addEventListener("click", function () { setDrawer(!document.body.classList.contains("nav-open")); });
+    if (scrim) scrim.addEventListener("click", function () { setDrawer(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setDrawer(false); });
+    var navEl = document.getElementById("mainNav");
+    if (navEl) navEl.addEventListener("click", function (e) { if (e.target.closest("a.side-link")) setDrawer(false); });
+  }
+
+  // Filter menu: hides nav entries (and groups left empty) that do not contain the typed text
+  var filt = document.getElementById("sideFilter");
+  if (filt) {
+    filt.addEventListener("input", function () {
+      var t = filt.value.trim().toLowerCase(), any = false;
+      document.querySelectorAll(".sidebar .side-group").forEach(function (g) {
+        var shownHere = 0;
+        g.querySelectorAll(".side-link").forEach(function (a) {
+          var hit = !t || a.textContent.toLowerCase().indexOf(t) !== -1;
+          a.hidden = !hit; if (hit) shownHere++;
+        });
+        g.hidden = shownHere === 0; if (shownHere) any = true;
+      });
+      var empty = document.getElementById("sideEmpty"); if (empty) empty.hidden = any || !t;
+    });
+  }
+
+  // Bulk selection (macros bulk_all / bulk_item / bulk_toolbar in _ui_macros.html): checkboxes and the
+  // action button share one id; the counter and the button follow the number ticked.
+  document.querySelectorAll("[data-bulk-action]").forEach(function (btn) {
+    var id = btn.dataset.bulkAction;
+    var items = Array.prototype.slice.call(document.querySelectorAll('input[data-bulk-item="' + id + '"]'));
+    var all = document.querySelector('input[data-bulk-all="' + id + '"]');
+    var counter = document.querySelector('[data-bulk-count="' + id + '"]');
+    function update() {
+      var n = items.filter(function (c) { return c.checked; }).length;
+      if (counter) counter.textContent = n + " selected";
+      btn.disabled = n === 0;
+      var lab = btn.querySelector("[data-bulk-n]"); if (lab) lab.textContent = n ? " (" + n + ")" : "";
+      if (all) { all.checked = n > 0 && n === items.length; all.indeterminate = n > 0 && n < items.length; }
+    }
+    if (all) all.addEventListener("change", function () { items.forEach(function (c) { c.checked = all.checked; }); update(); });
+    items.forEach(function (c) { c.addEventListener("change", update); });
+    update();
+  });
+
   // Search palette (Ctrl/Cmd+K or the top search box)
   var pal = document.getElementById("palette"), q = document.getElementById("palQ"), list = document.getElementById("palList");
   var items = null, sel = 0, shown = [];
@@ -356,7 +447,8 @@ _SHELL_JS = """
     shown.forEach(function (it, i) {
       if (it.group !== last) { html += '<div class="pal-group">' + esc(it.group) + "</div>"; last = it.group; }
       html += '<a class="pal-item' + (i === sel ? " sel" : "") + '" href="' + it.href + '"><i class="bi ' + it.icon + '"></i>' + esc(it.label) +
-        (it.sub ? '<span class="sub">' + esc(it.sub) + "</span>" : "") + "</a>";
+        (it.sub ? '<span class="sub">' + esc(it.sub) + "</span>" : "") +
+        (it.chip ? '<span class="pal-chip">' + esc(it.chip) + "</span>" : "") + "</a>";
     });
     list.innerHTML = items === null ? '<div class="pal-group">Loading&hellip;</div>' : (html || '<div class="pal-group">No matches</div>');
   }
@@ -369,6 +461,8 @@ _SHELL_JS = """
   });
   var top = document.getElementById("topSearch");
   if (top) top.addEventListener("focus", function () { top.blur(); openPalette(top.value); });
+  var topBtn = document.getElementById("topSearchBtn");
+  if (topBtn) topBtn.addEventListener("click", function () { openPalette(""); });
   q.addEventListener("input", function () { sel = 0; render(); });
   q.addEventListener("keydown", function (e) {
     if (e.key === "ArrowDown") { sel = Math.min(sel + 1, shown.length - 1); render(); e.preventDefault(); }
@@ -383,7 +477,8 @@ _SHELL_JS = """
       var count = document.getElementById("bellCount");
       if (d.length) { count.textContent = d.length; count.hidden = false; }
       document.getElementById("notifList").innerHTML = d.length ? d.map(function (n) {
-        return '<a href="' + n.href + '"><i class="bi ' + n.icon + '"></i><div><div>' + esc(n.title) + '</div><div class="n-sub">' + esc(n.sub) + "</div></div></a>";
+        return '<a href="' + n.href + '"><i class="bi ' + n.icon + '"></i><div><div>' + esc(n.title) + '</div><div class="n-sub">' + esc(n.sub) + "</div>" +
+          (n.ago ? '<div class="n-when" title="' + esc(n.at || "") + '">' + esc(n.ago) + "</div>" : "") + "</div></a>";
       }).join("") : '<div class="notif-head muted small" style="font-weight:400;">Nothing needs attention.</div>';
     });
     bell.addEventListener("click", function (e) { e.stopPropagation(); panel.hidden = !panel.hidden; });
@@ -398,6 +493,7 @@ def _app_page(title: str, active: str, identity: str, body_html: str, flash: str
     ``active`` is included automatically; ``areas`` adds more (see base.styles)."""
     return _doc(title, f"""
 {_topbar_html(identity, search)}
+<div class="side-scrim" id="sideScrim"></div>
 <div class="layout">
 {_sidebar_html(active)}
 <main class="content">{_flash_html(flash)}{body_html}</main>

@@ -24,6 +24,21 @@ CSS = """
     @media (max-width: 640px) {
       .acc-ess { --cols: 1 !important; }
     }
+    .acc-failure { align-items: center; }
+    .acc-failure > div { flex: 1; overflow-wrap: anywhere; }
+    .acc-checklist, .acc-fixes { max-width: 760px; }
+    .acc-inline-field { min-width: 240px; }
+    .acc-iam td.act { text-align: right; width: 1%; white-space: nowrap; }
+    .acc-props th { width: 220px; }
+    .acc-activity td:first-child { white-space: nowrap; }
+    .sidebar .side-back { font-weight: 600; }
+    @media (max-width: 640px) {
+      .acc-fail thead { display: none; }
+      .acc-fail, .acc-fail tbody, .acc-fail tr, .acc-fail td { display: block; width: 100%; }
+      .acc-fail tr { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+      .acc-fail td { border: 0; padding: 2px 0; }
+      .acc-fail td[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: .76rem; }
+    }
 """
 
 register("account", CSS, pages=())

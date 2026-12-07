@@ -1,6 +1,6 @@
-{% from "_ui_macros.html" import title_bar %}
+{% from "_ui_macros.html" import title_bar, stepper %}
 {{ title_bar("Set up GitHub App", subtitle="App created", icon="bi-github", crumbs=[("Home", "/manage"), ("Set up", None)]) }}
-{{ wizard|safe }}
+{{ stepper(steps, 3) }}
 <div class="wbody">
 <div class="banner good" role="status"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>
 <div><b>App created</b><br><b>{{ app_name }}</b> (id <code>{{ app_id }}</code>) is live - its credentials are stored, nothing
@@ -11,4 +11,5 @@ to copy-paste.</div></div>
 deliberate, separate consent action from creating one) - but you can do every org in one go:</p>
 {{ checklist|safe }}
 </div>
+<div class="wbar"><a class="btn" href="/manage/overview">Go to resource</a></div>
 </div>

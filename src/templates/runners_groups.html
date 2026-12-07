@@ -1,0 +1,19 @@
+{% from "_ui_macros.html" import empty_state %}
+<section class="card">
+  <h2>GitHub runner groups</h2>
+  <p class="muted">Not available. This stack runs no GitHub runner controller (no ARC), and reading or editing runner
+  groups would need the GitHub App to hold the organization self-hosted runners permission, which it does not.
+  The portal will not request administration permissions for it.</p>
+</section>
+<section class="card">
+  <h2>Forgejo scope</h2>
+  <p class="muted">Forgejo has no runner groups. Access follows where a runner is registered (instance, organization
+  or repository) plus its labels. This table is read-only.</p>
+  {% if not groups %}{% call empty_state("No pools", "No runner Deployment was found.", icon="bi-shield") %}{% endcall %}
+  {% else %}
+  <div class="tbl-wrap"><table class="data">
+  <thead><tr><th>Pool</th><th>Scope</th><th>Warning</th></tr></thead>
+  <tbody>{% for g in groups %}<tr><td><code>{{ g.pool }}</code></td><td>{{ g.scope }}</td>
+    <td><span class="pill pill-amber"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>{{ g.warning }}</span></td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+</section>

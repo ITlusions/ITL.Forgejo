@@ -1,0 +1,15 @@
+{% from "_ui_macros.html" import title_bar, check_row, empty_state %}
+{% call title_bar("Forgejo", subtitle=host, icon="bi-git", crumbs=[("Home", "/manage"), ("Forgejo", None)]) %}
+<a class="btn btn-outline" href="/manage/forgejo?test=1"><i class="bi bi-plug" aria-hidden="true"></i>Test connection</a>
+{% endcall %}
+<section class="card fg-card" aria-label="Connection">
+  <h2>Connection</h2>
+  {% if checks %}
+  <div class="fg-checks">
+    {%- for c in checks %}{{ check_row(c.state, c.title, c.detail) }}{% endfor %}
+  </div>
+  <p class="muted small fg-when" title="{{ tested_at }}">Last tested {{ tested_ago }}. Read-only checks with the portal's Forgejo service token; the token is never shown.</p>
+  {% else %}
+  {{ empty_state("Not tested yet", "Press Test connection to check the instance, the service token and Actions. Nothing is changed on Forgejo.", icon="bi-plug") }}
+  {% endif %}
+</section>

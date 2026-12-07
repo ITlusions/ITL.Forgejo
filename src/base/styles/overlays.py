@@ -45,6 +45,9 @@ CSS = """
     .pal-item { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: var(--radius-sm); color: #333; font-size: .88rem; }
     .pal-item i { width: 16px; text-align: center; color: #777; }
     .pal-item .sub { margin-left: auto; color: var(--muted); font-size: .76rem; }
+    .pal-chip { margin-left: auto; font-size: .66rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
+      border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; background: var(--surface); }
+    .pal-item .sub + .pal-chip { margin-left: 8px; }
     .pal-item.sel, .pal-item:hover { background: var(--active-bg); color: var(--active-text); text-decoration: none; }
     .pal-item.sel i, .pal-item:hover i { color: var(--active-text); }
 
@@ -57,6 +60,7 @@ CSS = """
     .notif a:last-child { border-bottom: 0; }
     .notif a:hover { background: var(--hover); text-decoration: none; }
     .notif .n-sub { font-size: .8rem; color: var(--muted); }
+    .notif .n-when { font-size: .72rem; color: var(--muted); margin-top: 2px; }
 
     /* Autocomplete list under an input */
     .ac-wrap { position: relative; }

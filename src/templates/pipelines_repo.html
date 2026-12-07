@@ -1,0 +1,25 @@
+{% from "_macros_packages.html" import fact %}
+<a class="back" href="/manage/pipelines"><i class="bi bi-arrow-left"></i> Pipelines</a>
+<div class="page-head"><div><h1>{{ entry.repo }} <span class="pill {{ pill[entry.status] }}">{{ entry.status }}</span></h1></div>
+  <div class="actions"><a class="btn btn-outline" href="https://github.com/{{ entry.repo }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i>Open repo</a></div></div>
+<div class="card"><dl class="ess" style="--cols:3;">
+{% call fact('Workflows') %}{{ entry.workflows|length }}{% endcall %}
+{% call fact('Composite actions') %}{{ entry.actions|length }}{% endcall %}
+{% call fact('Reusable workflows') %}{{ entry.workflows|selectattr('kind', 'equalto', 'reusable')|list|length }}{% endcall %}
+</dl></div>
+{% for w in entry.workflows %}
+<div class="card" style="margin-top:16px;">
+  <h2 style="font-size:1.05rem;">{{ w.name }} <span class="pill">{{ w.kind }}</span> <span class="pill {{ pill[w.status] }}">{{ w.status }}</span></h2>
+  <div class="muted small"><code>{{ w.path }}</code> · on {{ w.on|join(', ') or 'no trigger' }} · {{ w.jobs|length }} job(s)</div>
+  <div style="margin:10px 0;">{{ diagrams[w.path] }}</div>
+  {% if w.refs %}<table class="data"><thead><tr><th>Job</th><th>Uses</th><th>Ref</th><th>Resolves to</th><th>Latest</th><th>Status</th></tr></thead><tbody>
+  {% for r in w.refs %}<tr><td>{{ r.job }}</td>
+    <td>{% if r.kind == 'local' %}<code>{{ r.raw }}</code>{% elif r.kind in ('tag', 'sha', 'branch') %}<a href="/manage/pipelines/source?name={{ quote(r.repo) }}"><code>{{ r.repo }}{% if r.path %}/{{ r.path }}{% endif %}</code></a>{% else %}<code>{{ r.repo }}</code>{% endif %}</td>
+    <td>{% if r.ref %}<code>{{ ref_text(r) }}</code> <span class="muted small">{{ r.kind }}</span>{% else %}—{% endif %}</td>
+    <td>{% if r.resolved %}<code>{{ r.resolved }}</code>{% else %}—{% endif %}</td>
+    <td>{% if r.latest %}<code>{{ r.latest }}</code>{% else %}—{% endif %}</td>
+    <td><span class="pill {{ pill[r.status] }}">{{ r.status }}</span></td></tr>{% endfor %}</tbody></table>{% endif %}
+</div>
+{% else %}<div class="card" style="margin-top:16px;"><span class="muted">This repo has no workflow files.</span></div>{% endfor %}
+{% if entry.actions %}<div class="card" style="margin-top:16px;"><h2 style="font-size:1.05rem;">Composite actions</h2><table class="data"><thead><tr><th>Path</th><th>Name</th><th>Type</th><th>Uses</th></tr></thead><tbody>
+{% for a in entry.actions %}<tr><td><code>{{ a.path or '.' }}</code></td><td>{{ a.name }}</td><td>{{ 'composite' if a.composite else 'other' }}</td><td>{{ a.uses|length }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}

@@ -11,4 +11,4 @@
 <td class="audit-action">{{ e["action"] }}</td><td class="audit-target">{{ e["target"] }}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% else %}<div class="card">{{ empty_state("No changes recorded yet", "Entries appear here from the first change made through the portal.", icon="bi-journal-text") }}</div>{% endif %}
-<p class="muted small">Keeps the latest {{ max_entries }} entries.</p>
+<p class="muted small">{% if total > page_rows %}Showing the latest {{ page_rows }} of {{ total }} entries; Export CSV has them all. {% endif %}Keeps the latest {{ max_entries }} entries.</p>

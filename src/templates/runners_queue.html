@@ -1,0 +1,18 @@
+{% from "_ui_macros.html" import empty_state, fix_row %}
+{% if snap.jobs is none %}
+<div class="card">{% call empty_state("The job queue is not readable", snap.jobs_error or "Forgejo's runner job list needs an administrator token.", icon="bi-hourglass-split") %}{% endcall %}</div>
+{% elif not queue %}
+<div class="card">{% call empty_state("No jobs are waiting", "Every job Forgejo knows about has a runner or has finished.", icon="bi-check2-circle") %}{% endcall %}</div>
+{% else %}
+<div class="tbl-wrap"><table class="data">
+<thead><tr><th>Repo and job</th><th>Platform</th><th>runs-on</th><th>Match</th></tr></thead>
+<tbody>{% for j in queue %}<tr>
+  <td>{% if j.repo %}{{ j.repo }} - {% endif %}{% if j.url %}<a href="{{ j.url }}">{{ j.name }}</a>{% else %}{{ j.name }}{% endif %}</td>
+  <td><span class="chip run-forgejo">Forgejo</span></td>
+  <td>{% for l in j.runs_on %}<span class="chip">{{ l }}</span> {% else %}<span class="muted">none</span>{% endfor %}</td>
+  <td>{% if j.missing %}{{ fix_row("No pool has label " ~ j.missing|join(", "), "", "Create pool", href="/manage/runners/new?labels=" ~ j.missing|join(",")|urlencode) }}
+      {% else %}<span class="pill pill-green">A pool offers these labels</span>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div>
+{% endif %}
+<p class="muted small run-note">Forgejo does not report how long a job has waited, so there is no waiting-time column.
+A job with a label no pool offers will wait until such a pool exists.</p>

@@ -2,8 +2,9 @@
 <div class="card signin-card" role="status">
 <span class="spin" aria-hidden="true"></span>
 <h1>Signing you in&hellip;</h1>
-<p class="muted">Redirecting to Keycloak in a moment.</p>
+<p class="muted">Redirecting to Keycloak.</p>
 <a class="btn" href="{{ target_attr|safe }}">Continue now</a>
+<a class="small" href="/login-redirect?preview=not-authorized">Preview the not-authorized state</a>
 </div>
 </div>
 <script>setTimeout(function () { location.href = {{ target_json|safe }}; }, 5000);</script>

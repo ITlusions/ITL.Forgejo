@@ -12,6 +12,7 @@ CSS = """
     .run-filters .chip .n { color: var(--muted); font-weight: 600; }
     .run-filters .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
     .run-filters .chip.on .n { color: var(--accent); }
+    .run-filter-label { align-self: center; font-size: .78rem; color: var(--muted); padding-right: 2px; }
     .run-count { font-size: .78rem; color: var(--muted); padding: 0 8px; }
     .cbtn[disabled] { opacity: .5; cursor: not-allowed; }
     .cbtn[disabled]:hover { background: transparent; }

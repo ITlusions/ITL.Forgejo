@@ -1,0 +1,35 @@
+{% from "_ui_macros.html" import card, flyout, empty_state %}
+{% from "_macros_manage.html" import hidden_ci %}
+{% call card("Role assignments", icon="bi-people") %}
+{% if rows -%}
+<div class="tbl-wrap"><table class="data acc-iam">
+<thead><tr><th scope="col">Repo</th><th scope="col">Identity</th><th scope="col">Auth</th><th scope="col">Access</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>{% for row in rows %}<tr>
+<td>{{ repo_org }}/{{ row.repo }}</td>
+<td>{% if row.is_self %}<b>{{ row.name }}</b> <span class="muted small">(this)</span>{% else %}<a href="{{ row.url }}">{{ row.name }}</a>{% endif %}</td>
+<td><code>{{ row.auth }}</code></td>
+<td><span class="pill {{ 'pill-green' if row.level == 'write' else 'pill-neutral' }}">{{ row.level }}</span></td>
+<td class="act"><form method="post" action="/manage/accounts/remove-access" class="inline-act"
+  onsubmit="return confirm('Remove {{ row.repo|e }} from {{ row.name|e }}?');">
+  {{ hidden_ci(ns, name) }}<input type="hidden" name="target" value="{{ row.ns }}|{{ row.name }}"><input type="hidden" name="repo" value="{{ row.repo }}">
+  <button class="btn btn-outline btn-sm" type="submit"{% if not row.removable %} disabled title="The only repo this identity covers. Delete the integration instead."{% endif %}>Remove</button></form></td>
+</tr>{% endfor %}</tbody></table></div>
+{%- elif current_repos -%}
+<p class="muted">No github-oidc or forgejo-oidc identity covers this integration's repo{{ "s" if current_repos|length > 1 else "" }}.</p>
+{%- else -%}
+<p class="muted">Org-wide identity - it covers every repo under its org, so there are no per-repo role assignments.</p>
+{%- endif %}
+<p class="muted small acc-note">Only github-oidc and forgejo-oidc identities are listed. Changes apply on the next reconcile.</p>
+{% endcall %}
+{% if can_grant %}
+{% set grant_foot -%}
+<button class="btn" type="submit">Grant access</button><button class="btn btn-outline" type="button" data-close>Cancel</button>
+{%- endset %}
+{% call flyout("grantIdentity", "Grant access", action="/manage/accounts/grant-access", foot=grant_foot) %}
+{{ hidden_ci(ns, name) }}
+<label class="field">Identity<select name="target" required><option value="">Select identity...</option>{% for ci in grantable %}<option value="{{ ci.namespace }}|{{ ci.name }}">{{ ci.name }}</option>{% endfor %}</select></label>
+<label class="field">Repo<select name="repo">{% for repo in current_repos %}<option value="{{ repo }}">{{ repo }}</option>{% endfor %}</select></label>
+<label class="field">Access<select name="accessLevel"><option value="write">write</option><option value="read">read</option></select></label>
+<p class="muted small">Applies on the next reconcile. Only github-oidc/forgejo-oidc identities can be granted a second repo.</p>
+{% endcall %}
+{% endif %}

@@ -8,28 +8,34 @@ from base.layout import _when
 from base.portal import page, read_form, require_manager
 from base.services import audit, credentials, github
 
+# The receiver's "ignored: ..." response texts and how they read in the Result column.
+IGNORED_REASONS = (
+    ("ignored: fork", "fork"), ("ignored: archived", "archived"), ("ignored: event", "event not handled"),
+    ("ignored: action", "action not handled"), ("ignored: owner", "org not allowed"),
+)
 
-def delivery_result(d: dict):
-    """Maps a delivery's HTTP status and the receiver's own response text to
-    (label, pill class, failed)."""
+
+def classify_delivery(d: dict) -> dict:
+    """What the receiver did with one delivery: a result label (Onboarded, Ignored, Rejected, Failed or
+    OK), its pill class, whether it can be redelivered, and a short reason read from the receiver's own
+    response text (empty when the label says it all)."""
     code, text = d.get("status_code") or 0, d.get("response") or ""
     if code == 201 or text.startswith("created CIIntegration"):
-        return "Created CR", "pill-green", False
+        return {"label": "Onboarded", "cls": "pill-green", "failed": False, "reason": ""}
     if "already exists, skipping" in text:
-        return "Already onboarded", "pill-neutral", False
-    for needle, label in (("ignored: fork", "Skipped: fork"), ("ignored: archived", "Skipped: archived"),
-                          ("ignored: event", "Ignored event"), ("ignored: action", "Ignored action"),
-                          ("ignored: owner", "Org not allowed")):
+        return {"label": "Ignored", "cls": "pill-neutral", "failed": False, "reason": "already onboarded"}
+    for needle, reason in IGNORED_REASONS:
         if text.startswith(needle):
-            return label, "pill-neutral", False
+            return {"label": "Ignored", "cls": "pill-neutral", "failed": False, "reason": reason}
     if code == 401:
-        return "Invalid signature", "pill-red", True
+        return {"label": "Rejected", "cls": "pill-red", "failed": True, "reason": "invalid signature"}
     if code == 503:
-        return "App not configured", "pill-red", True
-    if code >= 400 or code == 0:
-        return f"Failed ({d.get('status') or code})", "pill-red", True
-    return "OK", "pill-green", False
-
+        return {"label": "Rejected", "cls": "pill-red", "failed": True, "reason": "app not configured"}
+    if 400 <= code < 500:
+        return {"label": "Rejected", "cls": "pill-red", "failed": True, "reason": d.get("status") or f"HTTP {code}"}
+    if code >= 500 or code == 0:
+        return {"label": "Failed", "cls": "pill-red", "failed": True, "reason": d.get("status") or (f"HTTP {code}" if code else "no response")}
+    return {"label": "OK", "cls": "pill-green", "failed": False, "reason": ""}
 
 @page("webhooks", "Webhook deliveries")
 def render_webhooks(identity: str, query: dict) -> str:
@@ -39,16 +45,16 @@ def render_webhooks(identity: str, query: dict) -> str:
     if deliveries is not None:
         rows = []
         for d in deliveries:
-            label, cls, failed = delivery_result(d)
+            result = classify_delivery(d)
             rows.append({
                 "delivered": _when(d.get("delivered_at", "")),
                 "event": d.get("event", "") + (f".{d['action']}" if d.get("action") else ""),
                 "redelivery": d.get("redelivery"),
                 "subject": d.get("subject") or "—",
-                "label": label, "cls": cls, "failed": failed,
+                "label": result["label"], "cls": result["cls"], "failed": result["failed"], "reason": result["reason"],
                 "response": d.get("response") or "",
                 "status_code": str(d.get("status_code") or "—"),
-                "id": int(d["id"]) if failed else None,
+                "id": int(d["id"]) if result["failed"] else None,
             })
     return render_template("webhooks.html", rows=rows, slug=slug, owner_org=OWNER_ORG)
 

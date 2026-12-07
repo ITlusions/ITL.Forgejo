@@ -25,6 +25,9 @@ CSS = """
     .logline .t { color: #9a9a9a; }
     .how { padding: 56px 0; }
     .steps-next { margin-top: 16px; }
+    .steps.steps-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 1000px) { .steps.steps-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .steps.steps-4 { grid-template-columns: minmax(0, 1fr); } }
     .step-num { color: #8a6100; }
     .l-foot .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9a9a9a; margin-right: 4px; }
     .l-foot .dot.green { background: var(--green); }
@@ -73,6 +76,12 @@ CSS = """
     .fgrid label { font-weight: 600; color: var(--ink); font-size: .84rem; }
     .fgrid input[type=text], .fgrid textarea { width: 100%; }
     .fgrid textarea { font-family: var(--mono); font-size: .78rem; }
+    .keybox { background: var(--canvas); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); padding: 4px 14px 10px; margin-top: 12px; }
+    .keybox h3 { margin-top: 10px; }
+    .fallback { margin: 4px 0 14px; }
+    .fallback summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: .86rem; }
+    .fallback .note-box { margin: 10px 0; }
+    .wbody .docs-list li { margin-bottom: 6px; }
     .org-dropdown { background: var(--canvas); }
     .org-dropdown ul { margin: .4rem 0 0; }
     .org-dropdown li { border-bottom: 1px solid var(--line-soft); }
