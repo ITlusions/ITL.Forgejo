@@ -1,0 +1,82 @@
+{% from "_ui_macros.html" import title_bar, stepper %}
+{{ title_bar("New runner pool", subtitle="Review what to apply; the portal applies nothing here", icon="bi-plus-square",
+             crumbs=[("Home", "/manage"), ("Runners", "/manage/runners"), ("New pool", None)]) }}
+{{ stepper(steps, step, label="New pool steps") }}
+<form class="card run-wizard" method="get" action="/manage/runners/new">
+  <input type="hidden" name="step" value="{{ step }}">
+  {% macro hidden(field) %}<input type="hidden" name="{{ field }}" value="{{ form[field] }}">{% endmacro %}
+  {% if step != 1 %}{% for f in ("platform", "scope", "name", "image") %}{{ hidden(f) }}{% endfor %}{% endif %}
+  {% if step != 2 %}{% for f in ("labels", "replicas", "capacity") %}{{ hidden(f) }}{% endfor %}{% endif %}
+
+  {% if step == 1 %}
+  <h2>Basics</h2>
+  <label class="field">Platform
+    <select name="platform"><option value="forgejo" selected>Forgejo</option><option value="github" disabled>GitHub (ARC) - not available, no ARC in this stack</option></select>
+    {% if errors.platform %}<span class="field-err">{{ errors.platform }}</span>{% endif %}</label>
+  <label class="field">Pool name
+    <input type="text" name="name" value="{{ form.name }}" required maxlength="40" placeholder="itl-gpu-x64" autocomplete="off">
+    <span class="hint">Lowercase letters, digits and dashes. Names the Deployment in the manifest route.</span>
+    {% if errors.name %}<span class="field-err">{{ errors.name }}</span>{% endif %}</label>
+  <label class="field">Scope
+    <select name="scope"><option value="instance" selected>Instance</option><option value="org" disabled>Organization - not supported by the chart</option><option value="repo" disabled>Repository - not supported by the chart</option></select>
+    <span class="hint">The chart registers runners with the instance registration token.</span>
+    {% if errors.scope %}<span class="field-err">{{ errors.scope }}</span>{% endif %}</label>
+  <label class="field">Runner image
+    <input type="text" name="image" value="{{ form.image }}" required maxlength="330" autocomplete="off">
+    <span class="hint">&lt;repository&gt;:&lt;tag&gt;</span>
+    {% if errors.image %}<span class="field-err">{{ errors.image }}</span>{% endif %}</label>
+  <label class="field">Namespace <input type="text" value="{{ namespace }}" disabled></label>
+  <label class="field check"><input type="checkbox" checked disabled> Docker-in-Docker (always on: jobs run in a privileged dind sidecar)</label>
+  <label class="field check"><input type="checkbox" disabled> Ephemeral (one job per runner) - not supported by this chart</label>
+
+  {% elif step == 2 %}
+  <h2>Labels and scaling</h2>
+  <label class="field">Labels
+    <textarea name="labels" rows="4" required>{{ form.labels }}</textarea>
+    <span class="hint">One per line or comma separated: <code>name</code>, <code>name:host</code> or <code>name:docker://image</code>. A job's runs-on picks a runner by name.</span>
+    {% if errors.labels %}<span class="field-err">{{ errors.labels }}</span>{% endif %}</label>
+  <label class="field">Replicas
+    <input type="number" name="replicas" value="{{ form.replicas }}" min="0" max="{{ max_replicas }}" required>
+    <span class="hint">0 to {{ max_replicas }}. A Deployment has one replica count; there is no autoscaler, so no min and max.</span>
+    {% if errors.replicas %}<span class="field-err">{{ errors.replicas }}</span>{% endif %}</label>
+  <label class="field">Capacity per pod
+    <input type="number" name="capacity" value="{{ form.capacity }}" min="1" max="{{ max_capacity }}" required>
+    <span class="hint">Jobs one runner pod runs at the same time.</span>
+    {% if errors.capacity %}<span class="field-err">{{ errors.capacity }}</span>{% endif %}</label>
+
+  {% elif step == 3 %}
+  <h2>Identity</h2>
+  <p>Runner pods run with no Kubernetes ServiceAccount permissions and no projected token: jobs execute inside the
+  Docker-in-Docker sidecar and never call the Kubernetes API. There is nothing to configure for the pod identity.</p>
+  <p>Identity for what a job may do (for example pushing packages) is matched on token claims when the job runs. Add
+  bindings under <a href="/manage/identity">Identity</a> after the pool exists.</p>
+
+  {% else %}
+  <h2>Review</h2>
+  <div class="banner wait"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><div>Nothing is applied from the portal. Pools
+  are managed by the Helm chart, which today renders one pool, so there are two routes below.</div></div>
+  <dl class="kv-list">
+    <div><dt>Platform</dt><dd>Forgejo</dd></div><div><dt>Name</dt><dd>{{ form.name }}</dd></div>
+    <div><dt>Scope</dt><dd>instance</dd></div><div><dt>Labels</dt><dd>{{ review.labels|join(", ") }}</dd></div>
+    <div><dt>Replicas</dt><dd>{{ form.replicas }}</dd></div><div><dt>Capacity per pod</dt><dd>{{ form.capacity }}</dd></div>
+    <div><dt>Image</dt><dd>{{ form.image }}</dd></div><div><dt>ServiceAccount</dt><dd>none (default)</dd></div>
+  </dl>
+  <h3>Route A: reconfigure the chart-managed pool{% if not pool_exists %} (no pool exists yet){% endif %}</h3>
+  <p class="muted small">Replaces replicas, capacity, image and labels of <code>actionsRunner</code>. The pool name is not a chart value.</p>
+  <pre class="run-code" id="valuesOut">{{ review["values"] }}</pre>
+  <pre class="run-code">{{ review.commands["values"] }}</pre>
+  <h3>Route B: add a second pool by hand</h3>
+  <p class="muted small">Reuses the chart's register script and registration Secret. It is not tracked by Helm, so a
+  chart upgrade will not touch it and you own its upgrades.</p>
+  <pre class="run-code" id="manifestOut">{{ review.manifest }}</pre>
+  <pre class="run-code">{{ review.commands["manifest"] }}</pre>
+  {% endif %}
+
+  <div class="wiz-nav">
+    {# Next comes first in the markup so Enter submits it; Previous is moved left with CSS order. #}
+    {% if step < 4 %}<button class="btn" type="submit" name="go" value="next">Next: {{ steps[step] }}</button>
+    {% else %}<a class="btn" href="/manage/runners?tab=pools">Done</a>{% endif %}
+    {% if step > 1 %}<button class="btn btn-outline wiz-prev" type="submit" name="go" value="prev" formnovalidate>Previous</button>{% endif %}
+    <a class="btn btn-outline" href="/manage/runners">Cancel</a>
+  </div>
+</form>

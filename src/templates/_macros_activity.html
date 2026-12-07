@@ -1,3 +1,7 @@
-{% macro chip(key, label, n, want) -%}
-<a class="chip{{ ' on' if want == key else '' }}" href="/manage/activity{{ '?outcome=' ~ key if key else '' }}"{% if want == key %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>
+{% macro chip(key, label, n, want, span, href) -%}
+<a class="chip{{ ' on' if want == key else '' }}" href="{{ href(key, span) }}"{% if want == key %} aria-current="true"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>
+{%- endmacro %}
+
+{% macro span_chip(key, label, span, want, href) -%}
+<a class="chip{{ ' on' if span == key else '' }}" href="{{ href(want, key) }}"{% if span == key %} aria-current="true"{% endif %}>{{ label }}</a>
 {%- endmacro %}

@@ -1,14 +1,31 @@
-{% from "_ui_macros.html" import title_bar, command_bar, tab_row, dialog %}
+{% from "_ui_macros.html" import title_bar, command_bar, dialog %}
 {% from "_macros_manage.html" import hidden_ci %}
-{% call title_bar(name, subtitle="CI integration · " ~ repo_label, icon=provider_icon,
-                  crumbs=[("Home", "/manage"), ("Integrations", "/manage/integrations"), (name, None)]) %}{{ phase_pill(phase) }}{% endcall %}
+{% set heading = name if active_tab == "overview" else name ~ " | " ~ section_label %}
+{% set crumbs = [("Home", "/manage"), ("Integrations", "/manage/integrations")] %}
+{% if active_tab == "overview" %}{% set crumbs = crumbs + [(name, None)] %}{% else %}{% set crumbs = crumbs + [(name, section_url_overview), (section_label, None)] %}{% endif %}
+{% call title_bar(heading, subtitle="CI integration · " ~ repo_label, icon=provider_icon, crumbs=crumbs) %}{{ phase_pill(phase) }}{% endcall %}
 {% call command_bar("Integration actions") %}
+  {% if active_tab == "overview" %}
+  <a class="cbtn" href="{{ section_url }}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="lbl">Refresh</span></a>
   {% if open_repo_url %}<a class="cbtn" href="{{ open_repo_url }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span class="lbl">Open repo</span></a>{% endif %}
   <button class="cbtn" type="button" data-open="jsonView"><i class="bi bi-braces" aria-hidden="true"></i><span class="lbl">JSON view</span></button>
   {% if not pending_delete %}<span class="csep" aria-hidden="true"></span>
   <button class="cbtn danger" type="button" data-open="deleteCi"><i class="bi bi-trash3" aria-hidden="true"></i><span class="lbl">Delete</span></button>{% endif %}
+  {% elif active_tab == "edit" %}
+  <button class="cbtn" type="submit" form="editForm"><i class="bi bi-floppy" aria-hidden="true"></i><span class="lbl">Save</span></button>
+  <a class="cbtn" href="{{ section_url }}"><i class="bi bi-x-lg" aria-hidden="true"></i><span class="lbl">Discard</span></a>
+  {% elif active_tab == "iam" %}
+  {% if can_grant %}<button class="cbtn" type="button" data-open="grantIdentity"><i class="bi bi-person-plus" aria-hidden="true"></i><span class="lbl">Grant identity</span></button>{% endif %}
+  <a class="cbtn" href="{{ section_url }}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="lbl">Refresh</span></a>
+  {% elif active_tab == "diagnose" %}
+  <a class="cbtn" href="{{ section_url }}"><i class="bi bi-play-fill" aria-hidden="true"></i><span class="lbl">Run checks</span></a>
+  {% if open_repo_url %}<a class="cbtn" href="{{ open_repo_url }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span class="lbl">Open on GitHub</span></a>{% endif %}
+  {% elif active_tab == "identity" %}
+  <a class="cbtn" href="/manage/identity"><i class="bi bi-plus-lg" aria-hidden="true"></i><span class="lbl">Add binding</span></a>
+  {% else %}
+  <a class="cbtn" href="{{ section_url }}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="lbl">Refresh</span></a>
+  {% endif %}
 {% endcall %}
-{{ tab_row(tabs, active=active_tab, label="Integration sections") }}
 <div class="tab-body">{% if pending_delete %}<div class="banner wait"><i class="bi bi-trash3" aria-hidden="true"></i><div><b>Deletion pending</b> &middot; requested by {{ deleted_by }} {{ deleted_ago }}. The reconciler revokes this identity's access and removes it on its next run.</div></div>{% endif %}{% include tab_template %}</div>
 
 {% call dialog("jsonView", "JSON view: " ~ name) %}

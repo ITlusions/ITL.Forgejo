@@ -11,10 +11,10 @@
   <td>{{ d["delivered"]|safe }}</td>
   <td><code>{{ d["event"] }}</code>{% if d["redelivery"] %} <span class="muted small">(redelivery)</span>{% endif %}</td>
   <td class="hook-subject">{{ d["subject"] }}</td>
-  <td><span class="pill {{ d["cls"] }}" title="{{ d["response"] }}"><i class="bi {{ 'bi-check-circle-fill' if d["cls"] == 'pill-green' else 'bi-x-circle-fill' if d["cls"] == 'pill-red' else 'bi-dash-circle' }}" aria-hidden="true"></i>{{ d["label"] }}</span></td>
+  <td><span class="pill {{ d["cls"] }}" title="{{ d["response"] }}"><i class="bi {{ 'bi-check-circle-fill' if d["cls"] == 'pill-green' else 'bi-x-circle-fill' if d["cls"] == 'pill-red' else 'bi-dash-circle' }}" aria-hidden="true"></i>{{ d["label"] }}</span>{% if d["reason"] %} <span class="muted small">{{ d["reason"] }}</span>{% endif %}</td>
   <td class="muted">{{ d["status_code"] }}</td>
   <td class="act">{% if d["failed"] %}<form method="post" action="/manage/webhooks/redeliver"><input type="hidden" name="id" value="{{ d["id"] }}"><button class="btn btn-outline btn-sm" type="submit"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Redeliver</button></form>{% endif %}</td>
 </tr>{% endfor %}</tbody>
 </table></div>
 {% else %}<div class="card">{{ empty_state("No deliveries yet", "GitHub has no deliveries on record for this App yet.", icon="bi-broadcast") }}</div>{% endif %}{% endif %}
-<p class="muted small">From GitHub's own delivery log for this App - hover a result to see the receiver's exact response.</p>
+<p class="muted small">From GitHub's own delivery log for this App - hover a result to see the receiver's exact response. Onboarded: a CIIntegration was created. Ignored: the receiver skipped the event on purpose. Rejected or failed: use Redeliver once the cause is fixed.</p>

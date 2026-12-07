@@ -87,19 +87,47 @@ CSS = """
     .cbtn.danger, .cbtn.danger i { color: var(--red); }
     .csep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
 
+    /* ── Filter menu, phone menu button, search icon ── */
+    .side-filter { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 0 10px; height: 32px;
+      border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+    .side-filter:focus-within { outline: 2px solid var(--focus); }
+    .side-filter i { color: #777; font-size: .8rem; }
+    .side-filter input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0; background: transparent; font: inherit; font-size: .84rem; }
+    .side-filter input:focus { outline: 0; border: 0; }
+    .side-group[hidden], .side-link[hidden], .side-empty[hidden] { display: none; }
+    .side-empty { padding: 10px 16px; font-size: .82rem; color: var(--muted); }
+    html.side-min .side-filter, html.side-min .side-empty { display: none; }
+    .menu-btn, .top-search-btn { display: none; background: none; border: 0; color: #fff; cursor: pointer; font-size: 1.15rem;
+      width: 36px; height: 36px; border-radius: var(--radius-sm); align-items: center; justify-content: center; flex: none; }
+    .menu-btn:hover, .top-search-btn:hover { background: rgba(255,255,255,.1); }
+    .side-scrim { display: none; }
+
     @media (max-width: 1000px) {
       .top-search { display: none; }
+      .top-search-btn { display: inline-flex; }
     }
     @media (max-width: 720px) {
       :root { --gutter: 14px; }
-      .sidebar { width: var(--sidebar-w-min); overflow-x: hidden; }
-      .side-link { justify-content: center; padding: 9px 0; }
-      .side-link span, .side-toggle, .side-build { display: none; }
-      .side-label { height: 1px; padding: 0; margin: 8px 12px; background: var(--line-soft); font-size: 0; overflow: hidden; }
-      .side-badge { display: none; }
+      .menu-btn { display: inline-flex; }
+      .brand { font-size: .95rem; }
+      /* The sidebar becomes an overlay drawer (menu button in the top bar), always with labels. */
+      .sidebar, html.side-min .sidebar { position: fixed; top: var(--topbar-h); left: 0; bottom: 0; height: auto; width: min(280px, 86vw);
+        overflow-x: hidden; overflow-y: auto; z-index: 110; transform: translateX(-102%); transition: transform .18s ease;
+        box-shadow: 8px 0 24px rgba(0,0,0,.2); }
+      body.nav-open .sidebar { transform: none; }
+      .side-scrim { position: fixed; inset: var(--topbar-h) 0 0 0; z-index: 105; background: rgba(0,0,0,.4); }
+      body.nav-open .side-scrim { display: block; }
+      .side-link, html.side-min .side-link { justify-content: flex-start; padding: 9px 16px; }
+      .side-link span, html.side-min .side-link span { display: inline; }
+      .side-toggle, html.side-min .side-toggle { display: none; }
+      .side-build, html.side-min .side-build { display: block; }
+      .side-label, html.side-min .side-label { height: auto; padding: 14px 16px 4px; margin: 0; background: transparent; font-size: .69rem; overflow: visible; }
+      .side-badge, html.side-min .side-badge { display: inline-block; }
+      html.side-min .side-filter { display: flex; }
       .org-chip, .user-t { display: none; }
       .titlebar .ta { margin-left: 0; width: 100%; }
     }
+    @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
 """
 
 register_base("shell", CSS)

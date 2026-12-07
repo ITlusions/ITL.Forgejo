@@ -1,7 +1,7 @@
 {% from "_ui_macros.html" import title_bar %}
 {% call title_bar(name, subtitle="Reconciler run", icon="bi-clock-history",
                   crumbs=[("Home", "/manage"), ("Activity log", "/manage/activity"), ("Run", None)]) %}
-  <a class="btn btn-outline" href="/manage/activity"><i class="bi bi-arrow-left" aria-hidden="true"></i>Activity</a>
+  <a class="btn btn-outline" href="/manage/activity"><i class="bi bi-arrow-left" aria-hidden="true"></i>Activity log</a>
   {% if run["outcome"] != "running" %}<form method="post" action="/manage/activity/delete" class="inline-act"><input type="hidden" name="name" value="{{ name }}"><button class="btn btn-outline" type="submit"><i class="bi bi-trash3" aria-hidden="true"></i>Remove this run</button></form>{% endif %}
 {% endcall %}
 <div class="card"><dl class="ess" style="--cols:3;">{% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ value|safe }}</dd></div>{% endfor %}</dl></div>

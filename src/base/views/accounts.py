@@ -1,5 +1,6 @@
 """Integration detail pages (/manage/accounts) and their POST handlers: edit, add repo, grant access, delete."""
 
+import html
 import re
 import urllib.parse
 
@@ -7,17 +8,13 @@ from flask import Response
 
 from base import layout
 from base.config.settings import DEFAULT_TEAM_NAME, HOMEPAGE_URL
-from base.portal import read_form, require_manager, respond, show
+from base.portal import read_form, read_form_multi, require_manager, respond, show
 from base.services import audit, ciintegrations
+from base.views import integration_sections as sections
 from base.views.manage_common import HELPERS, query_params, render
 
-ACCOUNT_TABS = [
-    ("overview", "Overview", "bi-info-circle"),
-    ("edit", "Configuration", "bi-pencil-square"),
-    ("repo", "Repositories", "bi-folder2"),
-    ("diagnose", "Diagnose", "bi-activity"),
-]
-OIDC_STRATEGIES = ("github-oidc", "forgejo-oidc")
+ACCOUNT_TABS = [(key, label, icon) for key, label, icon, _group in sections.SECTIONS]
+OIDC_STRATEGIES = ciintegrations.OIDC_STRATEGIES
 EDITABLE_STRATEGIES = ["client-secret", "signed-jwt", "github-oidc", "forgejo-oidc"]
 DELETE_REQUESTED_BY_ANNOTATION = "ci.itl.io/delete-requested-by"
 DELETE_REQUESTED_AT_ANNOTATION = "ci.itl.io/delete-requested-at"
@@ -158,34 +155,13 @@ def _edit_context(spec) -> dict:
             "access": spec.get("accessLevel", "write")}
 
 
-def _repo_context(ns, name, spec, current_repos) -> dict:
-    """Which identities cover this integration's repo(s), plus the two ways to change that: widen
-    THIS identity to another repo, or grant ANOTHER existing identity access to one of its repos.
-    Both use the repoNames-folding rule (github-oidc/forgejo-oidc only)."""
-    all_cis = ciintegrations.list_ciintegrations()
-    rows = []
-    for repo in current_repos:
-        for ci in all_cis:
-            if ci["repoName"] == repo or repo in ci["repoNames"]:
-                rows.append({
-                    "repo": repo, "name": ci["name"], "auth": ci["authStrategy"],
-                    "is_self": (ci["namespace"], ci["name"]) == (ns, name),
-                    "level": ci.get("accessLevel", "write"),
-                    "url": HELPERS["account_url"](ci["namespace"], ci["name"], "repo"),
-                })
-    grantable = sorted(
-        (ci for ci in all_cis if (ci["namespace"], ci["name"]) != (ns, name) and ci["authStrategy"] in OIDC_STRATEGIES),
-        key=lambda c: c["name"],
-    )
-    return {
-        "rows": rows, "grantable": grantable, "current_repos": current_repos,
-        "can_grant": bool(current_repos and grantable),
-        "is_oidc": spec.get("authStrategy") in OIDC_STRATEGIES,
-        "repo_org": spec.get("repoOrg", ""), "auth_strategy": spec.get("authStrategy", ""),
-    }
+def _check_state(ok) -> str:
+    return "none" if ok is None else "ok" if ok else "bad"
 
 
-def _diagnose_context(spec, status, current_repos) -> dict:
+def _diagnose_context(name, spec, status, current_repos) -> dict:
+    """Configuration checks from the CR (and GitHub for the App install) followed by the push/read results of
+    the registry source; the suggested fixes only restate what a failed check says."""
     message = status.get("message") or ""
     phase = status.get("phase") or "Pending"
     checks = [
@@ -199,24 +175,78 @@ def _diagnose_context(spec, status, current_repos) -> dict:
         repo_missing = "doesn't exist on Forgejo yet" in message
         checks.append((not repo_missing, "Repo attached to its per-repo team",
                        "repo not on Forgejo yet" if repo_missing else "attached"))
+    installed = None
     if spec.get("repoProvider") == "github":
         installed = layout.app_installed_on(spec.get("repoOrg", ""))
         checks.append((installed, "GitHub App installed on repo org",
                        spec.get("repoOrg", "") if installed else "not installed" if installed is False else "unknown"))
-    return {
-        "checks": [{"ok": ok, "label": label, "value": str(value)} for ok, label, value in checks],
-        **_diagnostics_context(spec, status),
-    }
+    rows = [{"state": _check_state(ok), "label": label, "value": str(value), "error": ""} for ok, label, value in checks]
+    rows += sections.registry_checks(name)
+    fixes = sections.suggested_fixes(rows, spec, status, bool(team_match))
+    if installed is False:
+        fixes.append({"title": "The GitHub App is not installed on this repo's org",
+                      "detail": f"Install it on {spec.get('repoOrg', '')} so the reconciler and the webhook can see the repo."})
+    return {"checks": rows, "fixes": fixes}
 
 
-def _tab_context(tab, ns, name, spec, status, current_repos) -> dict:
+def _tab_context(tab, ns, name, cr, current_repos) -> dict:
+    spec, status = cr.get("spec", {}), cr.get("status", {})
     if tab == "overview":
-        return _overview_context(spec, status, current_repos)
+        return {**_overview_context(spec, status, current_repos), **sections.overview_extra(name, status)}
     if tab == "edit":
         return _edit_context(spec)
     if tab == "repo":
-        return _repo_context(ns, name, spec, current_repos)
-    return _diagnose_context(spec, status, current_repos)
+        return sections.repositories_context(spec, current_repos)
+    if tab == "iam":
+        return sections.iam_context(ns, name, spec, current_repos, HELPERS["account_url"])
+    if tab == "identity":
+        return sections.identity_context(name)
+    if tab == "properties":
+        return sections.properties_context(cr)
+    if tab == "failures":
+        return sections.failures_context(name)
+    if tab == "activity":
+        return sections.activity_context(name)
+    if tab == "workflow":
+        return _diagnostics_context(spec, status)
+    return _diagnose_context(name, spec, status, current_repos)
+
+
+def _scoped_sidebar(ns: str, name: str, active: str) -> str:
+    """The integration's own navigation, replacing the portal's while on one of its pages: a way back to
+    the list, then its sections. Same classes and ids as layout._sidebar_html, so the collapse button,
+    the menu filter and the phone drawer keep working."""
+    def link(key, label, icon):
+        cls = "side-link active" if key == active else "side-link"
+        current = ' aria-current="page"' if key == active else ""
+        href = html.escape(layout._account_url(ns, name, "" if key == "overview" else key), quote=True)
+        return (f'<a class="{cls}" href="{href}" title="{html.escape(label)}"{current}>'
+                f'<i class="bi {icon}" aria-hidden="true"></i><span>{html.escape(label)}</span></a>')
+
+    groups, current_group = [], None
+    for key, label, icon, group in sections.SECTIONS:
+        if not groups or group != current_group:
+            groups.append((group, []))
+            current_group = group
+        groups[-1][1].append(link(key, label, icon))
+    body = "".join(
+        '<div class="side-group">' + (f'<div class="side-label">{group}</div>' if group else "") + "".join(items) + "</div>"
+        for group, items in groups
+    )
+    return (
+        '<nav class="sidebar" id="mainNav" aria-label="Integration">'
+        '<button class="side-toggle" type="button" id="sideToggle" aria-pressed="false" aria-label="Collapse sidebar" title="Collapse sidebar">'
+        '<i class="bi bi-chevron-bar-left" aria-hidden="true"></i><span>Collapse</span></button>'
+        '<label class="side-filter"><i class="bi bi-search" aria-hidden="true"></i>'
+        '<input type="search" id="sideFilter" placeholder="Filter menu" aria-label="Filter menu" autocomplete="off"></label>'
+        '<div class="side-group"><a class="side-link side-back" href="/manage/integrations" title="All integrations">'
+        '<i class="bi bi-chevron-left" aria-hidden="true"></i><span>All integrations</span></a></div>'
+        + body
+        + '<div class="side-empty" id="sideEmpty" hidden>No matching pages</div></nav>'
+    )
+
+
+_SIDEBAR_RE = re.compile(r'<nav class="sidebar" id="mainNav".*?</nav>', re.DOTALL)
 
 
 def _open_repo_url(spec: dict) -> str:
@@ -234,7 +264,7 @@ def render_account(identity: str, ns: str, name: str, tab: str = "overview", fla
     cr = ciintegrations.get_ciintegration(ns, name)
     if cr is None:
         return respond(404, f"CIIntegration {name!r} not found in namespace {ns!r}")
-    if tab not in {t[0] for t in ACCOUNT_TABS}:
+    if tab not in sections.SECTION_KEYS:
         tab = "overview"
     spec, status = cr.get("spec", {}), cr.get("status", {})
     repo_names = spec.get("repoNames") or []
@@ -250,18 +280,23 @@ def render_account(identity: str, ns: str, name: str, tab: str = "overview", fla
         repo_label=_repo_label_of(spec),
         provider_icon={"github": "bi-github", "gitlab": "bi-gitlab"}.get(provider, "bi-git"),
         open_repo_url=_open_repo_url(spec),
-        active_tab=tab,
-        tabs=[(key, label, HELPERS["account_url"](ns, name, key), icon) for key, label, icon in ACCOUNT_TABS],
+        active_tab=tab, section_label=sections.SECTION_LABELS[tab],
+        section_url=HELPERS["account_url"](ns, name, "" if tab == "overview" else tab),
+        section_url_overview=HELPERS["account_url"](ns, name),
+        tab_url=lambda key: HELPERS["account_url"](ns, name, key),
         pending_delete=pending_delete,
         deleted_by=annotations.get(DELETE_REQUESTED_BY_ANNOTATION, "?"),
         deleted_ago=layout._ago(annotations.get(DELETE_REQUESTED_AT_ANNOTATION, "")),
         bot_user=spec.get("forgejoUsername", ""),
         deletes_keycloak_client=spec.get("authStrategy") in ("client-secret", "signed-jwt"),
         spec=spec, status=status,
-        **_tab_context(tab, ns, name, spec, status, current_repos),
+        **_tab_context(tab, ns, name, cr, current_repos),
     )
-    return respond(200, layout._app_page(name, "integrations", identity, content, flash=flash, areas=("account",)),
-                   content_type="text/html")
+    page = layout._app_page(name, "integrations", identity, content, flash=flash, areas=("account",))
+    # Inside one integration the sidebar is that integration's own navigation. layout has no hook for a custom
+    # sidebar, so it is swapped in the finished page; the callable keeps re from reading group references.
+    page = _SIDEBAR_RE.sub(lambda _m: _scoped_sidebar(ns, name, tab), page, count=1)
+    return respond(200, page, content_type="text/html")
 
 
 def account_detail():
@@ -351,7 +386,7 @@ def handle_account_grant_access():
 
     def done(message):
         if origin_ns and origin_name:
-            return render_account(identity, origin_ns, origin_name, "repo", flash=message)
+            return render_account(identity, origin_ns, origin_name, "iam", flash=message)
         return show("integrations", flash=message)
 
     if "|" not in target or not repo:
@@ -401,4 +436,78 @@ def handle_account_delete():
                  "deletes its Keycloak client and then the CR on its next run (every few minutes).")
     except Exception as e:  # noqa: BLE001 - admin page, must still render
         flash = f"failed to request deletion of {name!r}: {e}"
+    return show("integrations", flash=flash)
+
+
+def handle_account_remove_access():
+    """Removes one repo from an identity's coverage (a spec patch on that identity). The last repo of an
+    identity cannot be removed: without repoNames/repoName the identity would become org-wide, which is the
+    opposite of revoking, so that case is a delete instead."""
+    identity = require_manager()
+    if isinstance(identity, Response):
+        return identity
+    params = read_form()
+    origin_ns, origin_name = params.get("ns", "").strip(), params.get("name", "").strip()
+    target, repo = params.get("target", "").strip(), params.get("repo", "").strip()
+
+    def done(message):
+        if origin_ns and origin_name:
+            return render_account(identity, origin_ns, origin_name, "iam", flash=message)
+        return show("integrations", flash=message)
+
+    if "|" not in target or not repo:
+        return respond(400, "target and repo are required")
+    target_ns, target_name = target.split("|", 1)
+    cr = ciintegrations.get_ciintegration(target_ns, target_name)
+    if cr is None:
+        return done(f"{target_name!r} not found - nothing done.")
+    spec = cr.get("spec", {})
+    if spec.get("authStrategy") not in OIDC_STRATEGIES:
+        return done(f"{target_name!r} uses {spec.get('authStrategy')!r}; only github-oidc/forgejo-oidc identities cover several repos. Nothing done.")
+    update = ciintegrations.spec_without_repo(spec, repo)
+    if update is None:
+        return done(f"{repo!r} is the only repo {target_name!r} covers (or it does not cover it) - removing it would "
+                    "not revoke anything. Delete the integration instead. Nothing done.")
+    try:
+        ciintegrations.patch_ciintegration_spec(target_ns, target_name, update)
+        audit.append_audit(identity, "Removed repo access", f"{target_name} → {repo}")
+        flash = (f"removed {repo!r} from {target_name!r} - it now covers {', '.join(update['repoNames'])}. Only the spec "
+                 "changes here: what the reconciler revokes for the dropped repo is decided on its next scheduled pass.")
+    except Exception as e:  # noqa: BLE001 - admin page, must still render
+        flash = f"failed to remove {repo!r} from {target_name!r}: {e}"
+    return done(flash)
+
+
+def handle_accounts_delete_many():
+    """Bulk delete from the integrations list. Same revoke-first deletion as a single delete; the typed
+    confirmation is the number of integrations selected."""
+    identity = require_manager()
+    if isinstance(identity, Response):
+        return identity
+    picks = []
+    for item in read_form_multi("item"):
+        if "|" in item and item.strip() not in picks:
+            picks.append(item.strip())
+    if not picks:
+        return show("integrations", flash="nothing selected - nothing deleted.")
+    if read_form().get("confirm", "").strip() != str(len(picks)):
+        return show("integrations", flash=f"the typed count didn't match the {len(picks)} selected - nothing deleted.")
+    requested, skipped = [], []
+    for item in picks:
+        ns, name = item.split("|", 1)
+        cr = ciintegrations.get_ciintegration(ns, name)
+        annotations = (cr or {}).get("metadata", {}).get("annotations") or {}
+        if cr is None or annotations.get(ciintegrations.DELETE_ANNOTATION) == "true":
+            skipped.append(name)
+            continue
+        try:
+            ciintegrations.request_ci_deletion(ns, name, identity)
+            audit.append_audit(identity, "Requested deletion", name)
+            requested.append(name)
+        except Exception as e:  # noqa: BLE001 - admin page, report and carry on with the rest
+            skipped.append(f"{name} ({e})")
+    flash = (f"deletion requested for {len(requested)} integration{'s' if len(requested) != 1 else ''}"
+             f"{': ' + ', '.join(requested) if requested else ''} - the reconciler revokes each one's access and removes it on its next run.")
+    if skipped:
+        flash += f" Skipped (not found, already being deleted or failed): {', '.join(skipped)}."
     return show("integrations", flash=flash)

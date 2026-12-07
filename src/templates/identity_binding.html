@@ -1,0 +1,79 @@
+{% from "_ui_macros.html" import title_bar, command_bar, tab_row, empty_state, status_pill, dialog, card %}
+{% if not binding %}
+{{ title_bar("Binding not found", icon="bi-person-badge", crumbs=[("Home", "/manage"), ("Identity", "/manage/identity"), (missing, None)]) }}
+<div class="card">{{ empty_state("No binding named " ~ missing, "It was revoked, or it is not a github-oidc / forgejo-oidc integration.", icon="bi-person-badge") }}
+<p><a class="btn btn-outline" href="/manage/identity">Back to Identity</a></p></div>
+{% else %}
+{% call title_bar(binding.name, subtitle="Federated binding, " ~ binding.target, icon="bi-person-badge",
+                  crumbs=[("Home", "/manage"), ("Identity", "/manage/identity"), (binding.name, None)]) %}
+  <a class="btn btn-outline btn-sm" href="{{ integration_edit_url }}">Edit</a>
+  <button class="btn btn-danger btn-sm" type="button" data-open="revoke-binding"{% if binding.deleting %} disabled title="Revocation already requested"{% endif %}>Revoke</button>
+  <a class="btn btn-outline btn-sm" href="/manage/identity?binding={{ binding.name }}&tab={{ tab }}">Refresh</a>
+{% endcall %}
+{{ tab_row([("properties", "Properties", "/manage/identity?binding=" ~ binding.name), ("test", "Test & use", "/manage/identity?binding=" ~ binding.name ~ "&tab=test"), ("activity", "Activity", "/manage/identity?binding=" ~ binding.name ~ "&tab=activity")], tab, label="Binding sections") }}
+{% if binding.deleting %}<div class="banner wait"><i class="bi bi-hourglass-split" aria-hidden="true"></i><div><b>Revocation requested.</b> The reconciler removes the bot from its teams and deletes this integration on its next run.</div></div>{% endif %}
+{% if binding.wildcard %}<div class="banner wait" role="status"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><b>Wildcard subject.</b> {{ binding.wildcard_reason }} Narrow it to a single repository on the <a href="{{ integration_url }}&tab=repo">Repositories</a> tab of the integration.</div></div>{% endif %}
+
+{% if tab == "properties" %}
+<section class="card"><dl class="kv-list">
+  <div><dt>Mode</dt><dd>Job identity</dd></div>
+  <div><dt>Issuer</dt><dd><code>{{ binding.issuer }}</code> <span class="muted">({{ binding.issuer_label }})</span></dd></div>
+  <div><dt>Claim rule</dt><dd>{% for r in binding.rules %}<code>{{ r.flag }} {{ r.claim }}={{ r["values"]|join(",") }}</code>{% endfor %}</dd></div>
+  <div><dt>Subject</dt><dd><code>{{ binding.subject }}</code></dd></div>
+  <div><dt>Audience</dt><dd>{% if binding.audience %}<code>{{ binding.audience }}</code> <span class="muted">({{ binding.scope }})</span>{% else %}<span class="muted">pending first reconcile</span>{% endif %}</dd></div>
+  <div><dt>Read audience</dt><dd>{% if binding.read_audience %}<code>{{ binding.read_audience }}</code> <span class="muted">(read:package)</span>{% elif binding.skip_read %}<span class="muted">opted out (skipReadAccess)</span>{% else %}<span class="muted">pending first reconcile</span>{% endif %}</dd></div>
+  <div><dt>Target</dt><dd>{% for t in binding.targets %}<div>Forgejo team <code>{{ t.org }}/{{ t.team }}</code> ({{ t.access }}){% if t.note %} <span class="muted small">{{ t.note }}</span>{% endif %}</div>{% endfor %}</dd></div>
+  <div><dt>Bot account</dt><dd><code>{{ binding.bot }}</code></dd></div>
+  <div><dt>Self-hosted only</dt><dd>Not enforced <span class="muted small">(no check exists)</span></dd></div>
+  <div><dt>Fork PRs</dt><dd>Not enforced <span class="muted small">(no check exists)</span></dd></div>
+  <div><dt>State</dt><dd>{% if binding.deleting %}{{ status_pill("Deleting", "amber") }}{% else %}{{ phase_pill(binding.phase) }}{% endif %}{% if binding.wildcard %} {{ status_pill("Wildcard", "amber") }}{% endif %}</dd></div>
+  <div><dt>Last reconcile</dt><dd>{{ when(binding.last_reconcile) }}</dd></div>
+  {% if binding.message %}<div><dt>Message</dt><dd>{{ binding.message }}</dd></div>{% endif %}
+</dl></section>
+<p class="muted small">Self-hosted and fork-PR restrictions from the design are not offered: no rule in Forgejo or the reconciler enforces them. The integration itself is on <a href="{{ integration_url }}">its own page</a>.</p>
+
+{% elif tab == "test" %}
+<div class="banner good" role="note"><i class="bi bi-shield-check" aria-hidden="true"></i><div><b>What is enforced.</b> Forgejo checks only the issuer, the audience, and the claim rule above ({{ binding.subject_claim }}). <b>runner_environment and fork pull requests are NOT checked anywhere</b>: a token from a github-hosted runner or from a fork pull request passes if those three match. This test reproduces exactly those checks; it never contacts Forgejo.</div></div>
+<form method="get" action="/manage/identity" class="card id-test">
+  <input type="hidden" name="binding" value="{{ binding.name }}"><input type="hidden" name="tab" value="test"><input type="hidden" name="run" value="1">
+  <h2>Sample token</h2>
+  <div class="id-fields">
+    <label class="field"><span>Issuer (iss)</span><input type="text" name="iss" value="{{ claims.iss }}"></label>
+    <label class="field"><span>Audience (aud)</span><input type="text" name="aud" value="{{ claims.aud }}"></label>
+    <label class="field"><span>repository</span><input type="text" name="repository" value="{{ claims.repository }}"></label>
+    <label class="field"><span>repository_owner</span><input type="text" name="repository_owner" value="{{ claims.repository_owner }}"></label>
+    <label class="field"><span>sub</span><input type="text" name="sub" value="{{ claims.sub }}"></label>
+    <label class="field"><span>runner_environment <span class="muted">(not enforced)</span></span><select name="runner_environment"><option{{ ' selected' if claims.runner_environment == 'github-hosted' }}>github-hosted</option><option{{ ' selected' if claims.runner_environment == 'self-hosted' }}>self-hosted</option></select></label>
+    <label class="field"><span>event_name <span class="muted">(not enforced)</span></span><input type="text" name="event_name" value="{{ claims.event_name }}"></label>
+    <label class="check"><input type="checkbox" name="fork" value="1"{{ ' checked' if claims.fork }}> Request comes from a fork pull request <span class="muted small">(not enforced)</span></label>
+  </div>
+  <button class="btn" type="submit">Test token</button>
+</form>
+{% if result %}
+<section class="card id-result {{ 'ok' if result.accepted else 'no' }}"><h2>Result</h2>
+  <div class="tbl-wrap"><table class="data id-table"><thead><tr><th>Claim</th><th>Value</th><th>Result</th></tr></thead><tbody>
+  {% for c in result.checks %}<tr><td data-label="Claim"><code>{{ c.claim }}</code></td><td data-label="Value">{{ c.value or "empty" }}</td>
+    <td data-label="Result">{% if c.state == "pass" %}{{ status_pill("pass", "green") }}{% elif c.state == "fail" %}{{ status_pill("fail", "red") }}{% else %}{{ status_pill("not enforced", "neutral") }}{% endif %} <span class="muted small">{{ c.detail }}</span></td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="banner {{ 'good' if result.accepted else 'bad' }}"><i class="bi {{ 'bi-check-circle-fill' if result.accepted else 'bi-x-circle-fill' }}" aria-hidden="true"></i><div>{{ result.verdict }}</div></div>
+</section>
+{% endif %}
+{% call card("Workflow snippet") %}<pre class="id-pre">{{ snippet }}</pre>{% endcall %}
+
+{% else %}
+{% call card("Activity") %}
+<p class="muted small">Last reconcile {{ when(binding.last_reconcile) }}{% if binding.message %}: {{ binding.message }}{% endif %}. Last-used tracking is not available: Forgejo does not report which token was used when.</p>
+{% if entries %}<div class="tbl-wrap"><table class="data"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>
+{% for e in entries %}<tr><td>{{ when(e.at) }}</td><td>{{ e.who }}</td><td>{{ e.action }}</td><td>{{ e.target }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}{{ empty_state("No portal changes recorded", "Changes made through this portal show up here.", icon="bi-clock-history") }}{% endif %}
+{% endcall %}
+{% endif %}
+
+{% set revoke_foot %}<button class="btn btn-danger" type="submit" id="revokeBindingBtn" disabled>Revoke</button><button class="btn btn-outline" type="button" data-close>Cancel</button>{% endset %}
+{% call dialog("revoke-binding", "Revoke " ~ binding.name ~ "?", action="/manage/identity/revoke", foot=revoke_foot, icon="bi-exclamation-triangle-fill") %}
+<input type="hidden" name="name" value="{{ binding.name }}">
+<p>Marks the integration for deletion. The reconciler then removes the bot {% if binding.bot %}<code>{{ binding.bot }}</code> {% endif %}from its Forgejo teams, disables its login and deletes the CIIntegration. Forgejo has no delete API for Authorized Integrations; disabling the bot is what makes the integration useless. CI jobs that rely on this binding fail from then on until it is recreated.</p>
+<label class="field" style="margin-top:12px;"><span>Type <b>{{ binding.name }}</b> to confirm</span>
+  <input type="text" name="confirm" autocomplete="off" data-confirm="{{ binding.name }}" data-confirm-button="revokeBindingBtn"></label>
+{% endcall %}
+{% endif %}

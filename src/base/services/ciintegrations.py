@@ -15,6 +15,25 @@ from base.config.settings import (
 )
 from base.services import kube
 
+# Strategies whose identity is matched by token claims, so one identity can cover several repos.
+OIDC_STRATEGIES = ("github-oidc", "forgejo-oidc")
+
+
+def repos_of_spec(spec: dict) -> list:
+    """The repos a spec covers: repoNames, else the single repoName, else nothing (org-wide)."""
+    names = spec.get("repoNames") or []
+    return list(names) if names else ([spec["repoName"]] if spec.get("repoName") else [])
+
+
+def spec_without_repo(spec: dict, repo: str) -> dict | None:
+    """The spec update that drops ``repo`` from what this identity covers, or None when that is not
+    allowed: the repo is not covered, or it is the last one (dropping it would turn the identity
+    org-wide, which widens access instead of removing it)."""
+    covered = repos_of_spec(spec)
+    if repo not in covered or len(covered) < 2:
+        return None
+    return {"repoNames": sorted(r for r in covered if r != repo), "repoName": None}
+
 
 def slugify(repo_name: str) -> str:
     # Deterministic, mechanical - NOT the human-chosen short names existing integrations use

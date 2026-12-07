@@ -1,31 +1,55 @@
-{% from "_ui_macros.html" import title_bar, command_bar, empty_state %}
+{% from "_ui_macros.html" import title_bar, command_bar, empty_state, dialog, flyout, bulk_all, bulk_item, bulk_toolbar %}
 {{ title_bar("Integrations", subtitle="CI integrations: repos onboarded to CI", icon="bi-diagram-3",
              crumbs=[("Home", "/manage"), ("Integrations", None)]) }}
 {% call command_bar("Page actions") %}
-  <a class="cbtn" href="/manage/reprovision"><i class="bi bi-plus-lg" aria-hidden="true"></i><span class="lbl">Re-provision repo</span></a>
-  <span class="csep" aria-hidden="true"></span>
+  <button class="cbtn" type="button" id="rpOpen" data-open="reprovisionFlyout"><i class="bi bi-arrow-repeat" aria-hidden="true"></i><span class="lbl">Re-provision repos</span></button>
   <a class="cbtn" href="/manage/integrations"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="lbl">Refresh</span></a>
+  <span class="csep" aria-hidden="true"></span>
+  {{ bulk_toolbar("ints", "Delete", opens="bulkDelete") }}
 {% endcall %}
 <div class="flt" role="search">
   <label class="search int-search"><i class="bi bi-funnel" aria-hidden="true"></i><input type="search" id="fQ" value="{{ q }}" placeholder="Filter by client ID or repo" aria-label="Filter by client ID or repo"></label>
-  <select id="fPhase" aria-label="Phase"><option value="">Phase: All</option><option>Ready</option><option>Failed</option><option>Pending</option></select>
-  <select id="fAuth" aria-label="Auth"><option value="">Auth: All</option>{% for strategy in strategies %}<option value="{{ strategy }}">{{ strategy }}</option>{% endfor %}</select>
+  <select id="fPhase" aria-label="Phase"><option value="">Phase: All</option>{% for phase in phases %}<option value="{{ phase }}">Phase: {{ phase }}</option>{% endfor %}</select>
+  <select id="fAuth" aria-label="Auth"><option value="">Auth: All</option>{% for strategy in strategies %}<option value="{{ strategy }}">Auth: {{ strategy }}</option>{% endfor %}</select>
 </div>
-<div class="int-meta muted">Showing <span id="ciCount">{{ rows|length }}</span> of {{ rows|length }} integrations.</div>
+<div class="int-meta muted">Showing <span id="ciCount">{{ rows|length }}</span> of {{ rows|length }} records.</div>
 <div class="tbl-wrap">
-<table class="data" id="ciTable">
-  <thead><tr><th scope="col">Client ID</th><th scope="col">Repo</th><th scope="col">Auth</th><th scope="col">Phase</th><th scope="col">Last reconcile</th><th><span class="sr-only">Open</span></th></tr></thead>
+<table class="data int-table" id="ciTable">
+  <thead><tr><th class="sel" scope="col">{{ bulk_all("ints", "Select all integrations") }}</th><th scope="col">Name</th><th scope="col">Repo</th><th scope="col">Auth</th><th scope="col">Phase</th><th scope="col">Last reconcile</th><th><span class="sr-only">Open</span></th></tr></thead>
   <tbody>{% for row in rows %}<tr class="row-link" data-href="{{ row.url }}" data-text="{{ row.search_text }}"
     data-phase="{{ row.phase_filter }}" data-auth="{{ row.auth }}">
-  <td><a href="{{ row.url }}"><b>{{ row.name }}</b></a></td>
-  <td>{{ row.repo }}</td>
-  <td><code>{{ row.auth }}</code></td>
-  <td>{% if row.deleting %}<span class="pill pill-amber">Deleting</span>{% else %}{{ row.phase_pill }}{% endif %}</td>
-  <td class="muted">{{ row.last_reconcile }}</td>
+  <td class="sel">{{ bulk_item("ints", "item", row.key, "Select " ~ row.name) }}</td>
+  <td class="int-name"><a href="{{ row.url }}"><b>{{ row.name }}</b></a></td>
+  <td data-label="Repo">{{ row.repo }}</td>
+  <td data-label="Auth"><code>{{ row.auth }}</code></td>
+  <td data-label="Phase">{% if row.deleting %}<span class="pill pill-amber">Deleting</span>{% else %}{{ row.phase_pill }}{% endif %}</td>
+  <td class="muted" data-label="Last reconcile">{{ row.last_reconcile }}</td>
   <td class="chev"><i class="bi bi-chevron-right" aria-hidden="true"></i></td>
-</tr>{% else %}<tr><td colspan="6" class="muted">No CIIntegration CRs found (or the lookup failed).</td></tr>{% endfor %}</tbody>
+</tr>{% else %}<tr><td colspan="7" class="muted">No CIIntegration CRs found (or the lookup failed).</td></tr>{% endfor %}</tbody>
 </table>
 </div>
+
+{% set bulk_foot -%}
+<button class="btn btn-outline" type="button" data-close>Cancel</button><button class="btn btn-danger" type="submit" id="bulkDeleteBtn">Delete</button>
+{%- endset %}
+{% call dialog("bulkDelete", "Delete integrations?", action="/manage/accounts/delete-many", foot=bulk_foot, icon="bi-exclamation-triangle-fill") %}
+<p class="int-bd-names" id="bdNames"></p>
+<p class="danger-note">Each one is marked for deletion. On its next run the reconciler revokes the identity's access first (Forgejo team
+memberships, login, Keycloak client) and only then removes the CIIntegration. Pipelines using them stop being able to publish or pull.
+This cannot be undone.</p>
+<div id="bdFields"></div>
+<label class="field acc-confirm"><span>Type <b id="bdCount">0</b> to confirm</span>
+  <input type="text" id="bdConfirm" name="confirm" autocomplete="off" inputmode="numeric" data-confirm="0" data-confirm-button="bulkDeleteBtn"></label>
+{% endcall %}
+
+{% set rp_foot -%}
+<button class="btn" type="submit" id="rpSubmit" disabled>Re-provision selected</button><button class="btn btn-outline" type="button" data-close>Cancel</button><span class="muted small" id="rpCount" aria-live="polite">0 selected</span>
+{%- endset %}
+{% call flyout("reprovisionFlyout", "Re-provision repositories", action="/manage/reprovision", foot=rp_foot) %}
+<p class="muted small">For repos that pre-date the App install, or whose webhook was missed. A repo that already has an integration is left unchanged.</p>
+<div id="rpBody" data-src="/manage/integrations/reprovision-repos"><p class="muted">Loading repositories from GitHub&hellip;</p></div>
+{% endcall %}
+
 {% raw %}<script>
 (function () {
   var q = document.getElementById("fQ"), ph = document.getElementById("fPhase"), au = document.getElementById("fAuth");
@@ -41,8 +65,51 @@
   }
   [q, ph, au].forEach(function (el) { el.addEventListener("input", apply); el.addEventListener("change", apply); });
   document.querySelectorAll("#ciTable tr.row-link").forEach(function (tr) {
-    tr.addEventListener("click", function (e) { if (!e.target.closest("a")) location.href = tr.dataset.href; });
+    tr.addEventListener("click", function (e) { if (!e.target.closest("a, input, label")) location.href = tr.dataset.href; });
   });
   apply();
+
+  // Bulk delete: list what is ticked, carry the ticked rows as hidden fields, and ask for the count to be typed.
+  var bulkBtn = document.querySelector('[data-bulk-action="ints"]');
+  if (bulkBtn) bulkBtn.addEventListener("click", function () {
+    var picked = Array.prototype.slice.call(document.querySelectorAll('input[data-bulk-item="ints"]:checked'));
+    var names = picked.map(function (c) { return c.getAttribute("aria-label").replace(/^Select /, ""); });
+    var fields = document.getElementById("bdFields");
+    fields.textContent = "";
+    picked.forEach(function (c) {
+      var h = document.createElement("input"); h.type = "hidden"; h.name = "item"; h.value = c.value; fields.appendChild(h);
+    });
+    var n = picked.length, word = n === 1 ? "integration" : "integrations";
+    document.getElementById("bulkDelete-t").lastChild.textContent = "Delete " + n + " " + word + "?";
+    document.getElementById("bdNames").textContent = names.join(", ");
+    document.getElementById("bdCount").textContent = n;
+    var conf = document.getElementById("bdConfirm");
+    conf.value = ""; conf.dataset.confirm = String(n);
+    document.getElementById("bulkDeleteBtn").disabled = true;
+  });
+
+  // Re-provision flyout: the repo picker is fetched the first time the flyout opens (it costs GitHub calls).
+  var body = document.getElementById("rpBody"), submit = document.getElementById("rpSubmit"), count = document.getElementById("rpCount");
+  var loaded = false;
+  function recount() {
+    var boxes = Array.prototype.slice.call(body.querySelectorAll("input[name=org_repo]:not(:disabled)"));
+    var n = boxes.filter(function (c) { return c.checked; }).length;
+    count.textContent = n + " selected"; submit.disabled = n === 0;
+    var all = body.querySelector("#rpAll"); if (all) all.checked = n > 0 && n === boxes.length;
+  }
+  body.addEventListener("change", function (e) {
+    if (e.target.id === "rpAll") {
+      body.querySelectorAll("input[name=org_repo]:not(:disabled)").forEach(function (c) { c.checked = e.target.checked; });
+    }
+    recount();
+  });
+  document.getElementById("rpOpen").addEventListener("click", function () {
+    if (loaded) return;
+    loaded = true;
+    fetch(body.dataset.src, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function (t) { body.innerHTML = t; recount(); })
+      .catch(function () { loaded = false; body.innerHTML = '<p class="muted">Could not load the repositories. Close this panel and try again.</p>'; });
+  });
 })();
 </script>{% endraw %}

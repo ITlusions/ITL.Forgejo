@@ -1,0 +1,27 @@
+{#- Pieces shared by the dashboard and the Overview monitoring tab. -#}
+
+{#- The reconciler-run bar chart card. bars come from base.views.dashboard.run_chart_context(). -#}
+{% macro runs_chart(bars, oldest_run_ago, window_hours) -%}
+<section class="card dash-runs">
+  <div class="card-title"><h2>Reconciler runs &middot; last {{ window_hours }} h</h2>
+    <a class="more" href="/manage/activity">Activity log</a></div>
+  <div class="legend"><span>succeeded</span><span class="l-running">running</span><span class="l-slow">slow</span><span class="l-stalled">stalled</span><span class="l-failed">failed</span></div>
+  <div class="muted small">Runs of the <code>ci-integration-reconciler</code> CronJob that started in the last {{ window_hours }} hours, oldest left. Bar height is run duration; slow = over 1.5x the typical run, stalled = still running after 4x. Only Jobs the cluster still keeps can be shown.</div>
+  {% if bars %}
+  <div class="bars" role="img" aria-label="Reconciler runs of the last {{ window_hours }} hours, oldest first">{% for bar in bars %}<div class="bar {{ bar.css_class }}" style="height:{{ bar.height }}%" title="{{ bar.title }}"></div>{% endfor %}</div>
+  <div class="bar-axis"><span>{{ oldest_run_ago or "oldest run" }}</span><span>now</span></div>
+  {% else %}
+  <p class="muted">No reconciler runs in the last {{ window_hours }} hours.</p>
+  {% endif %}
+</section>
+{%- endmacro %}
+
+{#- Needs-attention card. items: layout._attention_items(); limit: show only the first N (0 = all) with a link to the rest. -#}
+{% macro attention_card(items, limit=0, more_href="") -%}
+{% from "_macros_manage.html" import attention_row %}
+<section class="card">
+  <div class="card-title"><h2>Needs attention{% if items %} ({{ items|length }}){% endif %}</h2>
+    {% if more_href and limit and items|length > limit %}<a class="more" href="{{ more_href }}">All {{ items|length }}</a>{% endif %}</div>
+  {%- for item in (items[:limit] if limit else items) %}{{ attention_row(item) }}{% else %}<div class="attn"><i class="bi bi-check-circle ok" aria-hidden="true"></i><div class="a-body"><div class="a-title">All clear</div><div class="a-sub">Every integration is Ready and the App is installed on every allowed org.</div></div></div>{% endfor %}
+</section>
+{%- endmacro %}

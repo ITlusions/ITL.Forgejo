@@ -1,0 +1,12 @@
+{#- Shared top of every Identity page: title bar, actions, view tabs, the add-binding flyout. -#}
+{% from "_ui_macros.html" import title_bar, command_bar, tab_row, flyout %}
+{{ title_bar("Identity", subtitle="Federated credentials: who may assume what, matched on token claims", icon="bi-person-badge",
+             crumbs=[("Home", "/manage"), ("Identity", None)]) }}
+{% call command_bar("Page actions") %}
+  <button class="cbtn" type="button" data-open="add-binding"><i class="bi bi-plus-lg" aria-hidden="true"></i><span class="lbl">Add binding</span></button>
+  <span class="csep" aria-hidden="true"></span>
+  <a class="cbtn" href="/manage/identity{% if active != 'bindings' %}?view={{ active }}{% endif %}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="lbl">Refresh</span></a>
+{% endcall %}
+{{ tab_row([("bindings", "Bindings", "/manage/identity"), ("trust", "Cluster trust", "/manage/identity?view=trust"), ("matrix", "Access matrix", "/manage/identity?view=matrix")], active, label="Identity views") }}
+{% if error %}<div class="banner bad" role="alert"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div><b>The integrations could not be read.</b> {{ error }}. The lists below are empty because of that, not because there are no bindings.</div></div>{% endif %}
+{% include "identity_add_flyout.html" %}

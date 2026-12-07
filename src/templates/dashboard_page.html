@@ -1,34 +1,36 @@
-{% from "_macros_manage.html" import tile, attention_row, list_row, dist_row %}
+{% from "_macros_manage.html" import dist_row %}
+{% from "_macros_start.html" import runs_chart, attention_card %}
 {% from "_ui_macros.html" import title_bar, card %}
 {% call title_bar("Dashboard", subtitle="Welcome back, " ~ greeting_name, icon="bi-speedometer2", crumbs=[("Home", None)]) %}
 <a class="btn btn-outline" href="/manage"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
 {% endcall %}
-<div class="tiles">
-  {{ tile("Integrations", total, new_this_week_text) }}
-  {{ tile("Ready", ready_count, ready_percent_text, " green") }}
-  {{ tile("Failed", failed_count, failed_sub, " red" if failed_count else "") }}
-  {{ tile("Last reconcile", last_reconcile_short, "most recent CR reconcile") }}
-</div>
 <div class="grid-2 dash-grid">
-  <section class="card dash-runs">
-    <div class="card-title"><h2>Reconciler runs</h2><div class="legend"><span>succeeded</span><span class="l-running">running</span><span class="l-slow">slow</span><span class="l-stalled">stalled</span><span class="l-failed">failed</span></div></div>
-    <div class="muted small">Recent <code>ci-integration-reconciler</code> Jobs, oldest left - bar height is run duration. Slow = over 1.5x the typical run, stalled = still running after 4x.</div>
-    {% if bars %}
-    <div class="bars" role="img" aria-label="Recent reconciler runs, oldest first">{% for bar in bars %}<div class="bar {{ bar.css_class }}" style="height:{{ bar.height }}%" title="{{ bar.title }}"></div>{% endfor %}</div>
-    <div class="bar-axis"><span>{{ oldest_run_ago }}</span><span>now</span></div>
-    {% else %}
-    <p class="muted">No reconciler runs found.</p>
-    {% endif %}
-  </section>
-  {% call card("Needs attention" ~ (" (" ~ attention|length ~ ")" if attention else "")) %}
-    {%- for item in attention %}{{ attention_row(item) }}{% else %}<div class="attn"><i class="bi bi-check-circle ok" aria-hidden="true"></i><div class="a-body"><div class="a-title">All clear</div><div class="a-sub">Every integration is Ready and the App is installed on every allowed org.</div></div></div>{% endfor %}
-  {% endcall %}
+  {{ runs_chart(bars, oldest_run_ago, window_hours) }}
+  {{ attention_card(attention) }}
+</div>
+<div class="tiles dash-tiles">
+  {%- for t in tiles %}
+  <div class="tile{{ ' red' if t.label == 'Integrations' and failed_count else '' }}">
+    <div class="tile-label">{{ t.label }} <a class="more" href="{{ t.href }}">Open</a></div>
+    <div class="tile-value">{{ t.value }}</div>
+    <div class="tile-sub">{{ t.sub }}</div>
+  </div>
+  {%- endfor %}
+  <div class="tile"><div class="tile-label">Last reconcile</div><div class="tile-value">{{ last_reconcile_short }}</div><div class="tile-sub">most recent CR reconcile</div></div>
 </div>
 <div class="grid-2 dash-grid">
   {% call card("Recently onboarded", link_href="/manage/integrations", link_label="All integrations") %}
-    {%- for row in recent %}{{ list_row(row.href, row.label, row.when) }}{% else %}<p class="muted">Nothing onboarded yet.</p>{% endfor %}
+    {%- for row in recent %}
+    <div class="dash-recent"><a class="dr-main" href="{{ row.href }}"><span class="dr-name">{{ row.name }}</span><span class="dr-sub">{{ row.label }}</span></a>
+      {{ phase_pill(row.phase) }}<span class="muted small">{{ row.when }}</span></div>
+    {%- else %}<p class="muted">Nothing onboarded yet.</p>{% endfor %}
   {% endcall %}
-  {% call card("Auth strategy") %}
-    {%- for row in strategies %}{{ dist_row(row.name, row.count, row.percent) }}{% else %}<p class="muted">No integrations yet.</p>{% endfor %}
-  {% endcall %}
+  <div class="dash-stack">
+    {% call card("Quick links") %}
+      {%- for link in quick_links %}<a class="dash-quick" href="{{ link.href }}"><i class="bi {{ link.icon }}" aria-hidden="true"></i>{{ link.label }}</a>{% endfor %}
+    {% endcall %}
+    {% call card("Auth strategy") %}
+      {%- for row in strategies %}{{ dist_row(row.name, row.count, row.percent) }}{% else %}<p class="muted">No integrations yet.</p>{% endfor %}
+    {% endcall %}
+  </div>
 </div>

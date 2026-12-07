@@ -1,0 +1,8 @@
+{% from "_ui_macros.html" import card, empty_state %}
+{% if bindings -%}
+<div class="tbl-wrap"><table class="data acc-bindings">
+<thead><tr><th scope="col">Name</th><th scope="col">Mode</th><th scope="col">Audience</th><th scope="col">Subject</th><th scope="col">Target</th><th scope="col">State</th></tr></thead>
+<tbody>{% for b in bindings %}<tr><td>{% if b.url %}<a href="{{ b.url }}">{{ b.name }}</a>{% else %}{{ b.name }}{% endif %}</td><td>{{ b.mode }}</td><td><code>{{ b.audience }}</code></td><td><code>{{ b.subject }}</code></td><td>{{ b.target }}</td><td>{{ b.state }}</td></tr>{% endfor %}</tbody></table></div>
+{%- else -%}
+<div class="card">{{ empty_state("No identity bindings for this repo yet.", "Bindings map a workload identity (issuer, subject, audience) to what it may do. Add one from the Identity page.", icon="bi-person-badge") }}</div>
+{%- endif %}

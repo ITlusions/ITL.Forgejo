@@ -1,0 +1,6 @@
+{% from "_ui_macros.html" import card %}
+{% call card("Properties", icon="bi-list-ul") %}
+<div class="tbl-wrap"><table class="data kv acc-props">
+<tbody>{% for label, value in properties %}<tr><th scope="row">{{ label }}</th><td>{% if value %}{{ value }}{% else %}<span class="muted">none</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<p class="muted small acc-note">Read from the CIIntegration resource and its status. The full document is under <b>JSON view</b> on <a href="{{ tab_url('overview') }}">Overview</a>.</p>
+{% endcall %}

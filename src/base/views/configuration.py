@@ -11,13 +11,33 @@ from base.config.settings import (
     SKIP_FORKS,
 )
 from base.portal import page
+from base.services import reconcile_schedule
+
+# Everything except the schedule reaches the portal as environment variables that the chart fills from
+# values.yaml (ciWebhookReceiver.*), so "values.yaml" is the honest source; the schedule is read live.
+VALUES_SOURCE = "values.yaml"
+SCHEDULE_SOURCE = "CronJob (ciIntegrationController.schedule)"
+
+
+def settings_rows() -> list:
+    """(name, value, source, note) per setting, in display order. skipForks and skipArchived are separate rows."""
+    schedule = reconcile_schedule.read_reconcile_schedule()
+    if schedule is None:
+        interval = ("unavailable", "The reconciler CronJob could not be read (the portal may lack permission to list CronJobs).")
+    else:
+        interval = (schedule["schedule"], " - ".join(part for part in (
+            schedule["reading"], "suspended" if schedule["suspended"] else "") if part))
+    return [
+        ("allowedOrgs", ", ".join(sorted(ALLOWED_ORGS)) or "—", VALUES_SOURCE, ""),
+        ("defaultAuthStrategy", DEFAULT_AUTH_STRATEGY, VALUES_SOURCE, ""),
+        ("defaultTeamName", DEFAULT_TEAM_NAME, VALUES_SOURCE, ""),
+        ("defaultScope", DEFAULT_SCOPE, VALUES_SOURCE, ""),
+        ("skipForks", str(SKIP_FORKS).lower(), VALUES_SOURCE, ""),
+        ("skipArchived", str(SKIP_ARCHIVED).lower(), VALUES_SOURCE, ""),
+        ("reconcileInterval", interval[0], SCHEDULE_SOURCE, interval[1]),
+    ]
 
 
 @page("configuration", "Configuration")
 def render_configuration(identity: str, query: dict) -> str:
-    return render_template(
-        "configuration.html",
-        orgs=", ".join(sorted(ALLOWED_ORGS)) or "—",
-        auth_strategy=DEFAULT_AUTH_STRATEGY, team_name=DEFAULT_TEAM_NAME, scope=DEFAULT_SCOPE,
-        skip_forks=str(SKIP_FORKS).lower(), skip_archived=str(SKIP_ARCHIVED).lower(),
-    )
+    return render_template("configuration.html", settings=settings_rows())

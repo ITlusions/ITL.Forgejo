@@ -696,6 +696,11 @@ ciWebhookReceiver:
   # cluster). annotations: the usual prometheus.io/* scrape hints on the Service. allowFromNamespace: lets pods in
   # that namespace reach the portal port through the default-deny NetworkPolicy (empty: nothing is added).
   # serviceMonitor: a ServiceMonitor for the Prometheus Operator, only rendered when its CRD exists.
+  # The Runners pages (Scale and Restart a runner pool). false: the portal only reads runners, and the two actions
+  # answer 'lacks permission'. true: the portal ServiceAccount may patch deployments/scale and delete pods in the
+  # runners namespace. Pod deletion and scaling are audited in the portal; nothing else is writable.
+  runners:
+    manage: false
   metrics:
     annotations: true
     allowFromNamespace: ""

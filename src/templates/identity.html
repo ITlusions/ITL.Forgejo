@@ -1,0 +1,21 @@
+{% from "_ui_macros.html" import empty_state, status_pill %}
+{% include "identity_head.html" %}
+<div class="flt id-filter" role="group" aria-label="Mode filter">
+  {% for key, label in modes %}<a class="chip id-chip{{ ' on' if key == mode else '' }}" href="/manage/identity{% if key != 'all' %}?mode={{ key }}{% endif %}">{{ label }}</a>{% endfor %}
+</div>
+{% if wildcards %}<div class="banner wait" role="status"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><b>{{ wildcards|length }} wildcard binding{{ 's' if wildcards|length != 1 else '' }}.</b> More than one repository can assume the same identity: {% for b in wildcards %}<a href="{{ b.url }}">{{ b.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</div></div>{% endif %}
+<div class="int-meta muted">Showing {{ bindings|length }} of {{ total }} records.</div>
+<div class="tbl-wrap">
+<table class="data id-table">
+  <thead><tr><th scope="col">Name</th><th scope="col">Mode</th><th scope="col">Audience</th><th scope="col">Subject</th><th scope="col">Target</th><th scope="col">State</th></tr></thead>
+  <tbody>{% for b in bindings %}<tr>
+    <td data-label="Name"><a href="{{ b.url }}"><b>{{ b.name }}</b></a></td>
+    <td data-label="Mode">{{ b.mode }}</td>
+    <td data-label="Audience">{% if b.audience %}<code>{{ b.audience }}</code>{% else %}<span class="muted">pending first reconcile</span>{% endif %}</td>
+    <td data-label="Subject"><code>{{ b.subject }}</code></td>
+    <td data-label="Target">{{ b.target }}</td>
+    <td data-label="State">{% if b.deleting %}{{ status_pill("Deleting", "amber") }}{% else %}{{ phase_pill(b.phase) }}{% endif %}{% if b.wildcard %} {{ status_pill("Wildcard", "amber", "bi-exclamation-triangle-fill") }}{% endif %}</td>
+  </tr>{% else %}<tr><td colspan="6" class="muted">{% if mode == 'pod' %}No Pod bindings: {{ unavailable["Pod mode"] }}{% elif error %}Unreadable, see above.{% else %}No identity bindings yet. A binding is a github-oidc or forgejo-oidc CIIntegration; add one with "Add binding".{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+<p class="muted small">Job = the workflow's OIDC token. Pod = the pod's projected ServiceAccount token (not implemented, see above). Wildcards (several repositories or a whole organisation) get a warning. Only Forgejo targets exist; Kubernetes and OpenBao targets are not implemented.</p>

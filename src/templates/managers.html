@@ -1,36 +1,37 @@
 {% from "_macros_managers.html" import add_manager_script %}
 {% from "_ui_macros.html" import title_bar, command_bar, flyout %}
-{{ title_bar("Managers (" ~ managers|length ~ ")", subtitle="Who may open /setup and /manage", icon="bi-people",
-             crumbs=[("Home", "/manage"), ("Managers", None)]) }}
+{{ title_bar("Access control (IAM)", subtitle="Who can manage this portal", icon="bi-people",
+             crumbs=[("Home", "/manage"), ("Access control (IAM)", None)]) }}
 {% call command_bar("Page actions") %}
   <button class="cbtn" type="button" data-open="addManager"><i class="bi bi-person-plus" aria-hidden="true"></i>Add manager</button>
   <form method="post" action="/manage/managers/sync-owners"><button class="cbtn" type="submit"><i class="bi bi-github" aria-hidden="true"></i>Sync GitHub org owners</button></form>
   <a class="cbtn" href="/manage/managers"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh</a>
 {% endcall %}
-<p class="muted small mgr-note">Checked against the identity the SSO gateway vouches for (email, or GitHub login).
-An entry can be a person or a whole GitHub team (<code>team:org/team-slug</code>) - team membership is checked live on GitHub.</p>
+<h2 class="mgr-h">Role assignments ({{ rows|length }})</h2>
 <div class="tbl-wrap"><table class="data mgr-table">
-<thead><tr><th>Identity</th><th>Type</th><th><span class="sr-only">Actions</span></th></tr></thead>
-<tbody>{% for m in managers %}<tr>
-  <td>{% if m.startswith(team_prefix) %}<i class="bi bi-people muted" aria-hidden="true"></i> <code>{{ m }}</code>{% else %}<code>{{ m }}</code>{% endif %}{% if m == identity %} <span class="muted small">(you)</span>{% endif %}</td>
-  <td>{{ "Team" if m.startswith(team_prefix) else "User" }}</td>
-  <td class="act"><form method="post" action="/manage/managers/remove">
-    <input type="hidden" name="identity" value="{{ m }}">
-    <button class="btn btn-outline btn-sm" type="submit" {% if managers|length <= 1 %}disabled title='at least one manager must remain'{% endif %}><i class="bi bi-person-dash" aria-hidden="true"></i>Remove</button>
-  </form></td>
+<thead><tr><th>Name</th><th>Type</th><th>Role</th><th>Scope</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>{% for m in rows %}<tr>
+  <td>{% if m.team %}<i class="bi bi-people muted" aria-hidden="true"></i> {% endif %}<code>{{ m.name }}</code>{% if m.you %} <span class="muted small">(you)</span>{% endif %}</td>
+  <td>{{ m.type }}</td>
+  <td>{{ m.role }}</td>
+  <td>{{ m.scope }}</td>
+  <td class="act">{% if not m.you %}<form method="post" action="/manage/managers/remove">
+    <input type="hidden" name="identity" value="{{ m.entry }}">
+    <button class="btn btn-outline btn-sm" type="submit" {% if rows|length <= 1 %}disabled title='at least one manager must remain'{% endif %}><i class="bi bi-person-dash" aria-hidden="true"></i>Remove</button>
+  </form>{% endif %}</td>
 </tr>{% endfor %}</tbody></table></div>
-<p class="muted small">Sync GitHub org owners adds every org owner across {{ orgs }} - it needs the App's members:read permission.</p>
+<p class="muted small mgr-foot">Managers can open this portal, edit integrations and add other managers.</p>
+<p class="muted small mgr-note">Checked against the identity the SSO gateway vouches for (email, or GitHub login).
+An entry can be a person or a whole GitHub team (<code>team:org/team-slug</code>) - team membership is checked live on GitHub.
+Sync GitHub org owners adds every org owner across {{ orgs }} - it needs the App's members:read permission. "GitHub owner" is read from GitHub when this page opens, not stored.</p>
 {% set add_foot %}<button class="btn" type="submit">Add manager</button><button class="btn btn-outline" type="button" data-close>Cancel</button>{% endset %}
 {% call flyout("addManager", "Add manager", action="/manage/managers/add", foot=add_foot) %}
-<div class="segmented" role="radiogroup" aria-label="Kind of manager">
-  <label><input type="radio" name="is_team" value="" checked> User</label>
-  <label><input type="radio" name="is_team" value="1"> Team</label>
-</div>
-<label class="field"><span id="mgrHint">Search GitHub members, or type an email address</span>
+<label class="field"><span id="mgrHint">Email, GitHub login or org/team</span>
   <div class="ac-wrap">
     <input type="text" name="identity" id="mgrInput" required autocomplete="off" placeholder="Start typing a name">
     <div class="ac-list" id="mgrList" hidden></div>
   </div></label>
+<label class="check mgr-team"><input type="checkbox" name="is_team" value="1" id="mgrTeam"> This is a team</label>
 <p class="muted small mgr-picked" id="mgrPicked"></p>
 {% endcall %}
 {{ add_manager_script(managers_json) }}

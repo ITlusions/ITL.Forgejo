@@ -7,9 +7,9 @@ from base.views import activity, audit, configuration, feeds, managers, webhooks
 
 bp = Blueprint("ops", __name__)
 
-# Importing the view modules registers their /manage page renderers; audit and configuration have no
-# route handler of their own, so name them here to keep that import explicit.
-PAGE_ONLY_VIEWS = (audit, configuration)
+# Importing the view modules registers their /manage page renderers; configuration has no
+# route handler of their own, so name it here to keep that import explicit.
+PAGE_ONLY_VIEWS = (configuration,)
 
 
 @bp.get("/manage/activity")
@@ -20,6 +20,11 @@ def activity_page():
 @bp.get("/manage/activity/run")
 def activity_run():
     return activity.activity_run()
+
+
+@bp.get("/manage/activity.csv")
+def activity_csv():
+    return activity.activity_csv()
 
 
 @bp.post("/manage/activity/delete")
@@ -89,4 +94,4 @@ def directory_json():
 
 @bp.get("/manage/audit.csv")
 def audit_csv():
-    return feeds.data_feed("/manage/audit.csv")
+    return audit.audit_csv()

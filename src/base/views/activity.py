@@ -2,17 +2,21 @@
 
 import html
 import urllib.parse
+from datetime import UTC, timedelta
 
 from flask import Response, render_template, request
 
-from base import portal
+from base import layout, portal
 from base.layout import _app_page, _parse_ts, _when
 from base.portal import page, require_manager, respond
 from base.services import audit, runs
-from base.views.dashboard import RUNS_SHOWN, _baseline, _run_durations, _run_state
+from base.views.csv_export import csv_response
+from base.views.dashboard import _baseline, _run_durations, _run_state
 
 RUN_OUTCOMES = ("failed", "succeeded", "running")
 LIST_LIMIT = 60
+# The typical-run baseline looks at this many of the newest runs, as the Dashboard always did.
+RUNS_SHOWN = 30
 CLEAR_ALL_LIMIT = 500
 
 # The Dashboard's run-bar state decides the colour, so a run reads the same on both pages.
@@ -50,12 +54,43 @@ def run_status_html(status: dict) -> str:
             f'{html.escape(status["label"])}</span>')
 
 
-@page("activity", "Activity")
-def render_activity(identity: str, query: dict) -> str:
-    all_runs = runs.list_recent_reconciler_runs(limit=LIST_LIMIT)
+OPERATION = "Reconcile integrations"
+DEFAULT_SPAN = "24h"
+# key -> (label, seconds or None for "everything the cluster still keeps")
+SPANS = {
+    "1h": ("Last hour", 3600),
+    "6h": ("Last 6 hours", 6 * 3600),
+    "24h": ("Last 24 hours", 24 * 3600),
+    "7d": ("Last 7 days", 7 * 24 * 3600),
+    "all": ("All kept runs", None),
+}
+
+
+def _activity_url(outcome: str, span: str, path: str = "/manage/activity") -> str:
+    params = {}
+    if outcome:
+        params["outcome"] = outcome
+    if span != DEFAULT_SPAN:
+        params["span"] = span
+    return path + ("?" + urllib.parse.urlencode(params) if params else "")
+
+
+def _collect(query: dict) -> dict:
+    """The runs the page and the CSV export both show: the timespan is applied here, on the
+    start time of each Job (runs.py only knows "the last N"), then the outcome filter."""
+    span = query.get("span", DEFAULT_SPAN)
+    if span not in SPANS:
+        span = DEFAULT_SPAN
     want = query.get("outcome", "")
-    shown = [r for r in all_runs if not want or r["outcome"] == want]
-    counts = {k: sum(1 for r in all_runs if r["outcome"] == k) for k in RUN_OUTCOMES}
+    all_runs = runs.list_recent_reconciler_runs(limit=LIST_LIMIT)
+    seconds = SPANS[span][1]
+    if seconds is None:
+        in_span = all_runs
+    else:
+        cutoff = layout.datetime.now(UTC) - timedelta(seconds=seconds)
+        # A Job without a start time has not started yet: it is as recent as it gets, so it stays.
+        in_span = [r for r in all_runs if (_parse_ts(r["startTime"]) or cutoff) >= cutoff]
+    shown = [r for r in in_span if not want or r["outcome"] == want]
     # The baseline is the typical succeeded run among the most recent ones, as on the Dashboard.
     recent = all_runs[:RUNS_SHOWN]
     baseline = _baseline(recent, _run_durations(recent))
@@ -64,17 +99,46 @@ def render_activity(identity: str, query: dict) -> str:
         {
             "name": r["name"],
             "quoted": urllib.parse.quote(r["name"]),
+            "operation": OPERATION,
             "outcome": r["outcome"],
             "status": run_status(r["outcome"], _run_state(r["outcome"], durations[r["name"]], baseline),
                                  durations[r["name"]], baseline),
             "reason": r.get("reason"),
             "started": _when(r["startTime"]),
+            "started_raw": r["startTime"],
+            "finished_raw": r["completionTime"],
             "duration": run_duration(r),
         }
         for r in shown
     ]
-    return render_template("activity.html", rows=rows, counts=counts, total=len(all_runs), want=want)
+    return {
+        "rows": rows, "want": want, "span": span, "span_label": SPANS[span][0],
+        "counts": {k: sum(1 for r in in_span if r["outcome"] == k) for k in RUN_OUTCOMES},
+        "total": len(in_span), "hidden": len(all_runs) - len(in_span),
+    }
 
+
+@page("activity", "Activity log")
+def render_activity(identity: str, query: dict) -> str:
+    data = _collect(query)
+    return render_template(
+        "activity.html", spans=[(key, label) for key, (label, _s) in SPANS.items()],
+        href=_activity_url, csv_href=_activity_url(data["want"], data["span"], "/manage/activity.csv"), **data)
+
+
+def activity_csv():
+    """Export to CSV: the same filtered list the page shows (outcome and timespan)."""
+    identity = require_manager()
+    if isinstance(identity, Response):
+        return identity
+    data = _collect(request.args.to_dict())
+    rows = [
+        (OPERATION, r["name"], r["status"]["label"], r["outcome"], r["started_raw"], r["finished_raw"],
+         r["duration"] if r["duration"] != "—" else "", r["reason"] or "")
+        for r in data["rows"]
+    ]
+    return csv_response("ci-onboarding-activity.csv",
+                        ["operation", "run", "status", "outcome", "started", "finished", "duration", "reason"], rows)
 
 def activity_run():
     identity = require_manager()

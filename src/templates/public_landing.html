@@ -11,9 +11,9 @@
         <div class="kicker">Zero-touch CI onboarding</div>
         <h1>Every new repo gets CI access<em>.</em><br>Automatically<em>.</em></h1>
         <p class="lead">A GitHub App watches {{ org }} for new repositories and wires up their CI access.
-          No static tokens, no manual onboarding per repo.</p>
+          {% if runners_live %}Runners and identities are managed in the same place. {% endif %}No static tokens, no manual onboarding per repo.</p>
         <div class="actions">
-          <a class="btn" href="/manage">Open portal</a>
+          <a class="btn" href="/manage">Manage</a>
           <a class="btn btn-dark" href="/setup"><i class="bi bi-tools" aria-hidden="true"></i>{{ "GitHub App setup" if app_ok else "Set up GitHub App" }}</a>
         </div>
       </div>
@@ -28,14 +28,16 @@
 <section class="how" id="how">
   <div class="wrap">
     <div class="kicker kicker-dim">How it works</div>
-    <h2>Three steps, one of them yours</h2>
-    <div class="steps">
+    <h2>{{ "Four" if runners_live else "Three" }} steps, one of them yours</h2>
+    <div class="steps{{ ' steps-4' if runners_live else '' }}">
       <div class="step"><div class="step-num">01 <i class="bi bi-github" aria-hidden="true"></i></div><h3>Create a repository</h3>
         <p>GitHub sends a <code>repository.created</code> event to this receiver.</p></div>
       <div class="step"><div class="step-num">02 <i class="bi bi-file-earmark-code" aria-hidden="true"></i></div><h3>CIIntegration is written</h3>
         <p>The receiver creates a CR with the org defaults for auth, team and scope.</p></div>
       <div class="step"><div class="step-num">03 <i class="bi bi-shield-check" aria-hidden="true"></i></div><h3>Access is granted</h3>
         <p>The reconciler sets up OIDC trusted publishing and per-repo team access.</p></div>
+      {% if runners_live %}<div class="step"><div class="step-num">04 <i class="bi bi-cpu" aria-hidden="true"></i></div><h3>Runners pick up jobs with OIDC identities</h3>
+        <p>Self-hosted runners run the workflows; each job proves who it is with a short-lived token.</p></div>{% endif %}
     </div>
     <div class="steps steps-next" id="sets-up">
       <div class="step"><h3>OIDC trusted publishing</h3><p>CI exchanges its short-lived GitHub Actions token for registry credentials on the fly - nothing stored in repo secrets.</p></div>

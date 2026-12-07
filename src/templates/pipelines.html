@@ -1,0 +1,45 @@
+<div class="page-head">
+  <div><h1>Pipelines</h1><p class="muted" style="margin:6px 0 0;">Every workflow per repository, the actions and reusable workflows they call, and whether those references are current.</p></div>
+  <div class="actions"><form method="post" action="/manage/pipelines/scan" style="margin:0;"><button class="btn" type="submit"><i class="bi bi-arrow-repeat"></i>Scan now</button></form></div>
+</div>
+{% if data is none %}<meta http-equiv="refresh" content="3">
+<div class="card"><p style="margin:0;"><b>First scan running</b></p>
+<p class="muted small" style="margin:6px 0 0;">Checked {{ done }} of {{ total or '...' }} repos. This page refreshes by itself.</p></div>
+{% else %}
+{% if data["error"] %}<div class="card" style="border-left:3px solid #d97706;">{{ data["error"] }}</div>{% endif %}
+{% if data.get("rate_limited") %}<div class="card" style="border-left:3px solid #d97706;">GitHub rate limit reached, scan incomplete{% if data.get("skipped") %} ({{ data["skipped"] }} repositories not checked){% endif %}. Scan again after the limit resets.</div>{% endif %}
+{% if data.get("failed") %}<div class="card" style="border-left:3px solid #d97706;"><b>{{ data["failed"] }} {{ "repository" if data["failed"] == 1 else "repositories" }} could not be scanned</b>
+<ul class="muted small" style="margin:6px 0 0;padding-left:18px;">{% for f in data.get("failures", []) %}<li>{{ f["reason"] }}</li>{% endfor %}</ul>
+{% if data["failed"] > data.get("failures", [])|length %}<p class="muted small" style="margin:6px 0 0;">and {{ data["failed"] - data.get("failures", [])|length }} more.</p>{% endif %}</div>{% endif %}
+{% if running %}<meta http-equiv="refresh" content="3"><p class="muted small">Rescanning: {{ done }} of {{ total or "..." }} repos.</p>{% endif %}
+<div class="tiles">{% for label, value, sub in tiles %}<div class="tile{% if loop.index == 3 and value %} amber{% endif %}"><div class="tile-label">{{ label }}</div><div class="tile-value">{{ value }}</div><div class="tile-sub">{{ sub }}</div></div>{% endfor %}</div>
+<nav class="tabs" style="margin-top:16px;">{% for key, label, icon in tabs %}<a class="tab{{ ' active' if key == tab else '' }}" href="{{ tab_url(key) }}"><i class="bi {{ icon }}"></i>{{ label }}</a>{% endfor %}</nav>
+<form method="get" action="/manage/pipelines" class="filters" style="margin:0 0 12px;">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input type="text" name="q" value="{{ query.get('q', '') }}" placeholder="Filter by repository">
+  {% if tab == 'repos' %}<select name="status"><option value="">Any status</option>{% for s in statuses %}<option value="{{ s }}"{% if s == want %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>{% endif %}
+  <button class="btn btn-outline" type="submit">Filter</button>
+</form>
+<div class="card" style="padding:0;"><table class="data">
+{% if tab == 'repos' %}
+<thead><tr><th>Repository</th><th>Workflows</th><th>Calls</th><th>Actions</th><th>Status</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td><a href="/manage/pipelines/repo?name={{ quote(r.repo) }}"><b>{{ r.repo }}</b></a></td>
+<td>{{ r.workflows|length }}</td><td>{{ r.workflows|sum(attribute='refs', start=[])|rejectattr('kind', 'equalto', 'local')|list|length }}</td><td>{{ r.actions|length }}</td>
+<td><span class="pill {{ pill[r.status] }}">{{ r.status }}</span></td></tr>{% else %}<tr><td colspan="5" class="muted">No repositories match.</td></tr>{% endfor %}</tbody>
+{% elif tab == 'central' %}
+<thead><tr><th>Source</th><th>Reusable workflows</th><th>Actions</th><th>Latest</th><th>Consumers</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td><a href="/manage/pipelines/source?name={{ quote(r.repo) }}"><b>{{ r.repo }}</b></a></td>
+<td>{{ r.reusable|length }}</td><td>{{ r.actions|length }}</td><td>{% if r.latest %}<code>{{ r.latest }}</code>{% else %}<span class="muted">no tag</span>{% endif %}</td>
+<td>{{ r.consumers|map(attribute='repo')|unique|list|length }} repos</td></tr>{% else %}<tr><td colspan="5" class="muted">No central sources found: no repo defines a reusable workflow or composite action.</td></tr>{% endfor %}</tbody>
+{% else %}
+<thead><tr><th>Action or workflow source</th><th>Latest</th><th>Used by</th><th>Outdated</th><th>Floating / unresolved</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td><a href="/manage/pipelines/source?name={{ quote(r.repo) }}"><b>{{ r.repo }}</b></a></td>
+<td>{% if r.latest %}<code>{{ r.latest }}</code>{% else %}<span class="muted">unknown</span>{% endif %}</td>
+<td>{{ r.consumers|map(attribute='repo')|unique|list|length }} repos</td>
+<td>{{ r.consumers|selectattr('status', 'equalto', 'Outdated')|list|length }}</td>
+<td>{{ r.consumers|selectattr('status', 'in', ['Floating', 'Unresolved'])|list|length }}</td></tr>{% else %}<tr><td colspan="5" class="muted">No external references found.</td></tr>{% endfor %}</tbody>
+{% endif %}
+</table></div>
+<p class="muted small">{{ shown }} shown · {{ data["repos_scanned"] }} repos scanned · last scan {{ ago(data["finished"]) }}.
+Pinned is a commit SHA or digest that resolves to a version; Outdated means behind the latest tag at the precision written (v4 is current while v4.2.2 is latest); Floating is a branch; Unresolved is a SHA or digest that matches no tag.</p>
+{% endif %}

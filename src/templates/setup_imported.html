@@ -1,13 +1,15 @@
-{% from "_ui_macros.html" import title_bar %}
+{% from "_ui_macros.html" import title_bar, stepper %}
 {{ title_bar("Set up GitHub App", subtitle="Credentials imported", icon="bi-github", crumbs=[("Home", "/manage"), ("Set up", None)]) }}
-{{ wizard|safe }}
+{{ stepper(steps, 3) }}
 <div class="wbody">
 <div class="banner good" role="status"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>
 <div><b>Credentials imported</b><br>Stored - nothing was created or changed on GitHub's side, this cluster just now knows
-about an App that already exists.</div></div>
+about an App that already exists.
+{%- if from_file %} The private key was read from the pod file{% if removed_key_file %} and the file was removed.{% else %}; the file could not be removed, delete <code>{{ key_file }}</code> from the pod yourself.{% endif %}{% endif %}</div></div>
 <div class="card">
 <h2>Install on allowed orgs</h2>
 <p>If it isn't installed on an org yet, do that here:</p>
 {{ checklist|safe }}
 </div>
+<div class="wbar"><a class="btn" href="/manage/overview">Go to resource</a></div>
 </div>

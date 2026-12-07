@@ -81,3 +81,80 @@
   {%- if action %}</form>{% endif %}
 </dialog>
 {%- endmacro %}
+
+{#- ── Shared pieces for the multi-page areas ─────────────────────────────────────────────────────── -#}
+
+{#- Generic multi-step stepper (the setup wizard in layout._wizard_html is separate and unchanged).
+    steps: list of labels; active: 1-based current step. Earlier steps render done (check mark), later ones dimmed.
+    Prints "Step N of M" above the row unless caption=False. -#}
+{% macro stepper(steps, active, label="Progress", caption=True) -%}
+{% if caption %}<div class="stepper-cap">Step {{ active }} of {{ steps|length }}</div>{% endif %}
+<ol class="stepper" aria-label="{{ label }}">
+{%- for s in steps %}
+  <li class="stepper-step{{ ' done' if loop.index < active else (' active' if loop.index == active else '') }}"{% if loop.index == active %} aria-current="step"{% endif %}>
+    <span class="stepper-dot" aria-hidden="true">{% if loop.index < active %}<i class="bi bi-check-lg"></i>{% else %}{{ loop.index }}{% endif %}</span>
+    <span class="stepper-label">{{ s }}</span></li>
+{%- endfor %}
+</ol>
+{%- endmacro %}
+
+{#- Collapsible key/value block ("Essentials"). rows: list of (label, value); a value may be Markup. An empty value renders
+    an em-dash-free "none". json_href: link to a JSON view page; json_dialog: id of a dialog to open instead. -#}
+{% macro essentials(rows, title="Essentials", json_href="", json_dialog="", json_label="JSON view", open=True) -%}
+<details class="essentials card"{% if open %} open{% endif %}>
+  <summary><span class="ess-title">{{ title }}</span>
+    {%- if json_href %}<a class="more" href="{{ json_href }}">{{ json_label }}</a>
+    {%- elif json_dialog %}<a class="more" href="#" data-open="{{ json_dialog }}">{{ json_label }}</a>{% endif %}</summary>
+  <dl class="kv-list ess-list">
+  {%- for k, v in rows %}
+    <div><dt>{{ k }}</dt><dd>{% if v is none or v == "" %}<span class="muted">none</span>{% else %}{{ v }}{% endif %}</dd></div>
+  {%- endfor %}
+  </dl>
+</details>
+{%- endmacro %}
+
+{#- One check result: state icon, title, detail, optional action. state: ok | bad | warn | wait | none (no data).
+    The action is a link (action_href); for anything else put markup in the caller block. -#}
+{% macro check_row(state, title, detail="", action_label="", action_href="") -%}
+{%- set icons = {"ok": "bi-check-circle-fill", "bad": "bi-x-circle-fill", "warn": "bi-exclamation-triangle-fill", "wait": "bi-hourglass-split", "none": "bi-dash-circle"} -%}
+<div class="check-row {{ state }}">
+  <i class="bi {{ icons.get(state, 'bi-dash-circle') }} check-ic" aria-hidden="true"></i>
+  <div class="check-t"><div class="check-title">{{ title }}</div>{% if detail %}<div class="check-detail">{{ detail }}</div>{% endif %}</div>
+  {% if action_label and action_href %}<a class="btn btn-outline btn-sm" href="{{ action_href }}">{{ action_label }}</a>{% endif %}
+  {% if caller %}{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{#- A warning plus its fix. Give the fix as a link (href) or as a one-click POST (post + fields, a dict of hidden inputs);
+    a POST route must itself be manager-only, audited and confirm destructive effects. tone: warn | bad | info. -#}
+{% macro fix_row(title, detail="", action_label="", href="", post="", fields=None, tone="warn") -%}
+{%- set icons = {"warn": "bi-exclamation-triangle-fill", "bad": "bi-x-octagon-fill", "info": "bi-info-circle-fill"} -%}
+<div class="fix-row {{ tone }}">
+  <i class="bi {{ icons.get(tone, 'bi-exclamation-triangle-fill') }} fix-ic" aria-hidden="true"></i>
+  <div class="fix-t"><div class="fix-title">{{ title }}</div>{% if detail %}<div class="fix-detail">{{ detail }}</div>{% endif %}</div>
+  {% if action_label and href %}<a class="btn btn-outline btn-sm" href="{{ href }}">{{ action_label }}</a>
+  {% elif action_label and post %}<form method="post" action="{{ post }}" class="inline-act">
+    {%- for k, v in (fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor -%}
+    <button class="btn btn-outline btn-sm" type="submit">{{ action_label }}</button></form>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- Bulk selection, same behaviour as the Activity page (wired by layout._SHELL_JS, no page script needed). Use one id per list:
+      header cell:  <th class="sel">{{ bulk_all("ints") }}</th>
+      row cell:     <td class="sel">{{ bulk_item("ints", "name", ci.name, "Select " ~ ci.name) }}</td>
+      command bar:  {{ bulk_toolbar("ints", "Delete", form="bulkForm") }}      (submits the form)
+                    {{ bulk_toolbar("ints", "Delete", opens="bulk-delete") }} (opens a dialog instead)
+    The button stays disabled until a row is ticked and shows "Delete (N)"; the counter reads "N selected". -#}
+{% macro bulk_all(id, label="Select all") -%}
+<input type="checkbox" data-bulk-all="{{ id }}" aria-label="{{ label }}">
+{%- endmacro %}
+
+{% macro bulk_item(id, name, value, label="Select row") -%}
+<input type="checkbox" name="{{ name }}" value="{{ value }}" data-bulk-item="{{ id }}" aria-label="{{ label }}">
+{%- endmacro %}
+
+{% macro bulk_toolbar(id, label, icon="bi-trash3", form="", opens="", danger=True) -%}
+<button class="cbtn{{ ' danger' if danger else '' }}" {% if opens %}type="button" data-open="{{ opens }}"{% else %}type="submit"{% if form %} form="{{ form }}"{% endif %}{% endif %} data-bulk-action="{{ id }}" disabled>
+  <i class="bi {{ icon }}" aria-hidden="true"></i>{{ label }}<span data-bulk-n></span></button>
+<span class="run-count" data-bulk-count="{{ id }}" aria-live="polite">0 selected</span>
+{%- endmacro %}

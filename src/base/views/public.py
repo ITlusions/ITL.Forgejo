@@ -14,7 +14,7 @@ from base import version as build_version
 from base.config.settings import OWNER_ORG, PUBLIC_BASE_URL
 from base.layout import PWA_FILES, PWA_MANIFEST, _doc, _page
 from base.portal import respond
-from base.services import credentials, metrics
+from base.services import credentials, metrics, nav_counts
 
 IMAGE_DIR = Path(__file__).resolve().parents[2] / "assets" / "img"
 
@@ -75,10 +75,19 @@ def pwa_file(path: str) -> Response:
     return _image(path.lstrip("/"), "image/png", 3600)
 
 
+def _not_authorized_preview() -> Response:
+    """What a signed-in visitor who is not on the manager list sees, shown without any account. Static on
+    purpose: the real page names the visitor and lists the managers, which an anonymous preview must not."""
+    body = render_template("public_not_authorized_preview.html")
+    return respond(200, _page("Not authorized", body), content_type="text/html")
+
+
 def login_redirect() -> Response:
     # The raw (still percent-encoded) rd value is forwarded untouched to oauth2-proxy, as before.
     query = request.query_string.decode()
     params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+    if params.get("preview") == "not-authorized":
+        return _not_authorized_preview()
     target = f"{PUBLIC_BASE_URL}/oauth2/start?rd={params.get('rd', '')}"
     body = render_template(
         "public_login_redirect.html",
@@ -96,6 +105,8 @@ def root() -> Response:
         org=OWNER_ORG,
         example=example,
         app_ok=credentials.github_app_configured(),
+        # The fourth step is only claimed when runners really exist (the count is cached, None = unknown).
+        runners_live=(nav_counts.count_for("runners") or 0) > 0,
     )
     return respond(200, _doc("Zero-touch CI onboarding", body, areas=("public",)), content_type="text/html")
 

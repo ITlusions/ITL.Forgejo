@@ -1,16 +1,33 @@
-{% from "_ui_macros.html" import title_bar %}
+{% from "_ui_macros.html" import title_bar, command_bar %}
 {{ title_bar("Configuration", subtitle="Deployment defaults applied to new integrations", icon="bi-gear",
              crumbs=[("Home", "/manage"), ("Configuration", None)]) }}
+{% call command_bar("Page actions") %}
+  <button class="cbtn" type="button" id="cfgToggle" aria-pressed="false" hidden><i class="bi bi-eye" aria-hidden="true"></i><span>Show values</span></button>
+{% endcall %}
 <p class="muted small cfg-note">Read-only: these come from <code>ciWebhookReceiver.*</code> in values.yaml and only
-apply when a CR is created. Change them there and redeploy - existing integrations are unaffected. Edit individual integrations to override.</p>
+apply when a CR is created. Change them there and redeploy - existing integrations are unaffected. Edit individual integrations to override.
+The reconcile interval is the schedule of the reconciler CronJob, read from the cluster.</p>
 <div class="tbl-wrap">
-<table class="data cfg-table">
+<table class="data cfg-table" id="cfgTable">
   <thead><tr><th>Name</th><th>Value</th><th>Source</th></tr></thead>
   <tbody>
-  <tr><td><code>allowedOrgs</code></td><td><code>{{ orgs }}</code></td><td>values.yaml</td></tr>
-  <tr><td><code>defaultAuthStrategy</code></td><td><code>{{ auth_strategy }}</code></td><td>values.yaml</td></tr>
-  <tr><td><code>defaultTeamName</code></td><td><code>{{ team_name }}</code></td><td>values.yaml</td></tr>
-  <tr><td><code>defaultScope</code></td><td><code>{{ scope }}</code></td><td>values.yaml</td></tr>
-  <tr><td><code>skipForks</code> / <code>skipArchived</code></td><td><code>{{ skip_forks }} / {{ skip_archived }}</code></td><td>values.yaml</td></tr>
-  </tbody>
+  {% for name, value, source, note in settings %}<tr><td><code>{{ name }}</code></td><td><span class="cfg-val"><code>{{ value }}</code></span>{% if note %} <span class="muted small">{{ note }}</span>{% endif %}</td><td>{{ source }}</td></tr>
+  {% endfor %}</tbody>
 </table></div>
+{% raw %}<script>
+(function () {
+  // The values are plain settings, not secrets, so they are readable without script; with script they
+  // start hidden behind "Show values", as in the design.
+  var btn = document.getElementById("cfgToggle"), table = document.getElementById("cfgTable");
+  if (!btn || !table) return;
+  function set(show) {
+    table.classList.toggle("cfg-masked", !show);
+    btn.setAttribute("aria-pressed", show ? "true" : "false");
+    btn.querySelector("span").textContent = show ? "Hide values" : "Show values";
+    btn.querySelector("i").className = "bi " + (show ? "bi-eye-slash" : "bi-eye");
+  }
+  btn.hidden = false;
+  btn.addEventListener("click", function () { set(table.classList.contains("cfg-masked")); });
+  set(false);
+})();
+</script>{% endraw %}
