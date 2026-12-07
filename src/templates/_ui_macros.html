@@ -1,0 +1,83 @@
+{#- Shared UI building blocks for the portal design. Usage and tone names: see src/base/styles/__init__.py.
+    Import with: {% from "_ui_macros.html" import title_bar, tab_row, card %} -#}
+
+{% macro breadcrumbs(items) -%}
+<nav class="crumbs" aria-label="Breadcrumb">
+{%- for label, href in items -%}
+  {%- if not loop.first %}<span class="sep" aria-hidden="true">&rsaquo;</span>{% endif -%}
+  {%- if href and not loop.last %}<a href="{{ href }}">{{ label }}</a>{% else %}<span{% if loop.last %} aria-current="page"{% endif %}>{{ label }}</span>{% endif -%}
+{%- endfor -%}
+</nav>
+{%- endmacro %}
+
+{#- Breadcrumbs (optional), a dark icon tile, the page h1, an optional subtitle, and the caller block as right-hand actions. -#}
+{% macro title_bar(title, subtitle="", icon="", crumbs=None) -%}
+{% if crumbs %}{{ breadcrumbs(crumbs) }}{% endif %}
+<div class="titlebar">
+  {% if icon %}<span class="ti" aria-hidden="true"><i class="bi {{ icon }}"></i></span>{% endif %}
+  <div class="tt"><h1>{{ title }}</h1>{% if subtitle %}<div class="sub">{{ subtitle }}</div>{% endif %}</div>
+  {% if caller %}<div class="ta">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- Full-width toolbar under the title bar. Put .cbtn buttons or links in the caller block; <span class="csep"></span> separates groups. -#}
+{% macro command_bar(label="Page actions") -%}
+<div class="cmd" role="toolbar" aria-label="{{ label }}">{{ caller() }}</div>
+{%- endmacro %}
+
+{#- tabs: list of (key, label, href[, icon]) ; active: the key of the current tab. -#}
+{% macro tab_row(tabs, active, label="Sections") -%}
+<nav class="tabs" aria-label="{{ label }}">
+{%- for t in tabs %}
+  <a class="tab{{ ' active' if t[0] == active else '' }}" href="{{ t[2] }}"{% if t[0] == active %} aria-current="page"{% endif %}>
+    {%- if t|length > 3 and t[3] %}<i class="bi {{ t[3] }}" aria-hidden="true"></i>{% endif %}{{ t[1] }}</a>
+{%- endfor %}
+</nav>
+{%- endmacro %}
+
+{#- White card with an optional h2 title (plus a small link on the right) and the caller block as body. -#}
+{% macro card(title="", link_href="", link_label="", icon="") -%}
+<section class="card">
+  {% if title %}<h2>{% if icon %}<i class="bi {{ icon }}" aria-hidden="true"></i>{% endif %}{{ title }}
+    {%- if link_href %} <a class="more" href="{{ link_href }}">{{ link_label or "Open" }}</a>{% endif %}</h2>{% endif %}
+  {{ caller() }}
+</section>
+{%- endmacro %}
+
+{% macro empty_state(title, text="", icon="bi-inbox") -%}
+<div class="empty">
+  <i class="bi {{ icon }}" aria-hidden="true"></i>
+  <h3>{{ title }}</h3>
+  {% if text %}<p>{{ text }}</p>{% endif %}
+  {% if caller %}{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{#- tone: green red amber orange blue neutral (ok, bad, warn, info are aliases). icon: optional bootstrap-icons class. -#}
+{% macro status_pill(label, tone="neutral", icon="") -%}
+<span class="pill pill-{{ tone }}">{% if icon %}<i class="bi {{ icon }}" aria-hidden="true"></i>{% endif %}{{ label }}</span>
+{%- endmacro %}
+
+{#- Right-hand panel. Open with data-open="<id>". action: wraps everything in a POST form. foot: Markup for the button row. -#}
+{% macro flyout(id, title, action="", foot="", method="post") -%}
+<dialog class="flyout" id="{{ id }}" aria-labelledby="{{ id }}-t">
+  {%- if action %}<form method="{{ method }}" action="{{ action }}">{% endif %}
+  <div class="fly-h"><h2 id="{{ id }}-t">{{ title }}</h2>
+    <button class="fly-x" type="button" data-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+  <div class="fly-b">{{ caller() }}</div>
+  {% if foot %}<div class="fly-f">{{ foot }}</div>{% endif %}
+  {%- if action %}</form>{% endif %}
+</dialog>
+{%- endmacro %}
+
+{#- Centred dialog; same markup as layout._modal. icon (optional) shows in red before the title, for destructive confirms. -#}
+{% macro dialog(id, title, action="", foot="", icon="", method="post") -%}
+<dialog class="modal" id="{{ id }}" aria-labelledby="{{ id }}-t">
+  {%- if action %}<form method="{{ method }}" action="{{ action }}">{% endif %}
+  <div class="modal-head"><h2 id="{{ id }}-t">{% if icon %}<i class="bi {{ icon }}" aria-hidden="true"></i>{% endif %}{{ title }}</h2>
+    <button class="x" type="button" data-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+  <div class="modal-body">{{ caller() }}</div>
+  {% if foot %}<div class="modal-foot">{{ foot }}</div>{% endif %}
+  {%- if action %}</form>{% endif %}
+</dialog>
+{%- endmacro %}

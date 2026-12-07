@@ -1,6 +1,9 @@
 {% from "_macros_packages.html" import fact %}
-<a class="back" href="/manage/packages"><i class="bi bi-arrow-left"></i> Packages</a>
-<div class="page-head"><div><h1>{{ row.name }}</h1></div></div>
+{% from "_ui_macros.html" import title_bar %}
+{% call title_bar(row.name, subtitle=row.type ~ " package", icon="bi-box-seam",
+                  crumbs=[("Home", "/manage"), ("Packages", "/manage/packages"), (row.name, None)]) %}
+  <a class="btn btn-outline" href="/manage/packages"><i class="bi bi-arrow-left" aria-hidden="true"></i>Packages</a>
+{% endcall %}
 <div class="card"><dl class="ess" style="--cols:4;">
 {% call fact('Type') %}<span class="pill">{{ row.type }}</span>{% endcall %}
 {% if show_owner %}{% call fact('Owner') %}{{ row.owner }}{% endcall %}{% endif %}

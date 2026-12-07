@@ -1,1 +1,3 @@
-<div class="page-head"><h1>Reconciler run</h1></div><div class="card"><p style="margin:0;">That run no longer exists, or isn't a reconciler run. <a href="/manage/activity">Back to activity</a></p></div>
+{% from "_ui_macros.html" import title_bar, empty_state %}
+{{ title_bar("Reconciler run", icon="bi-clock-history", crumbs=[("Home", "/manage"), ("Activity log", "/manage/activity"), ("Run", None)]) }}
+<div class="card">{% call empty_state("That run no longer exists", "It was removed, pruned by the cluster, or isn't a reconciler run.", icon="bi-clock-history") %}<a class="btn btn-outline" href="/manage/activity">Back to activity</a>{% endcall %}</div>

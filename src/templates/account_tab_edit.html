@@ -1,5 +1,7 @@
+{% from "_ui_macros.html" import card %}
 {% from "_macros_manage.html" import hidden_ci %}
-<p class="muted small" style="margin-top:0;">Patches this CR's spec only. The <code>ci-integration-reconciler</code> CronJob applies it on its next run.</p>
+{% call card("Configuration", icon="bi-pencil-square") %}
+<p class="muted small acc-lead">Patches this CR's spec only. The <code>ci-integration-reconciler</code> CronJob applies it on its next run.</p>
 <form method="post" action="/manage/accounts/edit">
   {{ hidden_ci(ns, name) }}
   <div class="form-grid-4">
@@ -11,10 +13,11 @@
       <input type="text" name="teamName" value="{{ spec.get('teamName', '') }}"></label>
     <label class="field">scope<input type="text" name="scope" value="{{ spec.get('scope', '') }}"></label>
   </div>
-  <div class="inline-form" style="margin:14px 0;">
+  <div class="inline-form acc-checks">
     <label class="check"><input type="checkbox" name="configureGithub"{{ " checked" if spec.get("configureGithub") else "" }}> configureGithub</label>
     <label class="check"><input type="checkbox" name="configureForgejo"{{ " checked" if spec.get("configureForgejo") else "" }}> configureForgejo</label>
     {% if is_oidc %}<label class="check"><input type="checkbox" name="skipReadAccess"{{ " checked" if spec.get("skipReadAccess") else "" }}> skipReadAccess</label>{% endif %}
   </div>
   <button class="btn" type="submit">Save &mdash; applies on next reconcile</button>
 </form>
+{% endcall %}

@@ -1,7 +1,7 @@
-<section class="hero">
+<header class="hero">
   <div class="wrap">
-    <nav class="l-nav">
-      <a class="brand" href="/"><img class="brand-logo" src="/pwa-icon-192.png" alt="" width="24" height="24">ITlusions<span style="color:var(--accent)">.</span></a>
+    <nav class="l-nav" aria-label="Main">
+      <a class="brand" href="/"><img class="brand-logo" src="/pwa-icon-192.png" alt="" width="24" height="24">ITlusions<span class="brand-dot">.</span></a>
       <a class="navlink" href="#how">How it works</a>
       <a class="navlink" href="#sets-up">What it sets up</a>
       <a class="btn btn-signin" href="/manage">Sign in</a>
@@ -14,36 +14,38 @@
           No static tokens, no manual onboarding per repo.</p>
         <div class="actions">
           <a class="btn" href="/manage">Open portal</a>
-          <a class="btn btn-dark" href="/setup">{{ "GitHub App setup" if app_ok else "Set up GitHub App" }}</a>
+          <a class="btn btn-dark" href="/setup"><i class="bi bi-tools" aria-hidden="true"></i>{{ "GitHub App setup" if app_ok else "Set up GitHub App" }}</a>
         </div>
       </div>
-      <div class="logpanel">
-        <div class="logpanel-head"><span><i class="bi bi-terminal"></i> ci-integration-reconciler</span><span class="small">example</span></div>
+      <div class="logpanel" role="img" aria-label="Example reconciler log for a new repository">
+        <div class="logpanel-head"><span><i class="bi bi-terminal" aria-hidden="true"></i> ci-integration-reconciler</span><span class="small">example</span></div>
         <div class="logpanel-body">{% for t, k, cls, v in example %}<div class="logline"><span class="t">{{ t }}</span><span class="k{{ cls }}">{{ k }}</span><span class="v">{{ v }}</span></div>{% endfor %}</div>
       </div>
     </div>
   </div>
-</section>
+</header>
+<main>
 <section class="how" id="how">
   <div class="wrap">
-    <div class="kicker" style="color:#8a8a8a;">How it works</div>
+    <div class="kicker kicker-dim">How it works</div>
     <h2>Three steps, one of them yours</h2>
     <div class="steps">
-      <div class="step"><div class="step-num">01 <i class="bi bi-github"></i></div><h3>Create a repository</h3>
+      <div class="step"><div class="step-num">01 <i class="bi bi-github" aria-hidden="true"></i></div><h3>Create a repository</h3>
         <p>GitHub sends a <code>repository.created</code> event to this receiver.</p></div>
-      <div class="step"><div class="step-num">02 <i class="bi bi-file-earmark-code"></i></div><h3>CIIntegration is written</h3>
+      <div class="step"><div class="step-num">02 <i class="bi bi-file-earmark-code" aria-hidden="true"></i></div><h3>CIIntegration is written</h3>
         <p>The receiver creates a CR with the org defaults for auth, team and scope.</p></div>
-      <div class="step"><div class="step-num">03 <i class="bi bi-shield-check"></i></div><h3>Access is granted</h3>
+      <div class="step"><div class="step-num">03 <i class="bi bi-shield-check" aria-hidden="true"></i></div><h3>Access is granted</h3>
         <p>The reconciler sets up OIDC trusted publishing and per-repo team access.</p></div>
     </div>
-    <div class="steps" id="sets-up" style="margin-top:16px;">
+    <div class="steps steps-next" id="sets-up">
       <div class="step"><h3>OIDC trusted publishing</h3><p>CI exchanges its short-lived GitHub Actions token for registry credentials on the fly - nothing stored in repo secrets.</p></div>
       <div class="step"><h3>Per-repo access</h3><p>Each identity gets its own Forgejo team scoped to its repo, read or write.</p></div>
       <div class="step"><h3>Read companion</h3><p>A separate read-only integration so pulling packages never needs write access.</p></div>
     </div>
   </div>
 </section>
+</main>
 <footer class="l-foot"><div class="wrap">
-  <span><span class="dot green"></span> Receiver healthy · GitHub App {{ "configured" if app_ok else "not configured" }}</span>
+  <span><span class="dot {{ 'green' if app_ok else 'amber' }}" aria-hidden="true"></span> Receiver healthy · GitHub App {{ "configured" if app_ok else "not configured" }}</span>
   <span>&copy; ITlusions</span>
 </div></footer>

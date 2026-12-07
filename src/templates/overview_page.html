@@ -1,13 +1,14 @@
 {% from "_macros_manage.html" import essential %}
-<div class="page-head">
-  <div><div class="eyebrow">Manage</div><h1>Overview</h1></div>
-  <div class="actions">
-    <a class="btn btn-outline" href="/manage/reprovision"><i class="bi bi-arrow-repeat"></i>Re-provision</a>
-    <form method="post" action="/manage/managers/sync-owners" style="margin:0;"><button class="btn btn-outline" type="submit"><i class="bi bi-people"></i>Sync org owners</button></form>
-    {% if slug %}<a class="btn btn-outline" href="https://github.com/apps/{{ slug }}" target="_blank"><i class="bi bi-github"></i>Open App on GitHub</a>{% endif %}
-  </div>
-</div>
-<div class="band"><dl class="ess" style="--cols:5; margin:0;">
+{% from "_ui_macros.html" import title_bar, tab_row, card, status_pill %}
+{% call title_bar("Overview", subtitle="GitHub App and installations", icon="bi-grid-1x2", crumbs=[("Home", "/manage"), ("Overview", None)]) %}
+<a class="btn btn-outline" href="/manage/reprovision"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Re-provision</a>
+<form method="post" action="/manage/managers/sync-owners" class="ov-inline"><button class="btn btn-outline" type="submit"><i class="bi bi-people" aria-hidden="true"></i>Sync org owners</button></form>
+{% if slug %}<a class="btn btn-outline" href="https://github.com/apps/{{ slug }}" target="_blank" rel="noopener"><i class="bi bi-github" aria-hidden="true"></i>Open App on GitHub</a>{% endif %}
+{% endcall %}
+{#- One page, three anchored sections: the portal has no per-tab routes, so the tab row scrolls to them. -#}
+{{ tab_row([("props", "Properties", "#properties", "bi-list-ul"), ("app", "GitHub App", "#github-app", "bi-github"), ("orgs", "Installations (" ~ org_rows|length ~ ")", "#installations", "bi-building")], active="", label="Overview sections") }}
+<section id="properties" class="ov-section" aria-label="Properties">
+<div class="card"><dl class="ess" style="--cols:4; margin:0;">
   {{ essential("GitHub App", slug or manifest_name) }}
   {{ essential("App ID", app_id or "—") }}
   {{ essential("Allowed orgs", orgs|join(", ") or "—") }}
@@ -17,13 +18,14 @@
   {{ essential("Managers", manager_count) }}
   {{ essential("Integrations", integration_summary) }}
 </dl></div>
-<div class="grid-2" style="margin-top:0;">
+</section>
+<div class="grid-2 ov-grid">
 {%- if configured -%}
-<div class="card"><div class="card-title"><h3>GitHub App</h3></div>
-<p style="margin:0 0 8px;"><span class="pill pill-green">Configured</span>
+<section id="github-app" class="card ov-section"><h2><i class="bi bi-github" aria-hidden="true"></i>GitHub App</h2>
+<p class="ov-line">{{ status_pill("Configured", "green") }}
   <span class="small">webhook <code>{{ public_base_url }}/github-webhook</code></span></p>
 <p class="muted small">Credentials stored in Secret <code>{{ credentials_secret_name }}</code>.</p>
-<button class="btn btn-ghost" type="button" data-open="removeApp">Remove App configuration</button></div>
+<button class="btn btn-ghost" type="button" data-open="removeApp">Remove App configuration</button></section>
 {% set remove_body %}
 <p class="danger-note">This forgets the stored App credentials (Secret <code>{{ credentials_secret_name }}</code>)
 so setup can configure a new App. New repos stop being onboarded until then.</p>
@@ -36,16 +38,16 @@ do that on github.com if you mean to retire it.</p>
 {%- endset %}
 {{ modal("removeApp", "Remove App configuration", remove_body, remove_foot, action="/manage/app/remove") }}
 {%- else -%}
-<div class="card"><div class="card-title"><h3>GitHub App</h3></div>
-<p><span class="pill pill-amber">Not configured</span></p>
+<section id="github-app" class="card ov-section"><h2><i class="bi bi-github" aria-hidden="true"></i>GitHub App</h2>
+<p class="ov-line">{{ status_pill("Not configured", "amber") }}</p>
 <p class="muted small">No App credentials stored yet - nothing is being onboarded automatically.</p>
-<a class="btn" href="/setup">Run setup &rarr;</a></div>
+<a class="btn" href="/setup">Run setup &rarr;</a></section>
 {%- endif -%}
-<div class="card"><div class="card-title"><h3>Installations</h3></div>
+<section id="installations" class="card ov-section"><h2><i class="bi bi-building" aria-hidden="true"></i>Installations</h2>
 {% for row in org_rows -%}
-<div class="list-row"><code>{{ row.org }}</code>{% if row.installed is sameas true %}<span class="pill pill-green">Installed</span>{% elif row.installed is sameas false %}<span class="pill pill-amber">Not installed</span>{% else %}<span class="pill pill-neutral">Unknown</span>{% endif %}</div>
+<div class="list-row"><code>{{ row.org }}</code>{% if row.installed is sameas true %}{{ status_pill("Installed", "green") }}{% elif row.installed is sameas false %}{{ status_pill("Not installed", "amber") }}{% else %}{{ status_pill("Unknown", "neutral") }}{% endif %}</div>
 {%- else -%}
 <p class="muted">No allowed orgs configured.</p>
 {%- endfor %}
-{%- for button in install_buttons %}<a class="btn" style="margin-top:10px;" href="{{ button.href }}" target="_blank">Install on {{ button.org }} &rarr;</a> {% endfor %}</div>
+{%- for button in install_buttons %}<a class="btn ov-install" href="{{ button.href }}" target="_blank" rel="noopener">Install on {{ button.org }} &rarr;</a> {% endfor %}</section>
 </div>

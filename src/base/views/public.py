@@ -14,7 +14,7 @@ from base import version as build_version
 from base.config.settings import OWNER_ORG, PUBLIC_BASE_URL
 from base.layout import PWA_FILES, PWA_MANIFEST, _doc, _page
 from base.portal import respond
-from base.services import credentials
+from base.services import credentials, metrics
 
 IMAGE_DIR = Path(__file__).resolve().parents[2] / "assets" / "img"
 
@@ -31,6 +31,12 @@ _EXAMPLE_LOG = (
 
 def healthz() -> Response:
     return respond(200, "ok")
+
+
+def metrics_page() -> Response:
+    """Prometheus scrape target. Like /version it is not routed by the public Ingress: Prometheus reaches it
+    through the Service inside the cluster."""
+    return Response(metrics.render(), status=200, content_type=metrics.CONTENT_TYPE)
 
 
 def version() -> Response:
@@ -91,5 +97,5 @@ def root() -> Response:
         example=example,
         app_ok=credentials.github_app_configured(),
     )
-    return respond(200, _doc("Zero-touch CI onboarding", body), content_type="text/html")
+    return respond(200, _doc("Zero-touch CI onboarding", body, areas=("public",)), content_type="text/html")
 
