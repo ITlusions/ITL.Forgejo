@@ -140,6 +140,12 @@ class World:
                 monkeypatch.setattr(module, name, fns[name])
         for module in (layout, portal, overview, reprovision):
             monkeypatch.setattr(module, "ALLOWED_ORGS", self.orgs)
+        # The repo pickers ask GitHub through the App. Unreachable GitHub (None) is what the stored pages were made
+        # with; left unstubbed the result depended on the network and on a time-based cache, so CI flapped.
+        from base.services import org_repos
+        from base.services import reprovision as reprovision_service
+        monkeypatch.setattr(org_repos, "list_org_repos", lambda org: None)
+        monkeypatch.setattr(reprovision_service, "list_org_repos", lambda org: None)
         monkeypatch.setattr(layout, "datetime", FrozenDatetime)
         monkeypatch.setattr(dashboard, "datetime", FrozenDatetime)
 
