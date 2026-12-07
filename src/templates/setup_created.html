@@ -1,8 +1,14 @@
+{% from "_ui_macros.html" import title_bar %}
+{{ title_bar("Set up GitHub App", subtitle="App created", icon="bi-github", crumbs=[("Home", "/manage"), ("Set up", None)]) }}
 {{ wizard|safe }}
-<h1>&#10003; App created</h1>
+<div class="wbody">
+<div class="banner good" role="status"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+<div><b>App created</b><br><b>{{ app_name }}</b> (id <code>{{ app_id }}</code>) is live - its credentials are stored, nothing
+to copy-paste.</div></div>
 <div class="card">
-<p><b>{{ app_name }}</b> (id <code>{{ app_id }}</code>) is live - its credentials are stored, nothing
-to copy-paste. One step left, and GitHub has no API to automate it (installing an App is a
+<h2>Install on allowed orgs</h2>
+<p>One step left, and GitHub has no API to automate it (installing an App is a
 deliberate, separate consent action from creating one) - but you can do every org in one go:</p>
 {{ checklist|safe }}
+</div>
 </div>

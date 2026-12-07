@@ -1,7 +1,13 @@
+{% from "_ui_macros.html" import title_bar %}
+{{ title_bar("Set up GitHub App", subtitle="Credentials imported", icon="bi-github", crumbs=[("Home", "/manage"), ("Set up", None)]) }}
 {{ wizard|safe }}
-<h1>&#10003; Credentials imported</h1>
+<div class="wbody">
+<div class="banner good" role="status"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+<div><b>Credentials imported</b><br>Stored - nothing was created or changed on GitHub's side, this cluster just now knows
+about an App that already exists.</div></div>
 <div class="card">
-<p>Stored - nothing was created or changed on GitHub's side, this cluster just now knows
-about an App that already exists. If it isn't installed on an org yet, do that here:</p>
+<h2>Install on allowed orgs</h2>
+<p>If it isn't installed on an org yet, do that here:</p>
 {{ checklist|safe }}
+</div>
 </div>

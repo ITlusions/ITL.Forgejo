@@ -8,7 +8,7 @@ from flask import Response, request
 
 from base.config.settings import ALLOWED_ORGS, SKIP_ARCHIVED, SKIP_FORKS
 from base.portal import respond
-from base.services import credentials, github
+from base.services import credentials, github, metrics
 
 
 def github_webhook() -> Response:
@@ -48,6 +48,8 @@ def github_webhook() -> Response:
 
     try:
         created, message = github.provision_repo(owner_login, repo.get("name", ""))
+        metrics.count_event("webhook_integration_created" if created else "webhook_integration_exists")
         return respond(201 if created else 200, message)
     except Exception as e:  # noqa: BLE001 - must always answer GitHub, never hang/crash
+        metrics.count_event("webhook_failed")
         return respond(500, f"failed: {e}")

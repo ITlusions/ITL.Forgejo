@@ -1,25 +1,25 @@
-<div class="page-head">
-  <div><h1>Packages</h1><p class="muted" style="margin:6px 0 0;">Helm charts, container images and Python packages: what is published in the Forgejo registry and what the repos define in source.</p></div>
-  <div class="actions"><form method="post" action="/manage/packages/scan" style="margin:0;"><button class="btn" type="submit"><i class="bi bi-arrow-repeat"></i>Scan now</button></form></div>
-</div>
+{% from "_ui_macros.html" import title_bar, empty_state %}
+{% call title_bar("Packages", subtitle="What is published in the Forgejo registry and what the repos define in source: Helm charts, container images and Python packages", icon="bi-box-seam",
+                  crumbs=[("Home", "/manage"), ("Packages", None)]) %}
+  <form method="post" action="/manage/packages/scan" class="inline-act"><button class="btn" type="submit"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Scan now</button></form>
+{% endcall %}
 {% if data is none %}<meta http-equiv="refresh" content="3">
-<div class="card"><p style="margin:0;"><b>First scan running</b></p>
-<p class="muted small" style="margin:6px 0 0;">Checked {{ done }} of {{ total or '...' }} repos. This page refreshes by itself.</p></div>
+<div class="card">{{ empty_state("First scan running", "Checked " ~ done ~ " of " ~ (total or '...') ~ " repos. This page refreshes by itself.", icon="bi-arrow-repeat") }}</div>
 {% else %}
-{% for err, what in [(data["published_error"], "Published side"), (data["source_error"], "Source side")] %}{% if err %}<div class="card" style="border-left:3px solid #d97706;"><b>{{ what }}:</b> {{ err }}</div>{% endif %}{% endfor %}
-{% if running %}<meta http-equiv="refresh" content="3"><p class="muted small">Rescanning: {{ done }} of {{ total or "..." }} repos.</p>{% endif %}
-<div class="tiles">
+{% for err, what in [(data["published_error"], "Published side"), (data["source_error"], "Source side")] %}{% if err %}<div class="banner wait"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><b>{{ what }}:</b> {{ err }}</div></div>{% endif %}{% endfor %}
+{% if running %}<meta http-equiv="refresh" content="3"><div class="banner wait"><i class="bi bi-arrow-repeat" aria-hidden="true"></i><div>Rescanning: {{ done }} of {{ total or "..." }} repos.</div></div>{% endif %}
+<div class="tiles pk-tiles">
 {% for t in tiles %}<div class="tile"><div class="tile-label">{{ t.label }}</div><div class="tile-value">{{ t.value }}</div><div class="tile-sub">{{ t.published }} published · {{ t.source_only }} source only</div></div>{% endfor %}
 <div class="tile{% if registry_only %} amber{% endif %}"><div class="tile-label">Registry only</div><div class="tile-value">{{ registry_only }}</div><div class="tile-sub">published, no source found</div></div>
 </div>
-{% if show_owner %}<div class="filters" style="margin:0 0 8px;">{% for chip in owner_chips %}<a class="pill{% if chip.active %} pill-green{% endif %}" href="{{ chip.url }}">{{ chip.label }}</a>{% endfor %}</div>{% endif %}
-<form method="get" action="/manage/packages" class="filters" style="margin:0 0 12px;">
-  <input type="text" name="q" value="{{ query.get('q', '') }}" placeholder="Filter by package or repo">
-  <select name="type">{% for v, l in type_options %}<option value="{{ v }}"{% if v == want_type %} selected{% endif %}>{{ l }}</option>{% endfor %}</select><select name="status">{% for v, l in status_options %}<option value="{{ v }}"{% if v == want_status %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+{% if show_owner %}<div class="pk-owners" role="group" aria-label="Filter by owner">{% for chip in owner_chips %}<a class="pill{% if chip.active %} pill-green{% endif %}" href="{{ chip.url }}">{{ chip.label }}</a>{% endfor %}</div>{% endif %}
+<form method="get" action="/manage/packages" class="flt pk-filters" role="search">
+  <input type="text" name="q" value="{{ query.get('q', '') }}" placeholder="Filter by package or repo" aria-label="Filter by package or repo">
+  <select name="type" aria-label="Type">{% for v, l in type_options %}<option value="{{ v }}"{% if v == want_type %} selected{% endif %}>{{ l }}</option>{% endfor %}</select><select name="status" aria-label="Status">{% for v, l in status_options %}<option value="{{ v }}"{% if v == want_status %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
   {% if want_owner %}<input type="hidden" name="owner" value="{{ want_owner }}">{% endif %}
-  <button class="btn btn-outline" type="submit">Filter</button>
+  <button class="btn btn-outline" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i>Filter</button>
 </form>
-<div class="card" style="padding:0;"><table class="data">
+<div class="tbl-wrap"><table class="data pk-table">
 <thead><tr><th>Type</th><th>Package</th>{% if show_owner %}<th>Owner</th>{% endif %}<th>Repo</th><th>Defined in (source)</th><th>Published</th><th>Versions</th><th>Updated</th><th>Status</th></tr></thead>
 <tbody>{% for r in rows %}<tr><td><span class="pill">{{ r.type }}</span></td><td><a href="{{ r.detail_url|safe }}"><b>{{ r.name }}</b></a></td>
 {% if show_owner %}<td>{{ r.owner }}</td>{% endif %}

@@ -1,18 +1,18 @@
 {% from "_macros_packages.html" import fact %}
 {% if not info.stages %}
-<div class="card" style="margin-top:14px;"><p style="margin:0;">No FROM instruction found in this Dockerfile.</p></div>
+<div class="card"><p class="pk-plain">No FROM instruction found in this Dockerfile.</p></div>
 {% else %}
-<div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Build stages</h3>{{ diagram|safe }}</div>
-<div class="card" style="margin-top:14px;"><dl class="ess" style="--cols:4;">
+<div class="card"><h2>Build stages</h2>{{ diagram|safe }}</div>
+<div class="card"><dl class="ess" style="--cols:4;">
 {% for label, value in meta_rows %}{% call fact(label) %}<code>{{ value }}</code>{% endcall %}{% endfor %}
 </dl></div>
-{% if info.warnings %}<div class="card" style="margin-top:14px;border-left:3px solid var(--amber);"><b>Worth a look</b><ul style="margin:6px 0 0;">{% for w in info.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+{% if info.warnings %}<div class="banner wait pk-warn"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><b>Worth a look</b><ul>{% for w in info.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div></div>{% endif %}
 {% for st in info.stages %}
-<div class="card" style="margin-top:14px;padding:0;">
-<div style="padding:12px 16px;border-bottom:1px solid var(--line);"><b>Stage {{ st.index + 1 }}{% if st.name %} · {{ st.name }}{% endif %}</b>
+<div class="card pk-flush">
+<div class="pk-flush-head"><b>Stage {{ st.index + 1 }}{% if st.name %} · {{ st.name }}{% endif %}</b>
 <span class="muted small"> from <code>{{ st.base }}</code></span></div>
 <table class="data"><thead><tr><th>#</th><th>Instruction</th><th>Arguments</th><th>Kind</th></tr></thead>
-<tbody>{% for s in st.steps %}<tr><td class="muted">{{ loop.index }}</td><td><code>{{ s.inst }}</code></td><td style="overflow-wrap:anywhere;"><code>{{ s.args[:240] }}</code></td><td>{% if s.layer %}<span class="pill pill-amber">layer</span>{% else %}<span class="muted small">metadata</span>{% endif %}</td></tr>{% else %}<tr><td colspan="4" class="muted">No instructions.</td></tr>{% endfor %}</tbody></table></div>
+<tbody>{% for s in st.steps %}<tr><td class="muted">{{ loop.index }}</td><td><code>{{ s.inst }}</code></td><td class="pk-wrap"><code>{{ s.args[:240] }}</code></td><td>{% if s.layer %}<span class="pill pill-amber">layer</span>{% else %}<span class="muted small">metadata</span>{% endif %}</td></tr>{% else %}<tr><td colspan="4" class="muted">No instructions.</td></tr>{% endfor %}</tbody></table></div>
 {% endfor %}
 <p class="muted small">From the Dockerfile in the repo. RUN, COPY and ADD each create a layer; sizes aren't shown because they only exist in the built image.</p>
 {% endif %}

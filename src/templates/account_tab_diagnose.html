@@ -1,3 +1,6 @@
+{% from "_ui_macros.html" import card %}
 {% from "_macros_manage.html" import check_row %}
-<div class="checks" style="max-width:760px;">{% for check in checks %}{{ check_row(check.ok, check.label, check.value) }}{% endfor %}</div>
-<div class="d-section" style="max-width:760px;"><h3>Test workflow</h3>{% include "account_diagnostics.html" %}</div>
+{% call card("Checks", icon="bi-activity") %}
+<div class="checks">{% for check in checks %}{{ check_row(check.ok, check.label, check.value) }}{% endfor %}</div>
+{% endcall %}
+{% call card("Test workflow", icon="bi-play-circle") %}{% include "account_diagnostics.html" %}{% endcall %}

@@ -1,10 +1,13 @@
+{% from "_ui_macros.html" import title_bar %}
+{{ title_bar("Set up GitHub App", subtitle="GitHub App · " ~ owner_org, icon="bi-github", crumbs=[("Home", "/manage"), ("Set up", None)]) }}
 {{ wizard|safe }}
-<h1>Zero-touch CI onboarding for {{ owner_org }}</h1>
+<div class="wbody">
 <div class="card">
+<h2>Zero-touch CI onboarding for {{ owner_org }}</h2>
 <p>This wizard creates one GitHub App that watches for new repositories in
 <b>{{ owner_org }}</b> and automatically wires up their CI access - no static tokens, no manual
 onboarding per repo.</p>
-<h3 style="font-family:var(--heading-font); font-size:1rem; margin-top:1.5rem;">What it sets up</h3>
+<h3>What it sets up</h3>
 <ul class="docs-list">
 <li><b>OIDC Trusted Publishing and Consuming</b> - a repo's CI workflow exchanges its own
 short-lived GitHub Actions OIDC token for credentials on the fly. Zero Trust: no
@@ -15,20 +18,21 @@ calls the GitHub API with write access; provisioning happens through this cluste
 <li>A <code>CIIntegration</code> custom resource per new repo, applied automatically the
 moment the webhook fires - that's what actually grants the write + read CI access.</li>
 </ul>
-<h3 style="font-family:var(--heading-font); font-size:1rem; margin-top:1.5rem;">How this wizard works</h3>
-<ol>
+<h3>How this wizard works</h3>
+<ol class="docs-list">
 <li><b>Create</b> - review GitHub's own confirmation page and click "Create GitHub App".
 Credentials come straight back here, nothing to copy-paste.</li>
 <li><b>Install</b> - pick which org(s) in <code>allowedOrgs</code> to install it on. A
 separate, deliberate consent step GitHub has no API to automate - this wizard gets you
 straight to the right page per org instead of leaving you to find it.</li>
 </ol>
-<h3 style="margin-top:1.5rem;">Permissions requested</h3>
-<p>{% for key, value in permissions %}<span class="perm">{{ key }}: {{ value }}</span>{% endfor %}</p>
+<h3>Permissions requested</h3>
+<p class="chips">{% for key, value in permissions %}<span class="perm">{{ key }}: {{ value }}</span>{% endfor %}</p>
 <p class="muted small">Reference: <code>docs/7-ci-portal/7.1-overview.md</code>
 in this chart has the full manifest-flow and RBAC details, for anyone changing this later.</p>
 </div>
-<div style="display:flex; justify-content:space-between; margin-top:16px;">
-  <a class="btn btn-ghost" href="/">Back</a>
-  <a class="btn" href="/setup?step=create">Next: Create</a>
+<div class="wbar">
+  <a class="btn" href="/setup?step=create">Next: Create &rsaquo;</a>
+  <a class="btn btn-outline" href="/">Back</a>
+</div>
 </div>

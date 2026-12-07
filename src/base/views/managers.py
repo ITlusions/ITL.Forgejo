@@ -6,26 +6,10 @@ from flask import Response, render_template
 
 from base import portal
 from base.config.settings import ALLOWED_ORGS
-from base.layout import _modal
 from base.portal import page, read_form, require_manager
 from base.services import audit, github
 from base.services import managers as manager_store
 from base.services.managers import TEAM_MANAGER_PREFIX
-
-ADD_MANAGER_FIELDS = """
-<div class="segmented">
-  <label><input type="radio" name="is_team" value="" checked> User</label>
-  <label><input type="radio" name="is_team" value="1"> Team</label>
-</div>
-<label class="field"><span id="mgrHint">Search GitHub members, or type an email address</span>
-  <div class="ac-wrap">
-    <input type="text" name="identity" id="mgrInput" required autocomplete="off" style="width:100%;"
-      placeholder="Start typing a name">
-    <div class="ac-list" id="mgrList" hidden></div>
-  </div></label>
-<p class="muted small" id="mgrPicked" style="margin:8px 0 0;"></p>"""
-ADD_MANAGER_FOOT = ('<button class="btn btn-ghost" type="button" data-close>Cancel</button>'
-                    '<button class="btn" type="submit">Add manager</button>')
 
 
 @page("managers", "Managers")
@@ -34,7 +18,6 @@ def render_managers(identity: str, query: dict) -> str:
     return render_template(
         "managers.html", managers=managers, identity=identity, team_prefix=TEAM_MANAGER_PREFIX,
         orgs=", ".join(sorted(ALLOWED_ORGS)) or "no configured org",
-        modal=_modal("addManager", "Add manager", ADD_MANAGER_FIELDS, ADD_MANAGER_FOOT, action="/manage/managers/add"),
         managers_json=json.dumps([m.lower() for m in managers]),
     )
 

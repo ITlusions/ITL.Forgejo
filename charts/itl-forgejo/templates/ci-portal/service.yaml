@@ -4,6 +4,14 @@ kind: Service
 metadata:
   name: {{ .Release.Name }}-ci-portal
   namespace: {{ .Release.Namespace }}
+  {{- $metrics := default dict .Values.ciWebhookReceiver.metrics }}
+  {{- /* hasKey, not default: `default true false` would turn an explicit false back into true */}}
+  {{- if or (not (hasKey $metrics "annotations")) $metrics.annotations }}
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: {{ .Values.ciWebhookReceiver.port | quote }}
+    prometheus.io/path: /metrics
+  {{- end }}
 spec:
   selector:
     app.kubernetes.io/name: ci-portal

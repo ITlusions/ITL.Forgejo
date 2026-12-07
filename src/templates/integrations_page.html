@@ -1,15 +1,20 @@
-<div class="page-head">
-  <h1>CI integrations <span class="muted" style="font-weight:600;">(<span id="ciCount">{{ rows|length }}</span>)</span></h1>
-  <div class="actions"><a class="btn" href="/manage/reprovision"><i class="bi bi-plus-lg"></i>Re-provision repo</a></div>
+{% from "_ui_macros.html" import title_bar, command_bar, empty_state %}
+{{ title_bar("Integrations", subtitle="CI integrations: repos onboarded to CI", icon="bi-diagram-3",
+             crumbs=[("Home", "/manage"), ("Integrations", None)]) }}
+{% call command_bar("Page actions") %}
+  <a class="cbtn" href="/manage/reprovision"><i class="bi bi-plus-lg" aria-hidden="true"></i><span class="lbl">Re-provision repo</span></a>
+  <span class="csep" aria-hidden="true"></span>
+  <a class="cbtn" href="/manage/integrations"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="lbl">Refresh</span></a>
+{% endcall %}
+<div class="flt" role="search">
+  <label class="search int-search"><i class="bi bi-funnel" aria-hidden="true"></i><input type="search" id="fQ" value="{{ q }}" placeholder="Filter by client ID or repo" aria-label="Filter by client ID or repo"></label>
+  <select id="fPhase" aria-label="Phase"><option value="">Phase: All</option><option>Ready</option><option>Failed</option><option>Pending</option></select>
+  <select id="fAuth" aria-label="Auth"><option value="">Auth: All</option>{% for strategy in strategies %}<option value="{{ strategy }}">{{ strategy }}</option>{% endfor %}</select>
 </div>
-<div class="filters">
-  <label class="search"><i class="bi bi-funnel"></i><input type="text" id="fQ" value="{{ q }}" placeholder="Filter by client ID or repo"></label>
-  <select id="fPhase"><option value="">Phase: All</option><option>Ready</option><option>Failed</option><option>Pending</option></select>
-  <select id="fAuth"><option value="">Auth: All</option>{% for strategy in strategies %}<option value="{{ strategy }}">{{ strategy }}</option>{% endfor %}</select>
-</div>
-<div class="card" style="padding:0;">
+<div class="int-meta muted">Showing <span id="ciCount">{{ rows|length }}</span> of {{ rows|length }} integrations.</div>
+<div class="tbl-wrap">
 <table class="data" id="ciTable">
-  <thead><tr><th>Client ID</th><th>Repo</th><th>Auth</th><th>Phase</th><th>Last reconcile</th><th></th></tr></thead>
+  <thead><tr><th scope="col">Client ID</th><th scope="col">Repo</th><th scope="col">Auth</th><th scope="col">Phase</th><th scope="col">Last reconcile</th><th><span class="sr-only">Open</span></th></tr></thead>
   <tbody>{% for row in rows %}<tr class="row-link" data-href="{{ row.url }}" data-text="{{ row.search_text }}"
     data-phase="{{ row.phase_filter }}" data-auth="{{ row.auth }}">
   <td><a href="{{ row.url }}"><b>{{ row.name }}</b></a></td>
@@ -17,7 +22,7 @@
   <td><code>{{ row.auth }}</code></td>
   <td>{% if row.deleting %}<span class="pill pill-amber">Deleting</span>{% else %}{{ row.phase_pill }}{% endif %}</td>
   <td class="muted">{{ row.last_reconcile }}</td>
-  <td class="chev"><i class="bi bi-chevron-right"></i></td>
+  <td class="chev"><i class="bi bi-chevron-right" aria-hidden="true"></i></td>
 </tr>{% else %}<tr><td colspan="6" class="muted">No CIIntegration CRs found (or the lookup failed).</td></tr>{% endfor %}</tbody>
 </table>
 </div>

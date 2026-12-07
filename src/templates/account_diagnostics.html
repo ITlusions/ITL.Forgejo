@@ -12,16 +12,16 @@ this into <code>.github/workflows/diagnose.yml</code> in
 (<code>gh workflow run diagnose.yml</code>), then delete it. It builds a trivial image, pushes
 it, pulls it back, and times each step - visible directly in the run's own logs and step
 summary, not just reported back here.</p>
-<p class="muted" style="background:#fff8e6; border:1px solid #ffe4a3; border-radius:8px; padding:.6rem .8rem;">
+<p class="muted acc-gotcha">
 <b>Known gotcha, not a bug in this setup:</b> Forgejo caches each OIDC issuer's signing keys for
 up to 10 minutes. If GitHub just rotated its key, this can transiently fail with
 <code>RS256 key with kid "..." not found</code> - a one-off 401 that clears itself within that
 window, confirmed live and documented in
 <code>docs/1-ci-integrations/1.9-signed-jwt-auth.md</code>. Retry once before assuming
 something here is actually broken.</p>
-<div style="position:relative;">
-<textarea id="diagWorkflow" readonly rows="16" style="width:100%; font-family:monospace; font-size:.75rem;" onclick="this.select();">{{ workflow }}</textarea>
-<button class="btn" type="button" style="position:absolute; top:.5rem; right:.5rem; padding:.35rem .8rem; font-size:.8rem;"
+<div class="acc-copywrap">
+<textarea id="diagWorkflow" class="acc-code" readonly rows="16" aria-label="Diagnose workflow" onclick="this.select();">{{ workflow }}</textarea>
+<button class="btn btn-sm acc-copy" type="button"
   onclick="
     var ta = document.getElementById('diagWorkflow');
     var btn = event.currentTarget;
@@ -30,7 +30,7 @@ something here is actually broken.</p>
     setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
   ">Copy</button>
 </div>
-<p class="muted" style="margin-top:.5rem;">No in-app "run" button is possible for
+<p class="muted acc-note">No in-app "run" button is possible for
 <code>{{ strategy }}</code> - there's no credential in this cluster to run anything
 with (see above). Copy the workflow above into
 <code>{{ repo_org }}/{{ repo_name }}</code>'s
