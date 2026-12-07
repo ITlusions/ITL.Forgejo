@@ -99,7 +99,10 @@ def _release_of(deployment_name: str) -> str:
 
 def load_pools() -> list:
     """Pools (one per Deployment in the runners namespace) with their pods. Raises RunnersUnavailable."""
-    k = kube.get_kube()
+    try:
+        k = kube.get_kube()
+    except Exception as e:  # no cluster config (CI, local dev) must read as "unavailable", not a 500
+        raise RunnersUnavailable(_kube_problem(e)) from e
     try:
         deployments = k.list_deployments(NAMESPACE)
         pods = k.list_pods(NAMESPACE)
