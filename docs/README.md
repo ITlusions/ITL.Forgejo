@@ -29,6 +29,11 @@ short-lived Keycloak tokens instead of a static credential.
   prerequisite), and the external-OIDC family `github-oidc`/`forgejo-oidc` (Forgejo trusts an
   external issuer directly, no Keycloak/cert/secret) - see that page for each strategy's current
   status, dependencies, and a side-by-side comparison.
+- [1.10 - GitHub webhook automation](1-ci-integrations/1.10-github-webhook-automation.md) -
+  feature-flagged (`githubWebhookAutomation`): GitHub POSTs a `repository` event on new-repo
+  creation, this chart auto-applies the `CIIntegration` CR for it, and the same webhook gets
+  installed in GitHub automatically on `helm upgrade`. Covers both `authMode`s, including why
+  `github-app` is the closest real answer to "secretless".
 
 ## 2 - Chart resources
 
