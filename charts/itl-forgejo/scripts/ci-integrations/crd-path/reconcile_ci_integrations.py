@@ -550,24 +550,22 @@ def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim
     return audience, f"created OIDC Authorized Integration (issuer={issuer}), audience={audience}"
 
 
-# --- audiences kept in the CR status, with automatic rotation on a scope change ---------------------
+# --- audiences kept in the CR status, with automatic rotation on any change -------------------------
 #
 # For github-oidc with configureGithub and a repo list the CR itself is the source of truth:
 #
-#   status.audiences.write / .read   {value, claimHash, since, source}
+#   status.audiences.write / .read   {value, inputs, since, source}
 #   status.audiences.previous.<slot> {value, retireAfter}   (only while an old audience is still recorded)
 #
-# Forgejo cannot change the claim rule of an existing Authorized Integration, so a changed repo scope
-# means a NEW integration with a NEW audience. Because configureGithub writes the audience to the GitHub
-# Actions variables in the same pass, a workflow that reads vars.FORGEJO_OIDC_AUDIENCE follows along.
+# Forgejo cannot change an existing Authorized Integration, so a change to anything it was created from
+# (the bot user, scope, issuer, claim rules = the repo list) means a NEW integration with a NEW audience.
+# Because configureGithub writes the audience to the GitHub Actions variables in the same pass, a workflow
+# that reads vars.FORGEJO_OIDC_AUDIENCE follows along.
 # Safety order: (1) prove the GitHub variables can be written, (2) create the new integration,
 # (3) record it in the status straight away (so a failure later in the pass cannot cause a second
 # rotation), (4) only then the variables are written. The old integration is not deleted (Forgejo has no
-# delete path here), so tokens for the old audience keep working until it is retired.
-
-def _claim_hash(signature):
-    return hashlib.sha256(signature.encode()).hexdigest()[:16]
-
+# delete path here), so tokens for the old audience keep working until it is revoked in Forgejo.
+# A CR that is deleted and created again starts without status, so it gets a new integration.
 
 def _now_iso():
     return datetime.now(timezone.utc).isoformat()
@@ -593,16 +591,6 @@ def _create_authorized_integration(client_id, username, scope, issuer, claim_rul
     return match.group(1)
 
 
-def _mirror_audience_configmap(cm_name, audience, signature):
-    """Keep the ConfigMap that earlier reconciler versions used in step with the status, so rolling the
-    chart back does not make the old code create a second integration."""
-    manifest = {"apiVersion": "v1", "kind": "ConfigMap",
-                "metadata": {"name": cm_name, "namespace": KEYCLOAK_NAMESPACE},
-                "data": {"audience": audience, "claim_rules": signature}}
-    verb = "replace" if _exists("configmap", cm_name, KEYCLOAK_NAMESPACE) else "create"
-    kubectl(verb, "-f", "-", input=json.dumps(manifest))
-
-
 def _patch_audience_status(cr_name, audiences):
     kubectl("patch", "ciintegration", cr_name, "-n", CR_NAMESPACE, "--type=merge", "--subresource=status",
             "-p", json.dumps({"status": {"audiences": audiences}}))
@@ -619,67 +607,42 @@ def _integration_inputs(username, client_id, scope, issuer, claim_rules):
 
 def _changed_inputs(state, inputs):
     """Names of the inputs that differ from what the recorded audience was created for. Empty means the
-    audience is still right. A state from before the inputs were recorded is compared on its claim hash,
-    and one without any record is treated as not verified (rotated once to start tracking it)."""
+    audience is still right. A record without inputs cannot be verified, so it counts as changed."""
     recorded = state.get("inputs")
-    if recorded:
-        return sorted(key for key in inputs if recorded.get(key) != inputs[key])
-    if not state.get("claimHash"):
-        return ["claimRules (never recorded)"]
-    return [] if state["claimHash"] == _claim_hash(inputs["claimRules"]) else ["claimRules"]
+    if not recorded:
+        return ["inputs (not recorded)"]
+    return sorted(key for key in inputs if recorded.get(key) != inputs[key])
 
 
 def ensure_audience_in_status(spec, slot, client_id, scope, issuer, claim_rules, preflight):
     """One audience ("write" or "read") of a github-oidc integration, kept in spec.cr_name's status.
     Returns (audience, step). `preflight` runs right before a rotation and raises if the new audience
     could not be delivered afterwards, so nothing has changed yet when it fails."""
-    cm_name = f"ciintegration-{client_id}-oidc-audience"
     inputs = _integration_inputs(spec.username, client_id, scope, issuer, claim_rules)
-    signature = inputs["claimRules"]
-    wanted = _claim_hash(signature)
     state = (spec.status_audiences or {}).get(slot) or None
-    migrated = False
 
     def record(value, source):
-        return {"value": value, "claimHash": wanted, "inputs": inputs, "since": _now_iso(), "source": source}
+        return {"value": value, "inputs": inputs, "since": _now_iso(), "source": source}
 
     if not state:
-        if not _exists("configmap", cm_name, KEYCLOAK_NAMESPACE):
-            audience = _create_authorized_integration(client_id, spec.username, scope, issuer, claim_rules)
-            _mirror_audience_configmap(cm_name, audience, signature)
-            _patch_audience_status(spec.cr_name, {slot: record(audience, "created")})
-            return audience, f"created the {slot} OIDC Authorized Integration, audience={audience}"
-        # First pass after the move to the status: adopt what the ConfigMap holds.
-        stored = json.loads(kubectl("get", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE, "-o", "json")).get("data", {})
-        value = stored.get("audience", "").strip()
-        if not value:
-            raise RuntimeError(f"{client_id}: ConfigMap {cm_name!r} has no audience to migrate into the status")
-        stored_signature = stored.get("claim_rules", "")
-        state = {"value": value, "claimHash": _claim_hash(stored_signature) if stored_signature else "",
-                 "since": _now_iso(), "source": "migrated from the audience ConfigMap"}
-        migrated = True
+        audience = _create_authorized_integration(client_id, spec.username, scope, issuer, claim_rules)
+        _patch_audience_status(spec.cr_name, {slot: record(audience, "created")})
+        return audience, f"created the {slot} OIDC Authorized Integration, audience={audience}"
 
     changed = _changed_inputs(state, inputs)
-    if changed:
-        preflight()
-        old = state["value"]
-        audience = _create_authorized_integration(client_id, spec.username, scope, issuer, claim_rules)
-        retire_after = (datetime.now(timezone.utc) + timedelta(hours=AUDIENCE_GRACE_HOURS)).isoformat()
-        _mirror_audience_configmap(cm_name, audience, signature)
-        _patch_audience_status(spec.cr_name, {
-            slot: record(audience, f"rotated: {', '.join(changed)} changed"),
-            "previous": {slot: {"value": old, "retireAfter": retire_after}},
-        })
-        return audience, (f"{', '.join(changed)} changed: rotated the {slot} audience {old} -> {audience} "
-                          f"(the old one stays recorded until {retire_after})")
+    if not changed:
+        return state["value"], "OIDC Authorized Integration already created"
 
-    if migrated or "inputs" not in state:
-        # Still right, but recorded without the full inputs: record them so every later change is seen.
-        adopted = {**state, "claimHash": wanted, "inputs": inputs}
-        _patch_audience_status(spec.cr_name, {slot: adopted})
-        if migrated:
-            return state["value"], f"moved the {slot} audience into the CR status"
-    return state["value"], "OIDC Authorized Integration already created"
+    preflight()
+    old = state["value"]
+    audience = _create_authorized_integration(client_id, spec.username, scope, issuer, claim_rules)
+    retire_after = (datetime.now(timezone.utc) + timedelta(hours=AUDIENCE_GRACE_HOURS)).isoformat()
+    _patch_audience_status(spec.cr_name, {
+        slot: record(audience, f"rotated: {', '.join(changed)} changed"),
+        "previous": {slot: {"value": old, "retireAfter": retire_after}},
+    })
+    return audience, (f"{', '.join(changed)} changed: rotated the {slot} audience {old} -> {audience} "
+                      f"(the old one stays recorded until {retire_after})")
 
 
 def prune_retired_audiences(spec):
