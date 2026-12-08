@@ -79,6 +79,20 @@ def test_step_one_lists_the_real_manifest_permissions(plain_client):
     assert "administration" not in body  # the portal never asks GitHub for write or admin rights
 
 
+def test_manifest_requests_exactly_what_the_app_is_used_for():
+    permissions = github.github_app_manifest()["default_permissions"]
+    assert permissions == {"metadata": "read", "members": "read", "contents": "read",
+                           "actions_variables": "write"}
+    # the only write permission is the one the reconciler needs; everything else stays read
+    assert [name for name, level in permissions.items() if level != "read"] == ["actions_variables"]
+
+
+def test_manifest_description_does_not_claim_the_app_is_read_only():
+    description = github.github_app_manifest()["description"]
+    assert "actions_variables" in description
+    assert "never calls the GitHub API with write access" not in description
+
+
 def test_step_one_has_three_bullets_in_the_created_card(plain_client):
     body = plain_client.get("/setup", headers=HEADERS).get_data(as_text=True)
     card = body.split("What gets created")[1].split("Permissions requested")[0]

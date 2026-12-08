@@ -256,10 +256,13 @@ def github_app_manifest() -> dict:
             "access: a workflow exchanges its short-lived GitHub Actions OIDC token for "
             "credentials on the fly, instead of a static npm/PyPI/Docker token sitting in a "
             "repo secret to leak or rotate.\n\n"
-            "Permissions are read-only - `metadata` to receive the `repository` event, "
-            "`members` to look up org owners/teams for this receiver's own admin-access list. "
-            "It never calls the GitHub API with write access; provisioning happens through "
-            "this cluster's own RBAC, not through the App."
+            "Permissions are read-only apart from one - `metadata` to receive the `repository` "
+            "event, `members` to look up org owners/teams for this receiver's own admin-access "
+            "list, `contents` to read package and workflow files for the portal's pages. The one "
+            "write permission is `actions_variables`: the cluster's reconciler uses it to keep the "
+            "`FORGEJO_OIDC_AUDIENCE` Actions variables on onboarded repositories current. It "
+            "cannot touch secrets, workflows or code; provisioning itself happens through this "
+            "cluster's own RBAC, not through the App."
         ),
         "hook_attributes": {"url": f"{PUBLIC_BASE_URL}/github-webhook"},
         "redirect_url": f"{PUBLIC_BASE_URL}/github-app-callback",
@@ -269,9 +272,9 @@ def github_app_manifest() -> dict:
         "setup_url": f"{PUBLIC_BASE_URL}/manage",
         "public": False,
         # "repository" needs only Metadata:read (every App has that by default) to receive it -
-        # confirmed against GitHub's own webhook-events reference, not assumed. No write
-        # permissions requested at all: this App only ever reads events and applies a
-        # CIIntegration CR via this cluster's own RBAC, never calls the GitHub API as the App.
+        # confirmed against GitHub's own webhook-events reference, not assumed. The portal itself
+        # only reads; the one write permission below is used by the cluster's reconciler (it signs
+        # in as this App, see ciIntegrationDefaults.githubAppSecretName), not by this portal.
         "default_events": ["repository"],
         # "members: read" lets list_org_owners()/list_team_members() work (used to default- and
         # live-authorize /setup and /manage access) - an App already installed BEFORE this
@@ -281,7 +284,13 @@ def github_app_manifest() -> dict:
         # "contents: read" lets package discovery read Chart.yaml / Dockerfile / pyproject.toml
         # (same one-time approval on an already-installed App; until then the Packages page
         # shows the registry side and a banner for the source side).
-        "default_permissions": {"metadata": "read", "members": "read", "contents": "read"},
+        # "actions_variables: write" (repository "Variables") lets the reconciler write the
+        # FORGEJO_OIDC_AUDIENCE / FORGEJO_OIDC_READ_AUDIENCE repository variables when a CIIntegration
+        # has configureGithub: true. Repository-level only: no organization variables, no environments,
+        # no secrets. An installation made before this was added needs an org owner to accept the
+        # permission change ("Review request" on the installation); until then the reconciler gets 403.
+        "default_permissions": {"metadata": "read", "members": "read", "contents": "read",
+                                "actions_variables": "write"},
     }
 
 
