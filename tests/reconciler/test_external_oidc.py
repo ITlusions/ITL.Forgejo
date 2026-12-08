@@ -108,7 +108,7 @@ def provision(rec, **overrides):
 
 def test_strategy_is_registered(rec):
     assert isinstance(rec.STRATEGIES["external-oidc"], rec.ExternalOidcStrategy)
-    assert set(rec.STRATEGIES) >= {"client-secret", "signed-jwt", "github-oidc", "forgejo-oidc", "mtls"}
+    assert set(rec.STRATEGIES) == {"client-secret", "signed-jwt", "github-oidc", "forgejo-oidc", "external-oidc"}
 
 
 def test_default_rules_are_project_and_protected_ref(rec, cluster):

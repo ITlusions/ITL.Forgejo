@@ -1,5 +1,8 @@
-{{- if .Values.ciIntegrations }}
-# Shared by bot-account.yaml and authorized-integration.yaml - see README.md.
+{{- if or .Values.packageReadAccess.enabled .Values.packageWriteAccess.enabled .Values.gitPullAccess.enabled }}
+# The ServiceAccount the one-shot Helm hook Jobs run as when they `kubectl exec` into Forgejo and write
+# their audience ConfigMap: shared-package-access/client-secret (packageReadAccess, packageWriteAccess) and
+# oidc/git-pull-access.yaml (gitPullAccess). Rendered only while at least one of them is enabled. The
+# reconcilers have their own ServiceAccounts (crd-path/reconciler-access-rbac, default-org-rbac).
 apiVersion: v1
 kind: ServiceAccount
 metadata:

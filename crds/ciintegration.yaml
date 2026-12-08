@@ -1,7 +1,6 @@
-# CRD-driven alternative to the ciIntegrations list in values.yaml - exists alongside it, not
-# instead of it. A CIIntegration resource gets reconciled by
-# crd-path/reconciler-cronjob.yaml on a schedule, running the exact same idempotent steps
-# the values.yaml list drives via Helm hooks. See docs/1-ci-integrations/1.4-onboarding-crd.md.
+# A CIIntegration resource gets reconciled by crd-path/reconciler-cronjob.yaml on a schedule,
+# running idempotent steps (bot account, Keycloak client, team membership, Authorized Integration,
+# audience mapper). See docs/1-ci-integrations/1.4-onboarding-crd.md.
 #
 # Moved here from templates/ci-integrations/crd.yaml (2026-12-05) at explicit request, despite
 # the tradeoff the old location's comment warned about: this chart's special crds/ directory is
@@ -126,7 +125,7 @@ spec:
                   description: >-
                     Where the CI pipeline that publishes under this integration actually runs.
                     Informational/for the manual GitHub-side wiring step today (see
-                    docs/1-ci-integrations/1.3-onboarding-values.md) - not yet used to automate that
+                    docs/1-ci-integrations/1.4-onboarding-crd.md) - not yet used to automate that
                     step for any provider.
                 repoOrg:
                   type: string

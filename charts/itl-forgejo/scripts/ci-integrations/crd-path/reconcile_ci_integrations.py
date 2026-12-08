@@ -680,9 +680,8 @@ def wait_for_keycloak_client(client_id, token, timeout=60, interval=3):
 
 
 def ensure_source_creator_attribute(client, token, source_creator):
-    # See set_audience_mapper.py's SOURCE_CREATOR_ATTR comment - same attribute, same reason
-    # (the KeycloakOIDCClient CRD has no attributes field), set here instead for CRD-driven
-    # integrations since this script already holds the richer repoProvider/repoOrg/repoName
+    # The KeycloakOIDCClient CRD has no attributes field, so the source-creator attribute is set
+    # through the Admin REST API here, where this script holds the repoProvider/repoOrg/repoName
     # info to put in it.
     attributes = client.get("attributes") or {}
     if attributes.get("source-creator") == source_creator:
@@ -1112,10 +1111,7 @@ class IntegrationSpec:
 class CIAuthStrategy(ABC):
     """One `authStrategy` value's complete behavior - replaces what used to be `if/elif
     auth_strategy == ...` branches scattered through reconcile() with one polymorphic call per
-    CR. Applies to the CIIntegration CRD/reconciler path specifically - the values.yaml
-    ciIntegrations list's own Helm-templated equivalent (keycloak-client-job.yaml/
-    signed-jwt-cert-job.yaml) is Go-template logic in YAML, not Python, and isn't refactored
-    here; it keeps its own `{{- if eq $authStrategy ... }}` branching as-is.
+    CR.
     """
 
     @property
@@ -1535,35 +1531,9 @@ class ExternalOidcStrategy(_OidcStrategy):
         return steps, audience, read_audience
 
 
-class MtlsStrategy(CIAuthStrategy):
-    """Documented-blocked, not absent: `authStrategy: mtls` isn't in the CRD schema's enum (so
-    a CR can't actually select this today), but the class exists so "this strategy exists and
-    is blocked" is explicit in code, not only in docs/enum comments. See
-    docs/1-ci-integrations/1.9-signed-jwt-auth.md's own mTLS section for the confirmed
-    root cause: the Traefik ingress for sts.itlusions.com terminates/re-encrypts TLS, so
-    Keycloak never sees a client's original certificate - an ingress-level TLSOption + CA-bundle
-    change (out of scope for this chart) would be needed before this could ever work, not a
-    Keycloak-side gap.
-    """
-
-    name = "mtls"
-    _BLOCKED_REASON = (
-        "authStrategy 'mtls' is documented-blocked, not implemented: the Traefik ingress for "
-        "sts.itlusions.com terminates/re-encrypts TLS, so Keycloak never sees a client's "
-        "original certificate. See docs/1-ci-integrations/1.9-signed-jwt-auth.md's mTLS "
-        "section for the confirmed root cause and what an ingress-level fix would require."
-    )
-
-    def provision(self, spec):
-        raise NotImplementedError(self._BLOCKED_REASON)
-
-    def cleanup(self, spec):
-        raise NotImplementedError(self._BLOCKED_REASON)
-
-
 STRATEGIES = {
     cls.name: cls()
-    for cls in (ClientSecretStrategy, SignedJwtStrategy, GithubOidcStrategy, ForgejoOidcStrategy, ExternalOidcStrategy, MtlsStrategy)
+    for cls in (ClientSecretStrategy, SignedJwtStrategy, GithubOidcStrategy, ForgejoOidcStrategy, ExternalOidcStrategy)
 }
 
 
