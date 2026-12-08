@@ -53,8 +53,56 @@ CLAIM_SHAPES = {
 }
 
 
-def _validate_claim(issuer, flag, claim):
+# external-oidc (GitLab preset). SECURITY-RELEVANT: this widens what the shim will create, so it is
+# as narrow as the reconciler's OIDC_PRESETS output and nothing more. External issuers come ONLY
+# from this allow-list (chart value ciIntegrationController.externalOidc.allowedIssuers); empty
+# means none are accepted, exactly as before this feature existed. Keep the claim names in sync
+# with OIDC_PRESETS in reconcile_ci_integrations.py.
+EXTERNAL_OIDC_ALLOWED_ISSUERS = os.environ.get("EXTERNAL_OIDC_ALLOWED_ISSUERS", "")
+_REF_GLOB = r"[A-Za-z0-9._/*-]{1,128}"
+EXTERNAL_PROJECT_CLAIM = "project_path"
+EXTERNAL_CLAIM_SHAPES = [
+    ("--claim-eq", EXTERNAL_PROJECT_CLAIM, r"[A-Za-z0-9._-]{1,128}(/[A-Za-z0-9._-]{1,128}){1,9}"),
+    ("--claim-eq", "ref_protected", r"true"),
+    ("--claim-glob", "ref", _REF_GLOB),
+    ("--claim-glob-in", "ref", rf"{_REF_GLOB}(,{_REF_GLOB}){{1,9}}"),
+]
+EXTERNAL_MAX_RULES = 3  # project + protected ref + one ref rule
+
+
+def _normalize_external_issuer(issuer):
+    return issuer.removesuffix("/")
+
+
+def _external_issuers():
+    return {_normalize_external_issuer(i.strip()) for i in EXTERNAL_OIDC_ALLOWED_ISSUERS.split(",") if i.strip()}
+
+
+def _resolve_external_issuer(issuer):
+    """The normalized issuer if it is exactly on the external allow-list (and is not one of the
+    fixed issuers above, which keep their own rules), else None."""
+    if issuer in ALLOWED_ISSUERS:
+        return None
+    normalized = _normalize_external_issuer(issuer)
+    return normalized if normalized in _external_issuers() and normalized not in ALLOWED_ISSUERS else None
+
+
+def _validate_external_rule_set(rules):
+    """rules: list of (flag, claim) already shape-checked. Each (flag, key) at most once, a ref
+    claim at most once overall, the project claim REQUIRED so a binding can never be issuer-wide."""
+    if len(rules) > EXTERNAL_MAX_RULES:
+        raise ValueError(f"too many claim rules for an external issuer (max {EXTERNAL_MAX_RULES})")
+    keys = [claim.partition("=")[0] for _, claim in rules]
+    if len(set(keys)) != len(keys):
+        raise ValueError("duplicate claim name in claim_rules for an external issuer")
+    if not any(f == "--claim-eq" and k == EXTERNAL_PROJECT_CLAIM for (f, _), k in zip(rules, keys)):
+        raise ValueError(f"an external issuer requires a --claim-eq {EXTERNAL_PROJECT_CLAIM}=<group/project> rule")
+
+
+def _validate_claim(issuer, flag, claim, external=False):
     shapes = CLAIM_SHAPES.get(issuer)
+    if shapes is None and external:
+        shapes = EXTERNAL_CLAIM_SHAPES
     if shapes is None:
         raise ValueError(f"issuer not in the fixed claim-shape allowlist: {issuer!r}")
     key, _, value = claim.partition("=")
@@ -79,8 +127,12 @@ def handle_create_authorized_integration(body):
         if not isinstance(body.get(field), str) or not body[field]:
             raise ValueError(f"missing or invalid field: {field}")
     issuer = body["issuer"]
-    if issuer not in ALLOWED_ISSUERS:
+    external_issuer = _resolve_external_issuer(issuer)
+    if external_issuer is not None:
+        issuer = external_issuer  # forwarded normalized, same as the reconciler sends it
+    elif issuer not in ALLOWED_ISSUERS:
         raise ValueError(f"issuer not in the fixed allowlist: {issuer!r}")
+    external = external_issuer is not None
 
     # Two claim shapes, kept backward-compatible: the original single `claim_eq` string (the
     # only shape the Keycloak-backed strategies ever needed, still exactly what they send), or
@@ -97,6 +149,9 @@ def handle_create_authorized_integration(body):
             "--scope", body["scope"]]
 
     if claim_eq is not None:
+        if external:
+            # The legacy single claim could carry ref_protected alone, i.e. an issuer-wide binding.
+            raise ValueError("an external issuer must use claim_rules, not claim_eq")
         if not isinstance(claim_eq, str) or not claim_eq:
             raise ValueError("invalid field: claim_eq")
         _validate_claim(issuer, "--claim-eq", claim_eq)
@@ -104,13 +159,21 @@ def handle_create_authorized_integration(body):
     else:
         if not isinstance(claim_rules, list) or not claim_rules:
             raise ValueError("invalid field: claim_rules (must be a non-empty list)")
+        allowed_flags = (
+            ("--claim-eq", "--claim-glob", "--claim-glob-in") if external else ("--claim-eq", "--claim-glob")
+        )
+        checked = []
         for rule in claim_rules:
             if not isinstance(rule, dict):
                 raise ValueError("invalid claim_rules entry: must be an object")
             flag, claim = rule.get("flag"), rule.get("claim")
-            if flag not in ("--claim-eq", "--claim-glob") or not isinstance(claim, str) or not claim:
+            if flag not in allowed_flags or not isinstance(claim, str) or not claim:
                 raise ValueError(f"invalid claim_rules entry: {rule!r}")
-            _validate_claim(issuer, flag, claim)
+            _validate_claim(issuer, flag, claim, external)
+            checked.append((flag, claim))
+        if external:
+            _validate_external_rule_set(checked)
+        for flag, claim in checked:
             args.extend([flag, claim])
         # Deliberately no --repo here: it restricts a repo-scoped *permission* (e.g.
         # write:repository), and Forgejo's own CLI rejects combining it with write:package

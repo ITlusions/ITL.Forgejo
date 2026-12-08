@@ -426,6 +426,12 @@ ciIntegrationDefaults:
 ciIntegrationController:
   enabled: true
   schedule: "*/5 * * * *"
+  # authStrategy external-oidc (GitLab first, docs/1-ci-integrations/1.11-external-oidc.md).
+  # Issuer URLs a CIIntegration may trust. Empty = the strategy is unusable (fail closed).
+  # Entries are compared by exact string after stripping one trailing "/". Forgejo must reach
+  # <issuer>/.well-known/openid-configuration and its jwks_uri over HTTPS (egress is yours to open).
+  externalOidc:
+    allowedIssuers: []
 
 # githubWebhookAutomation: feature-flagged, off by default. When enabled, GitHub POSTs a
 # "repository" (created) event for every new repo in repoOrg to a receiver this chart runs,
