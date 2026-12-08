@@ -16,7 +16,17 @@ spec:
   scope: {{ .scope | default "write:package" }}
   repoProvider: {{ .repoProvider }}
   repoOrg: {{ .repoOrg }}
+  {{- /* repoName (one repo) and repoNames (explicit list) are mutually exclusive; set one of them,
+         or neither for an org-wide integration. The reconciler rejects a CR that has both. */}}
+  {{- if .repoName }}
   repoName: {{ .repoName }}
+  {{- end }}
+  {{- if .repoNames }}
+  repoNames:
+    {{- range .repoNames }}
+    - {{ . }}
+    {{- end }}
+  {{- end }}
   {{- if .authStrategy }}
   authStrategy: {{ .authStrategy }}
   {{- end }}

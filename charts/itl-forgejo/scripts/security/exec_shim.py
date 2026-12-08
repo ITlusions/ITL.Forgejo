@@ -46,9 +46,16 @@ ALLOWED_ISSUERS = {KEYCLOAK_ISSUER, GITHUB_OIDC_ISSUER, FORGEJO_OIDC_ISSUER}
 # identity", never an arbitrary string, wildcard-everything glob, or a second claim bolted onto
 # the first via embedded shell/CLI metacharacters.
 _ORG_REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+# GitHub: one repo (--claim-eq) or an explicit list of repos (--claim-in, what the reconciler sends for
+# a CIIntegration with spec.repoNames). The list is org/repo items only, comma separated, at most 50:
+# no wildcards, no empty items, no whitespace, so it can never widen to "every repo".
+_MAX_REPO_LIST = 50
 CLAIM_SHAPES = {
     KEYCLOAK_ISSUER: [("--claim-eq", "azp", r"[A-Za-z0-9_.-]+")],
-    GITHUB_OIDC_ISSUER: [("--claim-eq", "repository", _ORG_REPO)],
+    GITHUB_OIDC_ISSUER: [
+        ("--claim-eq", "repository", _ORG_REPO),
+        ("--claim-in", "repository", rf"{_ORG_REPO}(,{_ORG_REPO}){{0,{_MAX_REPO_LIST - 1}}}"),
+    ],
     FORGEJO_OIDC_ISSUER: [("--claim-glob", "sub", rf"repo:{_ORG_REPO}:\*")],
 }
 
@@ -160,7 +167,7 @@ def handle_create_authorized_integration(body):
         if not isinstance(claim_rules, list) or not claim_rules:
             raise ValueError("invalid field: claim_rules (must be a non-empty list)")
         allowed_flags = (
-            ("--claim-eq", "--claim-glob", "--claim-glob-in") if external else ("--claim-eq", "--claim-glob")
+            ("--claim-eq", "--claim-glob", "--claim-glob-in") if external else ("--claim-eq", "--claim-glob", "--claim-in")
         )
         checked = []
         for rule in claim_rules:

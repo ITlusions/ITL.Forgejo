@@ -251,6 +251,60 @@ def test_unknown_issuer_message_is_unchanged(shim):
         create(shim, issuer="https://x.example")
 
 
+# --- GitHub repo lists (--claim-in), what the reconciler sends for spec.repoNames ----------------
+
+def _github_in(shim, value, flag="--claim-in"):
+    request = body(issuer=GITHUB)
+    request["claim_rules"] = [{"flag": flag, "claim": f"repository={value}"}]
+    return shim.handle_create_authorized_integration(request)
+
+
+@pytest.mark.parametrize("value", [
+    "acme/a",
+    "acme/a,acme/b",
+    "ITlusions/ITL.Website,ITlusions/ITL.ControlPlane.ResourceProvider.Accelerator",
+    ",".join(f"acme/r{i}" for i in range(50)),
+])
+def test_github_repo_list_accepted(shim, value):
+    assert _github_in(shim, value) == {"audience": "u:1:x"}
+    assert shim.calls[0][-2:] == ("--claim-in", f"repository={value}")
+
+
+@pytest.mark.parametrize("value", [
+    ",".join(f"acme/r{i}" for i in range(51)),   # over the cap
+    "acme/a,,acme/b",                             # empty item
+    "acme/a,",                                    # trailing comma
+    ",acme/a",
+    "acme/a, acme/b",                             # whitespace
+    "acme/*",                                     # wildcard
+    "acme/a,acme/*",
+    "acme",                                       # not org/repo
+    "acme/a;rm -rf /",                            # shell metacharacters
+    "acme/a acme/b",
+    "",
+])
+def test_github_repo_list_refused(shim, value):
+    with pytest.raises(ValueError):
+        _github_in(shim, value)
+    assert shim.calls == []
+
+
+def test_claim_in_is_only_for_github_repo_lists(listed):
+    listed.EXTERNAL_OIDC_ALLOWED_ISSUERS = GITLAB + "," + GITHUB + "," + FORGEJO
+    for issuer, claim in [
+        (KEYCLOAK, "azp=a,b"),
+        (FORGEJO, "sub=repo:acme/a:*,repo:acme/b:*"),
+        (GITLAB, "project_path=acme/a,acme/b"),
+        (GITHUB, "repository_owner=acme"),   # right flag, wrong claim name
+        (GITHUB, "azp=acme/a,acme/b"),
+    ]:
+        request = body(issuer=issuer)
+        request["claim_rules"] = [{"flag": "--claim-in", "claim": claim}]
+        with pytest.raises(ValueError):
+            listed.handle_create_authorized_integration(request)
+    assert listed.calls == []
+
+
 def test_nothing_is_secret_in_the_forgejo_command(listed):
     create(listed)
     assert "secret" not in json.dumps(listed.calls).lower()
