@@ -662,7 +662,7 @@ ciIntegrationInstances:
 # Forgejo team has includes_all_repositories: true, so only a brand new org needs an entry here.
 orgRbacController:
   enabled: true
-  schedule: "*/5 * * * *"
+  schedule: "2-59/5 * * * *"
 
 # Narrows what the two reconcilers' `pods/exec` grant can be used for - see
 # docs/5-exec-hardening/ for the full finding and live results.
@@ -940,7 +940,7 @@ packageWriteAccess:
 # GitHub Actions - a scheduled in-cluster reconciler, not a webhook GitHub Actions calls into.
 packageSigning:
   enabled: true
-  schedule: "*/10 * * * *"
+  schedule: "4-59/10 * * * *"
   forgejoOrg: ITlusions
   packages:
     - itlc

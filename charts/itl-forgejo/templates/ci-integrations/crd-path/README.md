@@ -30,13 +30,15 @@ package-write. A `CIIntegration` is a meaningfully privileged object to create -
 
 ## `reconciler-cronjob.yaml`: the initContainer trick
 
-Two initContainers put real binaries on `PATH` for the `python:3.12-slim` main container
-without building a custom image:
+One initContainer puts a real binary on `PATH` for the `python:3.12-slim` main container without
+building a custom image:
 
 - `kubectl-bin` copies `kubectl` out of the `alpine/kubectl` image.
-- `gh-bin` downloads the `gh` CLI directly (no small, pinnable official gh-only image exists to
-  copy a binary out of) - only actually used per-CR when `spec.configureGithub: true` (off by
-  default).
+
+The `gh` CLI is not an initContainer any more: it is only needed per-CR when
+`spec.configureGithub: true` (off by default), so `ensure_gh()` in the script downloads the pinned,
+checksum-verified release into `/shared` the first time a pass needs it. Runs without
+`configureGithub` never download it.
 
 `EXEC_STRATEGY`/`EXEC_SHIM_URL` env vars switch between direct `kubectl exec` and the exec-shim
 HTTP endpoint depending on `execHardening.strategy` - see
