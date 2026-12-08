@@ -477,10 +477,29 @@ def _claim_rules_signature(claim_rules, issuer=None) -> str:
     not just similar ones), so one signature format covers both. issuer is only passed for
     external-oidc, whose issuer is per CR (the other strategies have a fixed one) - leaving it
     out keeps every existing stored signature valid."""
-    rules = sorted(claim_rules)
+    rules = sorted(_sorted_claim_in(flag, value) for flag, value in claim_rules)
     if issuer is not None:
         rules = [("--issuer", issuer), *rules]
     return json.dumps(rules, sort_keys=True)
+
+
+def _sorted_claim_in(flag, value):
+    """A --claim-in list is a set: the same repositories in another order are the same rule. The portal sorts
+    spec.repoNames while Helm keeps the order of values.yaml, so without this a reorder alone would mint a new
+    audience."""
+    if flag == "--claim-in" and "=" in value:
+        key, members = value.split("=", 1)
+        return flag, key + "=" + ",".join(sorted(members.split(",")))
+    return flag, value
+
+
+def _canonical_recorded_rules(signature):
+    """The same normalisation for a signature recorded before it existed. Rule order is kept as stored."""
+    try:
+        rules = json.loads(signature)
+        return json.dumps([list(_sorted_claim_in(flag, value)) for flag, value in rules], sort_keys=True)
+    except (TypeError, ValueError):
+        return signature
 
 
 def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim_rules, bind_issuer=False):
@@ -611,7 +630,14 @@ def _changed_inputs(state, inputs):
     recorded = state.get("inputs")
     if not recorded:
         return ["inputs (not recorded)"]
-    return sorted(key for key in inputs if recorded.get(key) != inputs[key])
+    changed = []
+    for key in inputs:
+        before = recorded.get(key)
+        if key == "claimRules":
+            before = _canonical_recorded_rules(before) if before else before
+        if before != inputs[key]:
+            changed.append(key)
+    return sorted(changed)
 
 
 def ensure_audience_in_status(spec, slot, client_id, scope, issuer, claim_rules, preflight):
