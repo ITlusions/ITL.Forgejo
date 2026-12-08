@@ -26,11 +26,20 @@ def _permission_warnings(report: dict) -> list:
             out.append({"tone": "warn", "title": f"Installation on {org['org']} has fewer permissions than the App requests",
                         "detail": f"Missing: {wanted}. Approve the pending permission change on GitHub as an organization owner.",
                         "href": org["settings_url"], "label": "Review on GitHub"})
+    expected = report.get("expected") or {}
     for name, level in sorted(report["beyond"].items()):
         risky = level in ("write", "admin")
+        if name in expected:
+            # Expected at a lower level (for example read) but the App or an installation holds more.
+            out.append({"tone": "bad" if risky else "warn",
+                        "title": f"Permission higher than expected: {name}: {level} (expected: {expected[name]})",
+                        "detail": f"The manifest only asks for {name}: {expected[name]}. Lower it to {expected[name]} in the App "
+                                  "settings on GitHub, and update the installation if it follows.",
+                        "href": "", "label": ""})
+            continue
         out.append({"tone": "bad" if risky else "warn",
                     "title": f"Permission beyond what the portal uses: {name}: {level}",
-                    "detail": ("This is a write-level permission. The portal only reads; remove it in the App settings on GitHub."
+                    "detail": ("This is a write-level permission that the manifest does not ask for; remove it in the App settings on GitHub."
                                if risky else "The portal does not need this. Consider removing it in the App settings on GitHub."),
                     "href": "", "label": ""})
     return out
