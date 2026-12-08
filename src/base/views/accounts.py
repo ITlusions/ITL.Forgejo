@@ -1,5 +1,6 @@
 """Integration detail pages (/manage/accounts) and their POST handlers: edit, add repo, grant access, delete."""
 
+import copy
 import html
 import re
 import urllib.parse
@@ -7,9 +8,15 @@ import urllib.parse
 from flask import Response
 
 from base import layout
-from base.config.settings import DEFAULT_TEAM_NAME, HOMEPAGE_URL
+from base.config.settings import (
+    ALLOWED_ORGS,
+    AUDIENCE_GRACE_HOURS,
+    DEFAULT_TEAM_NAME,
+    HOMEPAGE_URL,
+)
 from base.portal import read_form, read_form_multi, require_manager, respond, show
-from base.services import audit, ciintegrations
+from base.services import account_config, audit, ciintegrations
+from base.services import identity as identity_service
 from base.views import integration_sections as sections
 from base.views.manage_common import HELPERS, query_params, render
 
@@ -151,13 +158,20 @@ def _overview_context(spec, status, current_repos) -> dict:
     }
 
 
-def _edit_context(spec) -> dict:
+def _edit_context(spec, name="") -> dict:
     # external-oidc is neither offered to other integrations nor switchable away: its spec.oidc block and the project
     # in repoOrg/repoName have no meaning for any other strategy, so the select is locked to the one value.
     external = spec.get("authStrategy") == EXTERNAL_STRATEGY
+    bindings = identity_service.bindings_for_integration(name) if name else []
+    binding = bindings[0] if bindings else None
+    signed = spec.get("signedJwt") or {}
     return {"is_oidc": spec.get("authStrategy") in OIDC_STRATEGIES or external,
-            "strategies": [EXTERNAL_STRATEGY] if external else EDITABLE_STRATEGIES,
-            "access": spec.get("accessLevel", "write")}
+            "is_external": external, "strategies": [EXTERNAL_STRATEGY] if external else EDITABLE_STRATEGIES,
+            "providers": account_config.PROVIDERS, "access": spec.get("accessLevel", "write"),
+            "repos_text": "\n".join(account_config.repos_of(spec)), "grace_hours": AUDIENCE_GRACE_HOURS,
+            "cert_secret": signed.get("certSecretName", ""), "cert_key": signed.get("certSecretKey", "tls.crt"),
+            "binding": binding, "conflicts": identity_service.repo_conflicts(binding) if binding else [],
+            "oidc_block": spec.get("oidc") or {}}
 
 
 def _check_state(ok) -> str:
@@ -199,7 +213,7 @@ def _tab_context(tab, ns, name, cr, current_repos) -> dict:
     if tab == "overview":
         return {**_overview_context(spec, status, current_repos), **sections.overview_extra(name, status)}
     if tab == "edit":
-        return _edit_context(spec)
+        return _edit_context(spec, name)
     if tab == "repo":
         return sections.repositories_context(spec, current_repos)
     if tab == "iam":
@@ -320,28 +334,25 @@ def handle_account_edit():
     ns, name = params.get("ns", "").strip(), params.get("name", "").strip()
     if not ns or not name:
         return respond(400, "ns and name are both required")
-    updates = {
-        "authStrategy": params.get("authStrategy", "").strip(),
-        "scope": params.get("scope", "").strip(),
-        "teamName": params.get("teamName", "").strip(),
-        "accessLevel": params.get("accessLevel", "write").strip() or "write",
-        "configureGithub": "configureGithub" in params,
-        "configureForgejo": "configureForgejo" in params,
-        "skipReadAccess": "skipReadAccess" in params,
-    }
-    before = (ciintegrations.get_ciintegration(ns, name) or {}).get("spec", {})
-    if (before.get("authStrategy") == EXTERNAL_STRATEGY) != (updates["authStrategy"] == EXTERNAL_STRATEGY):
+    current = ciintegrations.get_ciintegration(ns, name)
+    if current is None:
+        return render_account(identity, ns, name, "edit")        # the 404 page: there is nothing to edit
+    before = copy.deepcopy(current.get("spec", {}))
+    requested = params.get("authStrategy", "").strip()
+    if requested and (before.get("authStrategy") == EXTERNAL_STRATEGY) != (requested == EXTERNAL_STRATEGY):
         return render_account(identity, ns, name, "edit", flash=(
             f"{name!r}: external-oidc cannot be switched to or from another strategy here (its project and issuer "
             "settings only exist for external-oidc). Create a new binding instead. Nothing done."))
-    if updates["authStrategy"] == EXTERNAL_STRATEGY:
-        # Never writes to the external platform, so these flags do not apply and are not touched.
-        updates.pop("configureGithub"), updates.pop("configureForgejo")
+    updates, problems = account_config.build_updates(params, before, ALLOWED_ORGS)
+    if problems:
+        return render_account(identity, ns, name, "edit", flash="not saved: " + "; ".join(problems) + ".")
+    changed = [f"{k} → {updates[k]}" for k in account_config.changed_keys(before, updates)]
+    consequences = " ".join(account_config.effects(before, updates))
     try:
         ciintegrations.patch_ciintegration_spec(ns, name, updates)
-        changed = [f"{k} → {v}" for k, v in updates.items() if before.get(k, False if isinstance(v, bool) else "") != v]
         audit.append_audit(identity, "Patched spec", f"{name}: {', '.join(changed) or 'no changes'}")
-        flash = f"saved {name!r} - takes effect on ci-integration-reconciler's next scheduled pass, not instantly."
+        flash =(f"saved {name!r} - takes effect on ci-integration-reconciler's next scheduled pass, not instantly."
+                 + (f" {consequences}" if consequences else ""))
     except Exception as e:  # noqa: BLE001 - admin page, must still render
         flash = f"failed to save {name!r}: {e}"
     return render_account(identity, ns, name, "edit", flash=flash)
