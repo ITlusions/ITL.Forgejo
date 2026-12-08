@@ -37,6 +37,8 @@ short-lived Keycloak tokens instead of a static credential.
 - [1.11 - External OIDC (GitLab)](1-ci-integrations/1.11-external-oidc.md) - `authStrategy:
   external-oidc`: a GitLab project publishes without any stored secret, using its own ID token.
   Operator guide: allow-list, what to hand to the other party, and what is not verified yet.
+- [1.12 - Audience distribution](1-ci-integrations/1.12-audience-distribution.md) - how a new audience reaches the
+  workflows: push (the reconciler writes GitHub variables, live) and pull (the runner asks at run time, design only).
 
 ## 2 - Chart resources
 
