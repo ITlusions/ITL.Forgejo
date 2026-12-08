@@ -506,7 +506,12 @@ ciIntegrationInstances:
     scope: write:package
     repoProvider: github
     repoOrg: ITlusions
-    repoName: ITL.Website
+    # A list instead of repoName: the portal edits this CR with repoNames, and a CR with both
+    # fields fails the reconciler ("mutually exclusive"). Keeping the list here keeps Helm and
+    # the cluster the same.
+    repoNames:
+      - ITL.Website
+      - ITL.ControlPlane.ResourceProvider.Accelerator
     # Replaces the Docker Hub DOCKER_USERNAME/DOCKER_PASSWORD push step in
     # .github/workflows/build-and-push.yaml (that Docker Hub credential had expired/broken,
     # 2026-12-04 - see that repo's own CI run history). Same secretless github-oidc pattern as
