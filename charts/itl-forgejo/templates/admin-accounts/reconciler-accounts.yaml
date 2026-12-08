@@ -64,6 +64,8 @@ kind: Job
 metadata:
   name: {{ .Release.Name }}-ci-integration-reconciler-account
   namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "4"
@@ -154,6 +156,8 @@ kind: Job
 metadata:
   name: {{ .Release.Name }}-org-rbac-reconciler-account
   namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "4"

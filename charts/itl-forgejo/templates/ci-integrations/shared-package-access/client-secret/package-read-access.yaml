@@ -57,6 +57,8 @@ kind: Job
 metadata:
   name: {{ .Release.Name }}-package-read-access-setup
   namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "6"
@@ -134,6 +136,8 @@ kind: Job
 metadata:
   name: {{ .Release.Name }}-package-read-scope-mapper
   namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "7"
@@ -202,6 +206,8 @@ kind: Job
 metadata:
   name: {{ .Release.Name }}-package-read-enable-device-flow
   namespace: {{ .Values.ciIntegrationDefaults.keycloakNamespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "7"
