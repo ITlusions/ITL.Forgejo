@@ -613,6 +613,20 @@ ciIntegrationInstances:
     # than an ITlusions-org-wide grant, per the standing rule that SpotINFO's own CI stays
     # self-contained and never piggybacks on a shared ITlusions trust boundary.
     authStrategy: github-oidc
+  - name: spotinfo-monorepo-ci
+    clientId: spotinfo-monorepo-ci
+    forgejoUsername: spotinfo-monorepo-ci-bot
+    org: SPOTinfo
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: SPOTinfo
+    repoName: spotinfo-cli
+    # One integration for the whole SPOTinfo/spotinfo-cli monorepo (spot-cli, spotinfo-sdk and the plugins).
+    # It gives one write and one read audience, in .status.audience and .status.readAudience.
+    # No configureGithub on purpose: the GitHub App is not installed on SPOTinfo, so the reconciler cannot write
+    # the Actions variables there. Set them by hand, see docs/1-ci-integrations/1.12-audience-distribution.md.
+    authStrategy: github-oidc
 # - name: another-project-ci
 #   clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
