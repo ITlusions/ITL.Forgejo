@@ -345,6 +345,53 @@ def test_no_conflict_when_one_side_does_not_write_variables(client, world):
     assert "Shared repository" not in page
 
 
+EDIT = "/manage/accounts?ns=forgejo&name=cli-ci&tab=edit"
+
+
+def test_the_edit_tab_shows_everything_that_can_be_configured(client, world):
+    with_audiences(world, "cli-ci")
+    _, page = get(client, EDIT)
+    for shown in ("authStrategy", "accessLevel", "scope", "teamName", "repoProvider", "repoOrg", "Repositories",
+                  "configureGithub", "configureForgejo", "skipReadAccess", "Fixed by the integration", "forgejoUsername",
+                  "u:1:old", "still accepted until"):          # the audience card is on this tab too
+        assert shown in page, shown
+    assert ">ITL.CLI</textarea>" in page and 'name="confirmOrgWide"' in page
+
+
+def test_the_edit_tab_of_a_signed_jwt_integration_asks_for_its_certificate(client, world):
+    _, page = get(client, "/manage/accounts?ns=forgejo&name=secret-ci&tab=edit")
+    assert "certSecretName" not in page                                  # client-secret has no certificate
+    world.crs[-1]["spec"]["authStrategy"] = "signed-jwt"
+    _, page = get(client, "/manage/accounts?ns=forgejo&name=secret-ci&tab=edit")
+    assert "certSecretName" in page and "certSecretKey" in page
+
+
+def test_saving_new_repositories_patches_the_cr_and_explains_the_effect(client, world):
+    body = ("ns=forgejo&name=cli-ci&authStrategy=github-oidc&accessLevel=write&scope=write%3Apackage"
+            "&repoProvider=github&repoOrg=ITlusions&repos=ITL.CLI%0AITL.Other&configureGithub=on")
+    _, page = post(client, "/manage/accounts/edit", body)
+    spec = world.replaced[-1][1]["spec"]
+    assert spec["repoNames"] == ["ITL.CLI", "ITL.Other"] and "repoName" not in spec
+    marker = "takes effect on ci-integration-reconciler"
+    assert marker in page, "no 'saved' flash on the page"
+    flash = page[page.index(marker):][:1200]
+    assert "A new audience is minted" in flash and "Added repositories: ITL.Other" in flash, flash
+    assert any("repoNames" in entry[2] for entry in world.audit)
+
+
+def test_a_refused_form_writes_nothing(client, world):
+    body = "ns=forgejo&name=cli-ci&authStrategy=github-oidc&accessLevel=write&repos=&repoOrg=ITlusions"
+    _, page = post(client, "/manage/accounts/edit", body)
+    assert world.replaced == [] and "not saved" in page and "org-wide" in page
+
+
+def test_org_wide_goes_through_with_the_confirmation(client, world):
+    body = "ns=forgejo&name=cli-ci&authStrategy=github-oidc&accessLevel=write&repos=&confirmOrgWide=on"
+    post(client, "/manage/accounts/edit", body)
+    spec = world.replaced[-1][1]["spec"]
+    assert "repoName" not in spec and "repoNames" not in spec
+
+
 def test_the_binding_exposes_previous_audiences_for_cluster_trust(world):
     with_audiences(world, "cli-ci")
     assert by_name("cli-ci")["audience_details"]["previous"] == [
