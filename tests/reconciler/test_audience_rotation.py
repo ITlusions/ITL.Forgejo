@@ -146,12 +146,17 @@ def test_a_new_integration_records_both_audiences_in_the_status(world):
     audiences = world.status["audiences"]
     assert audiences["write"]["value"] == audience == "u:28:write-1"
     assert audiences["read"]["value"] == read_audience == "u:28:read-2"
-    assert audiences["write"]["claimHash"] and audiences["write"]["claimHash"] == world.rec._claim_hash(
-        world.rec._claim_rules_signature([("--claim-in", "repository=ITlusions/ITL.Website")]))
     assert audiences["write"]["source"] == "created"
-    # the variables follow in the same pass, and the ConfigMap mirror exists for a rollback
+    assert audiences["write"]["inputs"]["claimRules"] == world.rec._claim_rules_signature(
+        [("--claim-in", "repository=ITlusions/ITL.Website")])
+    # the variables follow in the same pass
     assert world.var("ITL.Website", V_WRITE) == audience and world.var("ITL.Website", V_READ) == read_audience
-    assert world.configmaps[WRITE_CM]["audience"] == audience
+
+
+def test_the_status_is_the_only_store_no_configmap_is_read_or_written(world):
+    world.pass_()
+    world.pass_(("ITL.Website", "Other"))
+    assert world.configmaps == {}
 
 
 def test_a_steady_state_pass_changes_nothing(world):
@@ -162,54 +167,27 @@ def test_a_steady_state_pass_changes_nothing(world):
     assert len(world.status_patches) == patches
 
 
-# --- migration from the ConfigMap ----------------------------------------------------------------
+def test_a_recreated_cr_without_status_gets_a_new_integration_even_if_an_old_configmap_exists(world):
+    world.configmaps[WRITE_CM] = {"audience": "u:25:obsolete"}     # a leftover of the old flow is ignored
+    _, audience, _ = world.pass_()
+    assert audience == "u:28:write-1"
 
-def test_an_existing_configmap_is_adopted_without_creating_anything(world):
-    signature = world.rec._claim_rules_signature([("--claim-in", "repository=ITlusions/ITL.Website,ITlusions/Other")])
-    world.configmaps[WRITE_CM] = {"audience": "u:25:old-write", "claim_rules": signature}
-    world.configmaps[READ_CM] = {"audience": "u:25:old-read", "claim_rules": signature}
+
+def test_a_record_without_inputs_cannot_be_verified_and_is_rotated_once(world):
+    world.status["audiences"] = {"write": {"value": "u:25:w"}, "read": {"value": "u:25:r"}}
     steps, audience, read_audience = world.pass_(("ITL.Website", "Other"))
-    assert (audience, read_audience) == ("u:25:old-write", "u:25:old-read")
-    assert world.created == []
-    assert world.status["audiences"]["write"]["value"] == "u:25:old-write"
-    assert world.status["audiences"]["write"]["source"].startswith("migrated")
-    assert any("moved the write audience into the CR status" in s for s in steps)
-
-
-def test_a_legacy_configmap_without_a_recorded_claim_rule_is_rotated_once_to_start_tracking(world):
-    world.configmaps[WRITE_CM] = {"audience": "u:25:legacy"}   # created before claim rules were recorded
-    world.configmaps[READ_CM] = {"audience": "u:25:legacy-read"}
-    steps, audience, read_audience = world.pass_(("ITL.Website", "Other"))
-    assert audience == "u:28:write-1" and read_audience == "u:28:read-2"      # new, verified audiences
-    assert world.status["audiences"]["previous"]["write"]["value"] == "u:25:legacy"
-    assert any("never recorded" in s for s in steps)
-    assert world.var("Other", V_WRITE) == audience                          # and delivered in the same pass
+    assert audience == "u:28:write-1" and read_audience == "u:28:read-2"
+    assert world.status["audiences"]["previous"]["write"]["value"] == "u:25:w"
+    assert any("inputs (not recorded)" in s for s in steps)
     created = list(world.created)
-    world.pass_(("ITL.Website", "Other"))                                    # from now on it is stable
+    world.pass_(("ITL.Website", "Other"))                                     # stable from then on
     assert world.created == created
 
 
-def test_a_recorded_claim_hash_without_inputs_is_adopted_without_rotating(world):
-    signature = world.rec._claim_rules_signature([("--claim-in", "repository=ITlusions/ITL.Website,ITlusions/Other")])
-    world.status["audiences"] = {
-        "write": {"value": "u:25:w", "claimHash": world.rec._claim_hash(signature)},
-        "read": {"value": "u:25:r", "claimHash": world.rec._claim_hash(signature)},
-    }
-    world.configmaps[WRITE_CM] = {"audience": "u:25:w", "claim_rules": signature}
-    world.configmaps[READ_CM] = {"audience": "u:25:r", "claim_rules": signature}
-    _, audience, _ = world.pass_(("ITL.Website", "Other"))
-    assert audience == "u:25:w" and world.created == []
-    recorded = world.status["audiences"]["write"]["inputs"]                  # now every later change is seen
-    assert recorded["scope"] == "write:package" and recorded["username"] == f"{CR}-bot"
-
-
-def test_a_configmap_that_no_longer_matches_the_scope_rotates_on_the_first_pass(world):
-    old = world.rec._claim_rules_signature([("--claim-eq", "repository=ITlusions/ITL.Website")])
-    world.configmaps[WRITE_CM] = {"audience": "u:25:old-write", "claim_rules": old}
-    world.configmaps[READ_CM] = {"audience": "u:25:old-read", "claim_rules": old}
-    _, audience, read_audience = world.pass_(("ITL.Website", "Other"))
-    assert (audience, read_audience) == ("u:28:write-1", "u:28:read-2")
-    assert world.status["audiences"]["previous"]["write"]["value"] == "u:25:old-write"
+def test_a_status_with_the_old_claim_hash_but_no_inputs_is_not_trusted(world):
+    world.status["audiences"] = {"write": {"value": "u:25:w", "claimHash": "abc"}, "read": {"value": "u:25:r", "claimHash": "abc"}}
+    steps, *_ = world.pass_(("ITL.Website",))
+    assert any("inputs (not recorded)" in s for s in steps)
 
 
 # --- rotation -----------------------------------------------------------------------------------
@@ -229,7 +207,6 @@ def test_a_scope_change_rotates_both_audiences_and_updates_every_repo(world):
     assert audiences["write"]["value"] == audience and audiences["write"]["source"] == "rotated: claimRules changed"
     assert audiences["previous"]["write"]["value"] == old_write and audiences["previous"]["read"]["value"] == old_read
     assert datetime.fromisoformat(audiences["previous"]["write"]["retireAfter"]) > datetime.now(timezone.utc)
-    assert world.configmaps[WRITE_CM]["audience"] == audience     # the mirror follows
     assert any("rotated the write audience" in s for s in steps)
 
 
@@ -275,8 +252,8 @@ def test_a_future_input_takes_part_without_further_code(world, rec, monkeypatch)
 def test_the_new_integration_is_created_for_the_new_scope(world):
     rotate_setup(world)
     world.pass_(("ITL.Website", "ITL.Accelerator"))
-    assert world.status["audiences"]["write"]["claimHash"] == world.rec._claim_hash(world.rec._claim_rules_signature(
-        [("--claim-in", "repository=ITlusions/ITL.Website,ITlusions/ITL.Accelerator")]))
+    assert world.status["audiences"]["write"]["inputs"]["claimRules"] == world.rec._claim_rules_signature(
+        [("--claim-in", "repository=ITlusions/ITL.Website,ITlusions/ITL.Accelerator")])
 
 
 def test_after_a_rotation_the_next_pass_is_quiet(world):
@@ -295,7 +272,7 @@ def test_nothing_changes_when_the_github_variables_cannot_be_written(world):
         world.pass_(("ITL.Website", "ITL.Accelerator"))
     assert world.created == created                        # no new Authorized Integration
     assert json.dumps(world.status, sort_keys=True) == status
-    assert world.configmaps[WRITE_CM]["audience"] == old_write
+    assert world.status["audiences"]["write"]["value"] == old_write
 
 
 def test_a_failure_after_the_rotation_does_not_rotate_again(world):
