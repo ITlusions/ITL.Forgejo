@@ -15,10 +15,16 @@ CR's tiers are collected first and the merged map is applied once at the end, af
 independent steps succeeded - a single CR's failure must not push a partial/wrong map live.
 """
 
+import hashlib
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tarfile
+import time
+import urllib.request
 from datetime import datetime, timezone
 
 
@@ -327,7 +333,43 @@ def resolve_tier(org, tier):
     return group, tier["forgejoTeam"], tier["permission"], github_team
 
 
+# The gh CLI is only needed when a tier maps a GitHub team, so it is downloaded on first use instead
+# of by an init container on every run. Same pinned version and checksum as the former gh-bin init
+# container (gh_2.63.0_checksums.txt).
+GH_VERSION = "2.63.0"
+GH_SHA256 = "a3a8df5164693e81acf9000b63a2da1a8aca25e4d2c640c466bcedf22c83d5fb"
+GH_DIR = os.environ.get("GH_INSTALL_DIR", "/shared")
+
+
+def ensure_gh():
+    """Make sure `gh` is on PATH, downloading the pinned release once per run if it is not."""
+    if shutil.which("gh"):
+        return
+    url = f"https://github.com/cli/cli/releases/download/v{GH_VERSION}/gh_{GH_VERSION}_linux_amd64.tar.gz"
+    data, last_error = None, None
+    for _ in range(8):  # the first DNS lookups of a fresh pod sometimes fail
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                data = response.read()
+            break
+        except Exception as error:  # noqa: BLE001 - retried, then reported below
+            last_error = error
+            time.sleep(3)
+    if data is None:
+        raise RuntimeError(f"could not download gh {GH_VERSION}: {last_error}")
+    if hashlib.sha256(data).hexdigest() != GH_SHA256:
+        raise RuntimeError(f"gh {GH_VERSION} download does not match the pinned checksum")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        binary = archive.extractfile(f"gh_{GH_VERSION}_linux_amd64/bin/gh")
+        target = os.path.join(GH_DIR, "gh")
+        with open(target, "wb") as out:
+            out.write(binary.read())
+    os.chmod(target, 0o755)
+    os.environ["PATH"] = GH_DIR + os.pathsep + os.environ.get("PATH", "")
+
+
 def ensure_github_team(gh_token, github_org, team):
+    ensure_gh()
     env = {**os.environ, "GH_TOKEN": gh_token}
     result = subprocess.run(
         ["gh", "api", f"orgs/{github_org}/teams/{team}"],

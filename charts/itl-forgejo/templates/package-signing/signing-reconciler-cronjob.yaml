@@ -25,7 +25,7 @@ spec:
       labels:
         {{- include "itl-forgejo.provenanceLabels" $ | nindent 8 }}
     spec:
-      backoffLimit: 1
+      backoffLimit: 0
       template:
         metadata:
           labels:
