@@ -128,6 +128,24 @@ def test_github_app_page_real_permissions_missing_and_beyond(client, world):
     assert "fix-row bad" in page  # write permission is flagged as the strong warning
 
 
+def test_github_app_page_warns_when_a_permission_is_higher_than_expected(client, world):
+    # members is expected at read; the App and the installation both hold write
+    world.app["permissions"] = {"metadata": "read", "members": "write", "contents": "read"}
+    world.installs["ITlusions"]["permissions"] = {"metadata": "read", "members": "write", "contents": "read"}
+    status, page = get(client, "/manage/github-app")
+    assert status == 200
+    assert "Permission higher than expected: members: write (expected: read)" in page
+    assert "Lower it to read" in page
+    assert "fix-row bad" in page  # write where read is expected is the strong warning
+    assert "Permission beyond what the portal uses: members" not in page  # not reported twice
+
+
+def test_a_lower_level_than_expected_is_not_a_warning(client, world):
+    world.installs["ITlusions"]["permissions"] = {"metadata": "read", "members": "read"}  # contents missing is a different banner
+    _, page = get(client, "/manage/github-app")
+    assert "Permission higher than expected" not in page
+
+
 def test_github_app_page_clean_when_permissions_match(client, world):
     status, page = get(client, "/manage/github-app")
     assert status == 200
