@@ -17,6 +17,8 @@ kind: Job
 metadata:
   name: {{ .Release.Name }}-package-type-audit-claim
   namespace: {{ .Values.imagePullCredential.oidc.clientSecretNamespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     # Runs after package-read-scope-mapper (weight 7) - the shared forgejo-packages-read scope

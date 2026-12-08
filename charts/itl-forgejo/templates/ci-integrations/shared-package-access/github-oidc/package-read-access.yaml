@@ -42,6 +42,8 @@ metadata:
   # itl-accelerator-provider-ci). "-pkg-read-oidc" (14 chars) leaves comfortable headroom.
   name: {{ $.Release.Name }}-{{ .clientId }}-pkg-read-oidc
   namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "6"

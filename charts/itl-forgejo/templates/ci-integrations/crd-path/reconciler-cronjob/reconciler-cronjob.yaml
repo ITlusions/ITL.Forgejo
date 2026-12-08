@@ -14,12 +14,17 @@ kind: CronJob
 metadata:
   name: {{ .Release.Name }}-ci-integration-reconciler
   namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
 spec:
   schedule: {{ .Values.ciIntegrationController.schedule | quote }}
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
+    metadata:
+      labels:
+        {{- include "itl-forgejo.provenanceLabels" $ | nindent 8 }}
     spec:
       backoffLimit: 1
       template:
