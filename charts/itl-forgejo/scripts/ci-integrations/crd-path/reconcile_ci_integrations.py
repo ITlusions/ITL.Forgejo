@@ -3,12 +3,16 @@
 See templates/ci-integrations/crd-path/README.md for the full design rationale.
 """
 
+import hashlib
+import io
 import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -595,6 +599,41 @@ def ensure_audience_mapper(client_id, audience, source_creator):
     return "audience mapper already correct"
 
 
+# The gh CLI is only needed when a CR sets configureGithub, so it is downloaded on first use instead
+# of by an init container on every run. Same pinned version and checksum as the former gh-bin init
+# container (gh_2.63.0_checksums.txt).
+GH_VERSION = "2.63.0"
+GH_SHA256 = "a3a8df5164693e81acf9000b63a2da1a8aca25e4d2c640c466bcedf22c83d5fb"
+GH_DIR = os.environ.get("GH_INSTALL_DIR", "/shared")
+
+
+def ensure_gh():
+    """Make sure `gh` is on PATH, downloading the pinned release once per run if it is not."""
+    if shutil.which("gh"):
+        return
+    url = f"https://github.com/cli/cli/releases/download/v{GH_VERSION}/gh_{GH_VERSION}_linux_amd64.tar.gz"
+    data, last_error = None, None
+    for _ in range(8):  # the first DNS lookups of a fresh pod sometimes fail
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                data = response.read()
+            break
+        except Exception as error:  # noqa: BLE001 - retried, then reported below
+            last_error = error
+            time.sleep(3)
+    if data is None:
+        raise RuntimeError(f"could not download gh {GH_VERSION}: {last_error}")
+    if hashlib.sha256(data).hexdigest() != GH_SHA256:
+        raise RuntimeError(f"gh {GH_VERSION} download does not match the pinned checksum")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        binary = archive.extractfile(f"gh_{GH_VERSION}_linux_amd64/bin/gh")
+        target = os.path.join(GH_DIR, "gh")
+        with open(target, "wb") as out:
+            out.write(binary.read())
+    os.chmod(target, 0o755)
+    os.environ["PATH"] = GH_DIR + os.pathsep + os.environ.get("PATH", "")
+
+
 def _gh_secrets_set(repo_org, repo_name, name_value_pairs):
     # Shared by every configureGithub path (client-secret's KEYCLOAK_CI_CLIENT_ID/SECRET and
     # signed-jwt's KEYCLOAK_CI_SIGNING_KEY below) - one tested gh CLI code path, not duplicated
@@ -607,6 +646,7 @@ def _gh_secrets_set(repo_org, repo_name, name_value_pairs):
             "ciIntegrationDefaults.githubTokenSecretName in values.yaml"
         )
     gh_token = read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")
+    ensure_gh()
     repo = f"{repo_org}/{repo_name}"
     env = {**os.environ, "GH_TOKEN": gh_token}
 
@@ -736,7 +776,9 @@ def _gh_env():
             "spec.configureGithub is true but GITHUB_TOKEN_SECRET_NAME is not set - see "
             "ciIntegrationDefaults.githubTokenSecretName in values.yaml"
         )
-    return {**os.environ, "GH_TOKEN": read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")}
+    token = read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")
+    ensure_gh()
+    return {**os.environ, "GH_TOKEN": token}
 
 
 def _gh_variable_get(repo, name, env):

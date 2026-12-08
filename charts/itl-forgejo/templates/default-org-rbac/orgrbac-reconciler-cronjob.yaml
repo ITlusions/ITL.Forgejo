@@ -1,8 +1,8 @@
 {{- if .Values.orgRbacController.enabled }}
 # Scheduled reconciler for OrgRbac custom resources (orgrbac-crd.yaml) - same
-# kubectl-binary/gh-binary-via-initContainer trick as ci-integration-reconciler-cronjob.yaml,
-# no custom image to build. The gh CLI is only actually invoked per-CR when
-# spec.configureGithub: true (off by default - see orgrbac-crd.yaml's comment on that field).
+# kubectl-binary-via-initContainer trick as ci-integration-reconciler-cronjob.yaml, no custom
+# image to build. The gh CLI is only needed per-CR when spec.configureGithub: true (off by default -
+# see orgrbac-crd.yaml's comment on that field), so the script downloads it on first use.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -29,7 +29,7 @@ spec:
       labels:
         {{- include "itl-forgejo.provenanceLabels" $ | nindent 8 }}
     spec:
-      backoffLimit: 1
+      backoffLimit: 0
       template:
         metadata:
           labels:
@@ -41,25 +41,6 @@ spec:
             - name: kubectl-bin
               image: alpine/kubectl:1.37.1
               command: ["sh", "-c", "cp /usr/local/bin/kubectl /shared/kubectl"]
-              volumeMounts:
-                - name: shared
-                  mountPath: /shared
-            - name: gh-bin
-              image: curlimages/curl:8.10.1@sha256:d9b4541e214bcd85196d6e92e2753ac6d0ea699f0af5741f8c6cccbfcf00ef4b
-              command:
-                - "sh"
-                - "-c"
-                - |
-                  set -eu
-                  # Retries: the first DNS lookups right after the pod starts sometimes fail ("Could not resolve host"). A silent
-                  # curl piped into tar turned that into "tar: invalid magic" and failed the whole run. -f/-S keep real errors
-                  # visible, and the checksum (from the release's gh_2.63.0_checksums.txt) makes sure the binary is the pinned one.
-                  curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 120 -o /tmp/gh.tgz \
-                    "https://github.com/cli/cli/releases/download/v2.63.0/gh_2.63.0_linux_amd64.tar.gz"
-                  echo "a3a8df5164693e81acf9000b63a2da1a8aca25e4d2c640c466bcedf22c83d5fb  /tmp/gh.tgz" | sha256sum -c -
-                  tar xzf /tmp/gh.tgz -C /tmp
-                  cp /tmp/gh_2.63.0_linux_amd64/bin/gh /shared/gh
-                  chmod +x /shared/gh
               volumeMounts:
                 - name: shared
                   mountPath: /shared
