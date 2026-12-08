@@ -434,6 +434,13 @@ ciIntegrationDefaults:
 ciIntegrationController:
   enabled: true
   schedule: "*/5 * * * *"
+  # github-oidc with configureGithub and a repo list: a changed repo scope creates a new Authorized
+  # Integration, records its audience in the CR status, and the reconciler writes it to the GitHub
+  # variables in the same pass (docs/1-ci-integrations/1.12-audience-distribution.md). false restores
+  # the old behaviour: stop and wait for the audience ConfigMap to be deleted by hand.
+  autoRotateAudience: true
+  # How long a rotated-out audience stays recorded in status.audiences.previous.
+  audienceGraceHours: 168
   # authStrategy external-oidc (GitLab first, docs/1-ci-integrations/1.11-external-oidc.md).
   # Issuer URLs a CIIntegration may trust. Empty = the strategy is unusable (fail closed).
   # Entries are compared by exact string after stripping one trailing "/". Forgejo must reach

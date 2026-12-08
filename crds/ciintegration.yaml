@@ -291,6 +291,42 @@ spec:
                     read:package Authorized Integration's `aud` claim value - a second,
                     independent Authorized Integration from the write-side `audience` above,
                     same bot account and repo scope, read:package instead of spec.scope.
+                audiences:
+                  type: object
+                  description: >-
+                    github-oidc with configureGithub and a repo list only: the source of truth for the
+                    audiences (the ConfigMap is kept as a mirror). A changed repo scope creates a new
+                    Authorized Integration and records the new audience here; the previous one stays
+                    under `previous` until retireAfter. `audience` and `readAudience` above always
+                    show the current values.
+                  properties:
+                    write:
+                      type: object
+                      properties:
+                        value: {type: string}
+                        claimHash: {type: string, description: "Hash of the claim rules the integration was created for; empty when an older reconciler did not record it."}
+                        since: {type: string}
+                        source: {type: string}
+                    read:
+                      type: object
+                      properties:
+                        value: {type: string}
+                        claimHash: {type: string}
+                        since: {type: string}
+                        source: {type: string}
+                    previous:
+                      type: object
+                      properties:
+                        write:
+                          type: object
+                          properties:
+                            value: {type: string}
+                            retireAfter: {type: string}
+                        read:
+                          type: object
+                          properties:
+                            value: {type: string}
+                            retireAfter: {type: string}
                 message:
                   type: string
                 lastReconcileTime:

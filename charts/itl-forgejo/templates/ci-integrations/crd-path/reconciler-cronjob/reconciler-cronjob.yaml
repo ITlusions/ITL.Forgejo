@@ -64,6 +64,10 @@ spec:
                   value: {{ .Values.ciIntegrationDefaults.adminSecretName | quote }}
                 - name: GITHUB_TOKEN_SECRET_NAME
                   value: {{ .Values.ciIntegrationDefaults.githubTokenSecretName | default "" | quote }}
+                - name: AUTO_ROTATE_AUDIENCE
+                  value: {{ .Values.ciIntegrationController.autoRotateAudience | toString | quote }}
+                - name: AUDIENCE_GRACE_HOURS
+                  value: {{ .Values.ciIntegrationController.audienceGraceHours | toString | quote }}
                 - name: GITHUB_APP_SECRET_NAME
                   value: {{ .Values.ciIntegrationDefaults.githubAppSecretName | default "" | quote }}
                 {{- $allowedIssuers := ((.Values.ciIntegrationController.externalOidc | default dict).allowedIssuers | default list) }}

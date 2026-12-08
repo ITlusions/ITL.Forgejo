@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
 
@@ -61,6 +61,12 @@ GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
 # of whatever configureGithub writes (Actions variables for github-oidc).
 GITHUB_APP_SECRET_NAME = os.environ.get("GITHUB_APP_SECRET_NAME", "")
 GITHUB_API = "https://api.github.com"
+# github-oidc + configureGithub with a repo list: the audiences live in the CR status and a changed repo
+# scope rotates them automatically (see ensure_audience_in_status). AUTO_ROTATE_AUDIENCE=false restores
+# the old behaviour (stop with an error and wait for the audience ConfigMap to be deleted by hand).
+AUTO_ROTATE_AUDIENCE = os.environ.get("AUTO_ROTATE_AUDIENCE", "true").strip().lower() == "true"
+# How long a rotated-out audience stays recorded in status.audiences.previous.
+AUDIENCE_GRACE_HOURS = int(os.environ.get("AUDIENCE_GRACE_HOURS", "168") or "168")
 # github-oidc + configureGithub: the Forgejo-generated audiences are written to these GitHub
 # Actions variables, so a workflow can read `vars.FORGEJO_OIDC_AUDIENCE` instead of a pasted value.
 AUDIENCE_VARIABLE = "FORGEJO_OIDC_AUDIENCE"
@@ -507,7 +513,8 @@ def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim
                 f"{KEYCLOAK_NAMESPACE!r} to force a recreate - this mints a NEW audience, so "
                 f"every repo/workflow currently using the OLD audience (not just the one being "
                 f"added or removed) must have its forgejo-oidc-audience/FORGEJO_OIDC_AUDIENCE "
-                f"input updated to match, or it will start failing. See "
+                f"input updated to match, or it will start failing. (github-oidc with configureGithub "
+                f"and a repo list rotates by itself, see docs/1-ci-integrations/1.12-audience-distribution.md.) See "
                 f"docs/1-ci-integrations/1.9-signed-jwt-auth.md."
             )
         return audience, "OIDC Authorized Integration already created"
@@ -541,6 +548,127 @@ def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim
     kubectl("create", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE,
             f"--from-literal=audience={audience}", f"--from-literal=claim_rules={signature}")
     return audience, f"created OIDC Authorized Integration (issuer={issuer}), audience={audience}"
+
+
+# --- audiences kept in the CR status, with automatic rotation on a scope change ---------------------
+#
+# For github-oidc with configureGithub and a repo list the CR itself is the source of truth:
+#
+#   status.audiences.write / .read   {value, claimHash, since, source}
+#   status.audiences.previous.<slot> {value, retireAfter}   (only while an old audience is still recorded)
+#
+# Forgejo cannot change the claim rule of an existing Authorized Integration, so a changed repo scope
+# means a NEW integration with a NEW audience. Because configureGithub writes the audience to the GitHub
+# Actions variables in the same pass, a workflow that reads vars.FORGEJO_OIDC_AUDIENCE follows along.
+# Safety order: (1) prove the GitHub variables can be written, (2) create the new integration,
+# (3) record it in the status straight away (so a failure later in the pass cannot cause a second
+# rotation), (4) only then the variables are written. The old integration is not deleted (Forgejo has no
+# delete path here), so tokens for the old audience keep working until it is retired.
+
+def _claim_hash(signature):
+    return hashlib.sha256(signature.encode()).hexdigest()[:16]
+
+
+def _now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _create_authorized_integration(client_id, username, scope, issuer, claim_rules):
+    """Always creates a new Authorized Integration and returns the audience Forgejo generated."""
+    name = f"{client_id} via external OIDC"
+    if EXEC_STRATEGY == "shim":
+        result = exec_shim_call("/create-authorized-integration", {
+            "username": username, "name": name, "issuer": issuer, "scope": scope,
+            "claim_rules": [{"flag": flag, "claim": value} for flag, value in claim_rules],
+        })
+        return result["audience"]
+    args = ["forgejo", "admin", "user", "create-authorized-integration",
+            "--username", username, "--name", name, "--issuer", issuer, "--scope", scope]
+    for flag, value in claim_rules:
+        args.extend([flag, value])
+    output = forgejo_exec(*args)
+    match = re.search(r'"audience":\s*"([^"]+)"', output)
+    if not match:
+        raise RuntimeError(f"could not parse 'audience' from create-authorized-integration output: {output!r}")
+    return match.group(1)
+
+
+def _mirror_audience_configmap(cm_name, audience, signature):
+    """Keep the ConfigMap that earlier reconciler versions used in step with the status, so rolling the
+    chart back does not make the old code create a second integration."""
+    manifest = {"apiVersion": "v1", "kind": "ConfigMap",
+                "metadata": {"name": cm_name, "namespace": KEYCLOAK_NAMESPACE},
+                "data": {"audience": audience, "claim_rules": signature}}
+    verb = "replace" if _exists("configmap", cm_name, KEYCLOAK_NAMESPACE) else "create"
+    kubectl(verb, "-f", "-", input=json.dumps(manifest))
+
+
+def _patch_audience_status(cr_name, audiences):
+    kubectl("patch", "ciintegration", cr_name, "-n", CR_NAMESPACE, "--type=merge", "--subresource=status",
+            "-p", json.dumps({"status": {"audiences": audiences}}))
+
+
+def ensure_audience_in_status(spec, slot, client_id, scope, issuer, claim_rules, preflight):
+    """One audience ("write" or "read") of a github-oidc integration, kept in spec.cr_name's status.
+    Returns (audience, step). `preflight` runs right before a rotation and raises if the new audience
+    could not be delivered afterwards, so nothing has changed yet when it fails."""
+    cm_name = f"ciintegration-{client_id}-oidc-audience"
+    signature = _claim_rules_signature(claim_rules)
+    wanted = _claim_hash(signature)
+    state = (spec.status_audiences or {}).get(slot) or None
+    migrated = False
+
+    if not state:
+        if not _exists("configmap", cm_name, KEYCLOAK_NAMESPACE):
+            audience = _create_authorized_integration(client_id, spec.username, scope, issuer, claim_rules)
+            _mirror_audience_configmap(cm_name, audience, signature)
+            _patch_audience_status(spec.cr_name, {slot: {
+                "value": audience, "claimHash": wanted, "since": _now_iso(), "source": "created"}})
+            return audience, f"created the {slot} OIDC Authorized Integration, audience={audience}"
+        # First pass after the move to the status: adopt what the ConfigMap holds.
+        stored = json.loads(kubectl("get", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE, "-o", "json")).get("data", {})
+        value = stored.get("audience", "").strip()
+        if not value:
+            raise RuntimeError(f"{client_id}: ConfigMap {cm_name!r} has no audience to migrate into the status")
+        stored_signature = stored.get("claim_rules", "")
+        state = {"value": value, "claimHash": _claim_hash(stored_signature) if stored_signature else "",
+                 "since": _now_iso(), "source": "migrated from the audience ConfigMap"}
+        migrated = True
+
+    if state.get("claimHash") and state["claimHash"] != wanted:
+        preflight()
+        old = state["value"]
+        audience = _create_authorized_integration(client_id, spec.username, scope, issuer, claim_rules)
+        retire_after = (datetime.now(timezone.utc) + timedelta(hours=AUDIENCE_GRACE_HOURS)).isoformat()
+        _mirror_audience_configmap(cm_name, audience, signature)
+        _patch_audience_status(spec.cr_name, {
+            slot: {"value": audience, "claimHash": wanted, "since": _now_iso(),
+                   "source": "rotated after a scope change"},
+            "previous": {slot: {"value": old, "retireAfter": retire_after}},
+        })
+        return audience, (f"repo scope changed: rotated the {slot} audience {old} -> {audience} "
+                          f"(the old one stays recorded until {retire_after})")
+
+    if migrated:
+        _patch_audience_status(spec.cr_name, {slot: state})
+        note = "" if state["claimHash"] else " (the old reconciler did not record its claim rule, so it is not verified)"
+        return state["value"], f"moved the {slot} audience into the CR status{note}"
+    return state["value"], "OIDC Authorized Integration already created"
+
+
+def prune_retired_audiences(spec):
+    """Drop previous audiences whose retireAfter has passed from the status."""
+    previous = (spec.status_audiences or {}).get("previous") or {}
+    now = datetime.now(timezone.utc)
+    expired = {}
+    for slot, entry in previous.items():
+        try:
+            if entry and datetime.fromisoformat(entry["retireAfter"]) <= now:
+                expired[slot] = None  # a null removes the key in a merge patch
+        except (KeyError, ValueError):
+            expired[slot] = None
+    if expired:
+        _patch_audience_status(spec.cr_name, {"previous": expired})
 
 
 def wait_for_keycloak_client(client_id, token, timeout=60, interval=3):
@@ -953,6 +1081,10 @@ class IntegrationSpec:
     oidc_delivery: str = "manual"
     # Set only by ExternalOidcStrategy._access_spec; None keeps the github/forgejo team names.
     access_team_name: Optional[str] = None
+    # The CR's own name and its status.audiences as read at the start of the pass. Without cr_name the
+    # audiences stay in the ConfigMap exactly as before (see _OidcStrategy.can_rotate_audiences).
+    cr_name: Optional[str] = None
+    status_audiences: Optional[dict] = None
 
     @property
     def repo_scope_label(self) -> str:
@@ -1189,13 +1321,24 @@ class _OidcStrategy(CIAuthStrategy):
         issuer, claim_rules = self._issuer_and_claims(spec)
         # Only passed when needed, so the call shape for github-oidc/forgejo-oidc is unchanged.
         extra = {"bind_issuer": True} if self.bind_issuer else {}
-        audience, step = ensure_oidc_authorized_integration(
-            spec.client_id, spec.username, spec.scope, issuer, claim_rules, **extra
-        )
+        in_status = self.can_rotate_audiences(spec)
+        if in_status:
+            audience, step = ensure_audience_in_status(
+                spec, "write", spec.client_id, spec.scope, issuer, claim_rules,
+                lambda: self._rotation_preflight(spec))
+        else:
+            audience, step = ensure_oidc_authorized_integration(
+                spec.client_id, spec.username, spec.scope, issuer, claim_rules, **extra
+            )
         steps.append(step)
 
         read_audience = None
-        if not spec.skip_read_access:
+        if not spec.skip_read_access and in_status:
+            read_audience, read_step = ensure_audience_in_status(
+                spec, "read", f"{spec.client_id}-read", "read:package", issuer, claim_rules,
+                lambda: self._rotation_preflight(spec))
+            steps.append(read_step)
+        elif not spec.skip_read_access:
             # Default-on companion: a repo that publishes almost always also needs to read
             # packages in its own CI (install a sibling dependency, verify its own publish) -
             # same bot account, same repo scope, read:package instead of spec.scope. A
@@ -1212,7 +1355,25 @@ class _OidcStrategy(CIAuthStrategy):
             spec.check_configure_provider("configureGithub", "github")
             steps.append(ensure_github_audience_variables(spec, audience, read_audience))
 
+        if in_status:
+            prune_retired_audiences(spec)
+
         return steps, audience, read_audience
+
+    def can_rotate_audiences(self, spec) -> bool:
+        """The audiences live in the CR status and rotate on a scope change only when the new value
+        reaches the workflows by itself: github-oidc with configureGithub and a repo list (an org-wide
+        integration has no repo to write a variable to). Everything else keeps the ConfigMap flow."""
+        return bool(AUTO_ROTATE_AUDIENCE and self.writes_audience_variables and spec.cr_name
+                    and spec.configure_github and (spec.repo_name or spec.repo_names) and not self.bind_issuer)
+
+    def _rotation_preflight(self, spec):
+        """Before a rotation: prove the GitHub variables can be written, by writing the audiences that
+        are current. Raises (leaving everything unchanged) when they cannot, e.g. HTTP 403."""
+        recorded = spec.status_audiences or {}
+        write = (recorded.get("write") or {}).get("value")
+        if write:
+            ensure_github_audience_variables(spec, write, (recorded.get("read") or {}).get("value"))
 
     def cleanup(self, spec):
         _no_authorized_integration_cleanup(self.name)
@@ -1502,6 +1663,8 @@ def reconcile(cr):
         oidc_require_protected_ref=oidc.get("requireProtectedRef", True),
         oidc_ref_patterns=oidc.get("refPatterns"),
         oidc_delivery=oidc.get("delivery", "manual"),
+        cr_name=name,
+        status_audiences=(cr.get("status") or {}).get("audiences"),
     )
 
     strategy = STRATEGIES[auth_strategy_name]
