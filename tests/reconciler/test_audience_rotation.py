@@ -9,7 +9,7 @@ import importlib.util
 import io
 import json
 import subprocess
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -142,7 +142,7 @@ def world(rec, monkeypatch):
 # --- first creation -----------------------------------------------------------------------------
 
 def test_a_new_integration_records_both_audiences_in_the_status(world):
-    steps, audience, read_audience = world.pass_()
+    _steps, audience, read_audience = world.pass_()
     audiences = world.status["audiences"]
     assert audiences["write"]["value"] == audience == "u:28:write-1"
     assert audiences["read"]["value"] == read_audience == "u:28:read-2"
@@ -207,7 +207,7 @@ def test_a_scope_change_rotates_both_audiences_and_updates_every_repo(world):
     audiences = world.status["audiences"]
     assert audiences["write"]["value"] == audience and audiences["write"]["source"] == "rotated: claimRules changed"
     assert audiences["previous"]["write"]["value"] == old_write and audiences["previous"]["read"]["value"] == old_read
-    assert datetime.fromisoformat(audiences["previous"]["write"]["retireAfter"]) > datetime.now(timezone.utc)
+    assert datetime.fromisoformat(audiences["previous"]["write"]["retireAfter"]) > datetime.now(UTC)
     assert any("rotated the write audience" in s for s in steps)
 
 
@@ -246,7 +246,7 @@ def test_a_future_input_takes_part_without_further_code(world, rec, monkeypatch)
     rotate_setup(world)
     original = rec._integration_inputs
     monkeypatch.setattr(rec, "_integration_inputs", lambda *a, **k: {**original(*a, **k), "extra": "new"})
-    steps, audience, _ = world.pass_(("ITL.Website",))
+    steps, _audience, _ = world.pass_(("ITL.Website",))
     assert any("extra changed" in s for s in steps)
 
 
@@ -266,7 +266,7 @@ def test_after_a_rotation_the_next_pass_is_quiet(world):
 
 
 def test_nothing_changes_when_the_github_variables_cannot_be_written(world):
-    old_write, old_read = rotate_setup(world)
+    old_write, _old_read = rotate_setup(world)
     created, status = list(world.created), json.dumps(world.status, sort_keys=True)
     world.fail_all_sets = "HTTP 403: Resource not accessible by integration"
     with pytest.raises(RuntimeError, match="403"):
@@ -386,7 +386,7 @@ def test_the_old_error_message_points_at_the_automatic_path(world):
 # --- retiring old audiences ---------------------------------------------------------------------
 
 def previous_entry(value, hours):
-    return {"value": value, "retireAfter": (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat()}
+    return {"value": value, "retireAfter": (datetime.now(UTC) + timedelta(hours=hours)).isoformat()}
 
 
 def test_an_expired_previous_audience_is_dropped_from_the_status(world):
