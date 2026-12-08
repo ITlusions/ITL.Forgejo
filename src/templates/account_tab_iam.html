@@ -1,23 +1,46 @@
 {% from "_ui_macros.html" import card, flyout, empty_state %}
 {% from "_macros_manage.html" import hidden_ci %}
-{% call card("Role assignments", icon="bi-people") %}
-{% if rows -%}
+{% from "_audience_card.html" import conflict_banners with context %}
+{{ conflict_banners(conflicts) }}
+
+{% call card("Repositories of this identity", icon="bi-person-badge") %}
+{% if own -%}
+<p class="muted small acc-lead"><b>{{ name }}</b> can act on these repositories. One access level applies to all of them; change it on the Configuration tab.</p>
 <div class="tbl-wrap"><table class="data acc-iam">
-<thead><tr><th scope="col">Repo</th><th scope="col">Identity</th><th scope="col">Auth</th><th scope="col">Access</th><th><span class="sr-only">Actions</span></th></tr></thead>
-<tbody>{% for row in rows %}<tr>
+<thead><tr><th scope="col">Repository</th><th scope="col">Access</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>{% for row in own %}<tr>
 <td>{{ repo_org }}/{{ row.repo }}</td>
-<td>{% if row.is_self %}<b>{{ row.name }}</b> <span class="muted small">(this)</span>{% else %}<a href="{{ row.url }}">{{ row.name }}</a>{% endif %}</td>
-<td><code>{{ row.auth }}</code></td>
 <td><span class="pill {{ 'pill-green' if row.level == 'write' else 'pill-neutral' }}">{{ row.level }}</span></td>
 <td class="act"><form method="post" action="/manage/accounts/remove-access" class="inline-act"
-  onsubmit="return confirm('Remove {{ row.repo|e }} from {{ row.name|e }}?');">
-  {{ hidden_ci(ns, name) }}<input type="hidden" name="target" value="{{ row.ns }}|{{ row.name }}"><input type="hidden" name="repo" value="{{ row.repo }}">
-  <button class="btn btn-outline btn-sm" type="submit"{% if not row.removable %} disabled title="The only repo this identity covers. Delete the integration instead."{% endif %}>Remove</button></form></td>
+  onsubmit="return confirm('Remove {{ row.repo|e }} from {{ name|e }}?');">
+  {{ hidden_ci(ns, name) }}<input type="hidden" name="target" value="{{ ns }}|{{ name }}"><input type="hidden" name="repo" value="{{ row.repo }}">
+  <button class="btn btn-outline btn-sm" type="submit"{% if not row.removable %} disabled title="{{ 'The only repository of this identity. Delete the integration instead.' if is_oidc else 'This strategy covers one repository.' }}"{% endif %}>Remove</button></form></td>
+</tr>{% endfor %}</tbody></table></div>
+{%- else -%}
+<p class="muted">Org-wide identity: it covers every repository under {{ repo_org or "its organization" }}, so there are no per-repository assignments.</p>
+{%- endif %}
+{% endcall %}
+
+{% call card("Other identities on the same repositories", icon="bi-people") %}
+{% if others -%}
+<p class="muted small acc-lead">Read-only overview. These identities can also act on {{ "this repository" if current_repos|length == 1 else "these repositories" }}; each one is managed by its own integration. Remove drops the repository from that identity.</p>
+<div class="tbl-wrap"><table class="data acc-iam">
+<thead><tr><th scope="col">Identity</th><th scope="col">Auth</th><th scope="col">Access</th><th scope="col">On {{ "this repository" if current_repos|length == 1 else "these repositories" }}</th></tr></thead>
+<tbody>{% for other in others %}<tr>
+<td><a href="{{ other.url }}">{{ other.name }}</a></td>
+<td><code>{{ other.auth }}</code></td>
+<td><span class="pill {{ 'pill-green' if other.level == 'write' else 'pill-neutral' }}">{{ other.level }}</span></td>
+<td>{% for item in other.repos %}<form method="post" action="/manage/accounts/remove-access" class="inline-act" style="margin-bottom:4px"
+  onsubmit="return confirm('Remove {{ item.repo|e }} from {{ other.name|e }}?');">
+  {{ hidden_ci(ns, name) }}<input type="hidden" name="target" value="{{ other.ns }}|{{ other.name }}"><input type="hidden" name="repo" value="{{ item.repo }}">
+  <span>{{ repo_org }}/{{ item.repo }}</span>
+  <button class="btn btn-outline btn-sm" type="submit"{% if not item.removable %} disabled title="The only repository of {{ other.name|e }}: it belongs to that integration. Delete it there instead."{% endif %}>Remove</button></form>{% endfor %}
+  {% if other.total > other.repos|length %}<span class="muted small">+ {{ other.total - other.repos|length }} more, not shared with this identity</span>{% endif %}</td>
 </tr>{% endfor %}</tbody></table></div>
 {%- elif current_repos -%}
-<p class="muted">No github-oidc or forgejo-oidc identity covers this integration's repo{{ "s" if current_repos|length > 1 else "" }}.</p>
+<p class="muted">No other github-oidc or forgejo-oidc identity covers {{ "this repository" if current_repos|length == 1 else "these repositories" }}.</p>
 {%- else -%}
-<p class="muted">Org-wide identity - it covers every repo under its org, so there are no per-repo role assignments.</p>
+<p class="muted">Not applicable for an org-wide identity.</p>
 {%- endif %}
 <p class="muted small acc-note">Only github-oidc and forgejo-oidc identities are listed. Changes apply on the next reconcile.</p>
 {% endcall %}
