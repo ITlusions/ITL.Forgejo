@@ -297,6 +297,28 @@ def test_each_pass_recomputes_the_scope_from_the_spec(world):
     assert len(world.created) == 6                     # 2 initial + 2 grow + 2 shrink
 
 
+# --- the order of repositories is not a change ---------------------------------------------------
+
+def test_reordering_the_repositories_does_not_rotate(world):
+    world.pass_(("ITL.Website", "ITL.Accelerator"))
+    created, audience = list(world.created), world.status["audiences"]["write"]["value"]
+    world.pass_(("ITL.Accelerator", "ITL.Website"))              # the portal sorts, Helm keeps the values order
+    assert world.created == created and world.status["audiences"]["write"]["value"] == audience
+
+
+def test_a_record_stored_in_another_order_is_not_a_change(world, rec):
+    inputs = rec._integration_inputs("bot", "ci", "write:package", "https://i",
+                                     [("--claim-in", "repository=O/b,O/a")])
+    stored = {**inputs, "claimRules": '[["--claim-in", "repository=O/b,O/a"]]'}     # as an older pass recorded it
+    assert rec._changed_inputs({"inputs": stored}, inputs) == []
+
+
+def test_a_different_repository_set_is_still_a_change(world, rec):
+    before = rec._integration_inputs("bot", "ci", "write:package", "https://i", [("--claim-in", "repository=O/a,O/b")])
+    after = rec._integration_inputs("bot", "ci", "write:package", "https://i", [("--claim-in", "repository=O/a,O/c")])
+    assert rec._changed_inputs({"inputs": before}, after) == ["claimRules"]
+
+
 # --- what the portal shows: status.delivery -----------------------------------------------------
 
 def test_the_delivery_per_repo_is_recorded_in_the_status(world):
