@@ -46,6 +46,12 @@ ENV PYTHONPATH=/deps \
     APP_REVISION=${VCS_REF}
 
 COPY --from=build /deps /deps
+# talosctl for the cluster-trust applier (python3 -m applier, see docs/7-ci-portal/7.5-cluster-trust.md).
+# Pinned by tag, not digest, on purpose: the tag is the Talos release the cluster runs (v1.14.4), so a
+# version bump is one visible line, and the upstream image is a scratch image holding only /talosctl.
+# Inert without credentials: the portal pod mounts no talosconfig, so the binary cannot reach any node;
+# only the applier CronJob mounts one. It adds a static binary and nothing else, and the image stays non-root.
+COPY --from=ghcr.io/siderolabs/talosctl:v1.14.4 /talosctl /usr/local/bin/talosctl
 COPY --from=build /app /app
 WORKDIR /app
 USER 10001

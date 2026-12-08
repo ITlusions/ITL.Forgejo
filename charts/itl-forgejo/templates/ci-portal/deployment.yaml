@@ -91,6 +91,19 @@ spec:
             - name: FORGEJO_PACKAGES_TOKEN_FILE
               value: /var/run/secrets/forgejo-packages/token
             {{- end }}
+            {{- if .Values.clusterTrust.enabled }}
+            # Cluster trust ("Apply to cluster"). Rendered only when enabled; absent means off in the portal.
+            # An empty requiredGroup means nobody may apply (the portal fails closed).
+            - name: CLUSTER_TRUST_ENABLED
+              value: "true"
+            - name: CLUSTER_TRUST_REQUIRED_GROUP
+              value: {{ .Values.clusterTrust.requiredGroup | quote }}
+            - name: CLUSTER_TRUST_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            # Same name the applier CronJob writes and the Roles grant access to.
+            - name: CLUSTER_TRUST_OBSERVED_CONFIGMAP
+              value: {{ printf "%s-cluster-trust-observed" .Release.Name | quote }}
+            {{- end }}
             - name: PUBLIC_BASE_URL
               value: {{ printf "https://%s" .Values.ciWebhookReceiver.ingress.host | quote }}
           securityContext:
