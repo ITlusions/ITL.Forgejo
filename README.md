@@ -152,7 +152,7 @@ First install does more than start the Forgejo pod - post-install `Job`s (ordere
 hook weights) create the admin account and the two reconcilers' own accounts, then the
 `ci-integration-reconciler` and `org-rbac-reconciler` `CronJob`s start running on their
 5-minute schedules (`ciIntegrationController.enabled` / `orgRbacController.enabled`, both
-default `true`). With no `ciIntegrationInstances`/`orgRbacInstances`/`ciIntegrations` entries
+default `true`). With no `ciIntegrationInstances`/`orgRbacInstances` entries
 yet, they have nothing to reconcile and just no-op - add entries to onboard a repo's CI or a
 new org (see [`docs/1-ci-integrations/`](docs/1-ci-integrations/1.1-overview.md) and
 [`docs/4-org-rbac/`](docs/4-org-rbac/4.1-overview.md)).

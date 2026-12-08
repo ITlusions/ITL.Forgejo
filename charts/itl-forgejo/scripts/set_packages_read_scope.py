@@ -8,8 +8,8 @@ clients are still required (client_credentials needs confidential, DIRECT_GRANT/
 humans needs public - these grant types can't share one client), but there's no reason they
 each need their own Authorized Integration too, once the claim match doesn't depend on `azp`.
 
-Same admin-token chain as set_audience_mapper.py (see that file's docstring for why
-`ci-bootstrap-admin-secret`, not the Operator's own `<cr-name>-admin` secret).
+Admin token: `ci-bootstrap-admin-secret` (ciIntegrationDefaults.adminSecretName), not the Operator's own
+`<cr-name>-admin` secret, whose tokens carry no scope the Keycloak Admin REST API accepts.
 """
 
 import json
@@ -30,7 +30,7 @@ CI_CLIENT_ID = os.environ["CI_CLIENT_ID"]
 HUMAN_CLIENT_ID = os.environ["HUMAN_CLIENT_ID"]
 
 CLAIM_MAPPER_NAME = "forgejo-scope-claim"
-AUDIENCE_MAPPER_NAME = "forgejo-audience"  # same name set_audience_mapper.py used directly on
+AUDIENCE_MAPPER_NAME = "forgejo-audience"  # the name the per-client audience mapper used on
 # each client before this migration - deleting it below (not just leaving it) is what neuters
 # the old per-client Authorized Integrations: without this mapper, no token from either client
 # can ever produce the `aud` those old integrations require again. Their Forgejo DB rows are
@@ -116,7 +116,7 @@ def attach_optional(token, client_id, scope_id):
 
 
 def delete_old_audience_mapper(token, client_uuid, client_id):
-    """Removes the pre-migration per-client audience mapper set_audience_mapper.py used to add
+    """Removes the pre-migration per-client audience mapper that used to be added
     directly on this client - see AUDIENCE_MAPPER_NAME above for why this is deliberate, not a
     bug."""
     _, mappers = admin("GET", f"/clients/{client_uuid}/protocol-mappers/models", token)

@@ -8,13 +8,11 @@ Publishing packages from GitHub Actions to this Forgejo instance's package regis
 short-lived Keycloak tokens instead of a static credential.
 
 - [1.1 - Overview](1-ci-integrations/1.1-overview.md) - what this is, the components, the
-  token flow, and the two onboarding mechanisms.
+  token flow, and how an integration is onboarded.
 - [1.2 - Security model](1-ci-integrations/1.2-security.md) - exactly what's enforced, where,
   why, the Keycloak admin-credential setup, and provenance tracking.
-- [1.3 - Onboarding via the values.yaml list](1-ci-integrations/1.3-onboarding-values.md) -
-  the original mechanism: one `ciIntegrations` entry + `helm upgrade`.
-- [1.4 - Onboarding via the CRD](1-ci-integrations/1.4-onboarding-crd.md) - the newer
-  mechanism: one `CIIntegration` custom resource, no `helm upgrade` required.
+- [1.4 - Onboarding via the CRD](1-ci-integrations/1.4-onboarding-crd.md) - one `CIIntegration`
+  custom resource (or a `ciIntegrationInstances` entry), no `helm upgrade` per integration.
 - [1.5 - Reconciler internals](1-ci-integrations/1.5-reconciler-internals.md) - how the CRD
   path's scheduled reconciler actually works, step by step.
 - [1.6 - GitHub automation](1-ci-integrations/1.6-github-automation.md) - the opt-in
