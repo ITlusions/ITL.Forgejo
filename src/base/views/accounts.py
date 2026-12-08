@@ -16,6 +16,7 @@ from base.views.manage_common import HELPERS, query_params, render
 ACCOUNT_TABS = [(key, label, icon) for key, label, icon, _group in sections.SECTIONS]
 OIDC_STRATEGIES = ciintegrations.OIDC_STRATEGIES
 EDITABLE_STRATEGIES = ["client-secret", "signed-jwt", "github-oidc", "forgejo-oidc"]
+EXTERNAL_STRATEGY = "external-oidc"
 DELETE_REQUESTED_BY_ANNOTATION = "ci.itl.io/delete-requested-by"
 DELETE_REQUESTED_AT_ANNOTATION = "ci.itl.io/delete-requested-at"
 
@@ -151,7 +152,11 @@ def _overview_context(spec, status, current_repos) -> dict:
 
 
 def _edit_context(spec) -> dict:
-    return {"is_oidc": spec.get("authStrategy") in OIDC_STRATEGIES, "strategies": EDITABLE_STRATEGIES,
+    # external-oidc is neither offered to other integrations nor switchable away: its spec.oidc block and the project
+    # in repoOrg/repoName have no meaning for any other strategy, so the select is locked to the one value.
+    external = spec.get("authStrategy") == EXTERNAL_STRATEGY
+    return {"is_oidc": spec.get("authStrategy") in OIDC_STRATEGIES or external,
+            "strategies": [EXTERNAL_STRATEGY] if external else EDITABLE_STRATEGIES,
             "access": spec.get("accessLevel", "write")}
 
 
@@ -325,6 +330,13 @@ def handle_account_edit():
         "skipReadAccess": "skipReadAccess" in params,
     }
     before = (ciintegrations.get_ciintegration(ns, name) or {}).get("spec", {})
+    if (before.get("authStrategy") == EXTERNAL_STRATEGY) != (updates["authStrategy"] == EXTERNAL_STRATEGY):
+        return render_account(identity, ns, name, "edit", flash=(
+            f"{name!r}: external-oidc cannot be switched to or from another strategy here (its project and issuer "
+            "settings only exist for external-oidc). Create a new binding instead. Nothing done."))
+    if updates["authStrategy"] == EXTERNAL_STRATEGY:
+        # Never writes to the external platform, so these flags do not apply and are not touched.
+        updates.pop("configureGithub"), updates.pop("configureForgejo")
     try:
         ciintegrations.patch_ciintegration_spec(ns, name, updates)
         changed = [f"{k} → {v}" for k, v in updates.items() if before.get(k, False if isinstance(v, bool) else "") != v]

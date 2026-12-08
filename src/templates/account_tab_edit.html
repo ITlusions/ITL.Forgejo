@@ -15,8 +15,9 @@ Save and Discard are in the toolbar above.</p>
     <label class="field">scope<input type="text" name="scope" value="{{ spec.get('scope', '') }}"></label>
   </div>
   <div class="inline-form acc-checks">
-    <label class="check"><input type="checkbox" name="configureGithub"{{ " checked" if spec.get("configureGithub") else "" }}> configureGithub</label>
-    <label class="check"><input type="checkbox" name="configureForgejo"{{ " checked" if spec.get("configureForgejo") else "" }}> configureForgejo</label>
+    {% if spec.get("authStrategy") == "external-oidc" %}<span class="muted small">configureGithub / configureForgejo do not apply to external-oidc: nothing is ever written to the external platform (delivery is manual).</span>
+    {% else %}<label class="check"><input type="checkbox" name="configureGithub"{{ " checked" if spec.get("configureGithub") else "" }}> configureGithub</label>
+    <label class="check"><input type="checkbox" name="configureForgejo"{{ " checked" if spec.get("configureForgejo") else "" }}> configureForgejo</label>{% endif %}
     {% if is_oidc %}<label class="check"><input type="checkbox" name="skipReadAccess"{{ " checked" if spec.get("skipReadAccess") else "" }}> skipReadAccess</label>{% endif %}
   </div>
 </form>
