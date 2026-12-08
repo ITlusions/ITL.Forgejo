@@ -73,6 +73,20 @@ class KubeClient:
                                      "resourceVersion": current["metadata"]["resourceVersion"]}}
         return self.replace_custom_object(group, version, plural, namespace, name, body)
 
+    def create_custom_object(self, group, version, plural, namespace, body: dict) -> dict:
+        """A plain create: an existing name raises KubeConflict instead of being replaced (immutable requests)."""
+        try:
+            return self._custom.create_namespaced_custom_object(group, version, namespace, plural, body)
+        except ApiException as e:
+            if e.status == 409:
+                raise KubeConflict(str(e)) from e
+            raise
+
+    def patch_custom_object(self, group, version, plural, namespace, name, body: dict) -> dict:
+        """JSON merge patch of the main resource (not its status)."""
+        return self._custom.patch_namespaced_custom_object(
+            group, version, namespace, plural, name, body, _content_type="application/merge-patch+json")
+
     # -- configmaps ----------------------------------------------------------------------
 
     def get_configmap(self, namespace, name):

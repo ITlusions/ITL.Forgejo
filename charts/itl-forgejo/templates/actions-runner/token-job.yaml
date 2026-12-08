@@ -18,6 +18,8 @@ kind: Job
 metadata:
   name: {{ .Release.Name }}-actions-runner-token
   namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "4"

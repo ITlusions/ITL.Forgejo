@@ -1,0 +1,178 @@
+# A ClusterTrustRequest asks the cluster-trust applier (templates/cluster-trust/) to add the GitHub
+# Actions OIDC issuer to the kube-apiserver authentication configuration (the Talos
+# KubeAuthenticationConfig document). The portal creates it, the applier executes and reports on it.
+# See docs/7-ci-portal/7.5-cluster-trust.md.
+#
+# Same install rules as crds/ciintegration.yaml: this directory is never templated and Helm only
+# installs from it, so a schema change needs a manual `kubectl apply -f crds/clustertrustrequest.yaml`.
+# The keep annotation stops Helm from ever deleting the CRD (and with it every request) on uninstall.
+#
+# The API server enforces the rules below on its own, so a hand-made request cannot widen what the
+# applier may be asked to do: the issuer and username expression are pinned, and a request is
+# immutable after creation except for spec.cancel (which can only go from false to true).
+# The applier re-validates everything in code as well; CEL is the first fence, not the only one.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: clustertrustrequests.ci.itl.io
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  group: ci.itl.io
+  scope: Namespaced
+  names:
+    kind: ClusterTrustRequest
+    plural: clustertrustrequests
+    singular: clustertrustrequest
+    shortNames: ["ctr"]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: RequestedBy
+          type: string
+          jsonPath: .spec.requestedBy
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: ["spec"]
+          properties:
+            spec:
+              type: object
+              required: ["issuer", "audiences", "repositories", "usernameExpression", "requestedBy"]
+              x-kubernetes-validations:
+                # Transition rule: everything except cancel is frozen once the object exists.
+                # has() is used for the optional fields because a transition rule on a single
+                # optional field is skipped when the old object lacks it, which would let an
+                # update add reason or basedOnHash later.
+                - rule: >-
+                    self.issuer == oldSelf.issuer
+                    && self.audiences == oldSelf.audiences
+                    && self.repositories == oldSelf.repositories
+                    && self.usernameExpression == oldSelf.usernameExpression
+                    && self.requestedBy == oldSelf.requestedBy
+                    && has(self.reason) == has(oldSelf.reason)
+                    && (!has(self.reason) || self.reason == oldSelf.reason)
+                    && has(self.basedOnHash) == has(oldSelf.basedOnHash)
+                    && (!has(self.basedOnHash) || self.basedOnHash == oldSelf.basedOnHash)
+                  message: "a ClusterTrustRequest is immutable after creation; only spec.cancel may change"
+                # Cancel is one way: it cannot be withdrawn once set.
+                - rule: "!(has(oldSelf.cancel) && oldSelf.cancel) || (has(self.cancel) && self.cancel)"
+                  message: "spec.cancel cannot be reset to false"
+              properties:
+                issuer:
+                  type: string
+                  maxLength: 256
+                  description: The token issuer to trust. Pinned to the GitHub Actions issuer.
+                  x-kubernetes-validations:
+                    - rule: self == "https://token.actions.githubusercontent.com"
+                      message: "issuer must be https://token.actions.githubusercontent.com"
+                audiences:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  x-kubernetes-list-type: set
+                  description: Accepted token audiences. No whitespace.
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                    pattern: '^\S+$'
+                repositories:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  x-kubernetes-list-type: set
+                  description: GitHub repositories (owner/name) the trust is meant for.
+                  items:
+                    type: string
+                    maxLength: 200
+                    pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+                usernameExpression:
+                  type: string
+                  maxLength: 256
+                  description: The claim expression that becomes the Kubernetes username. Pinned.
+                  x-kubernetes-validations:
+                    - rule: self == "'gh:' + claims.repository"
+                      message: "usernameExpression must be 'gh:' + claims.repository"
+                requestedBy:
+                  type: string
+                  maxLength: 254
+                  pattern: '^[^@\s]+@[^@\s]+$'
+                  description: Email of the manager who pressed the button, as the portal saw it.
+                reason:
+                  type: string
+                  maxLength: 500
+                basedOnHash:
+                  type: string
+                  maxLength: 128
+                  description: >-
+                    sha256 of the canonical JSON of the live configuration the portal last saw.
+                    The applier rejects the request as stale when the live hash differs.
+                cancel:
+                  type: boolean
+                  default: false
+                  description: Set by the portal to cancel a request that is not yet Applying.
+            status:
+              type: object
+              description: Written by the applier only.
+              properties:
+                phase:
+                  type: string
+                  enum:
+                    - Pending
+                    - Validating
+                    - Planned
+                    - Applying
+                    - Applied
+                    - Failed
+                    - Rejected
+                    - Cancelled
+                    - RolledBack
+                message:
+                  type: string
+                  maxLength: 4096
+                observedGeneration:
+                  type: integer
+                  format: int64
+                startedAt:
+                  type: string
+                finishedAt:
+                  type: string
+                mode:
+                  type: string
+                  enum: ["observe", "plan", "apply"]
+                nodes:
+                  type: array
+                  maxItems: 16
+                  items:
+                    type: object
+                    required: ["name", "state"]
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 253
+                      state:
+                        type: string
+                        enum: ["Pending", "DryRun", "Applying", "Verified", "Failed", "RolledBack"]
+                      message:
+                        type: string
+                        maxLength: 2048
+                previousDocument:
+                  type: string
+                  maxLength: 262144
+                  description: >-
+                    YAML of the KubeAuthenticationConfig document before the change. It holds no
+                    secrets by construction and is what a rollback restores.
+                appliedHash:
+                  type: string
+                  maxLength: 128

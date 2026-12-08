@@ -1,0 +1,34 @@
+{{- if .Values.clusterTrust.enabled }}
+# What the portal ServiceAccount may do for the cluster-trust feature. A separate Role, so removing
+# the feature removes exactly these permissions. The portal creates and cancels requests and reads
+# the applier's observed-state ConfigMap; it cannot touch /status (only the applier writes that), delete a
+# request, or read any other ConfigMap through this Role. That patch only ever sets spec.cancel is
+# enforced in the portal code, and independently by the CRD: its CEL rules freeze every other spec field.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-portal-cluster-trust
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: ["ci.itl.io"]
+    resources: ["clustertrustrequests"]
+    verbs: ["create", "get", "list", "patch"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ printf "%s-cluster-trust-observed" .Release.Name | quote }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-portal-cluster-trust
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-portal
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-portal-cluster-trust
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

@@ -7,7 +7,20 @@
   <label class="check id-off"><input type="radio" name="mode" value="pod" disabled> Runner pod identity <span class="id-why">{{ unavailable["Pod mode"] }}</span></label>
 </fieldset>
 <label class="field"><span>Issuer</span>
-  <select name="strategy">{% for key, meta in strategies.items() %}<option value="{{ key }}">{{ meta.label }}</option>{% endfor %}</select></label>
+  <select name="strategy" id="idStrategy">{% for key, meta in strategies.items() %}<option value="{{ key }}">{{ meta.label }}</option>{% endfor %}
+    <option value="external-oidc"{{ "" if external_enabled else " disabled" }}>External CI (GitLab){{ "" if external_enabled else " (unavailable)" }}</option></select>
+  {% if not external_enabled %}<span class="id-why">External CI (GitLab): {{ external_disabled_reason }}</span>{% endif %}</label>
+<fieldset class="id-fs" id="idExternal"><legend>External CI (GitLab)</legend>
+  <p class="id-why">Used only when the issuer above is External CI (GitLab): one GitLab project, no secret. Forgejo checks the project_path claim, and by default ref_protected = true. The organisation below is the Forgejo organisation; the repositories and scope fields above are ignored. Delivery is manual: once the binding is Ready you hand the audience to the project owner.</p>
+  <label class="field"><span>GitLab issuer</span><select name="issuer">{% for issuer in external_issuers %}<option>{{ issuer }}</option>{% endfor %}</select></label>
+  <label class="field"><span>GitLab project <span class="muted">group/project, nested groups allowed</span></span>
+    <input type="text" name="project" autocomplete="off" placeholder="acme/payments-lib"></label>
+  <label class="field"><span>Ref patterns <span class="muted">optional, branch or tag names, * is the only wildcard, separated by commas</span></span>
+    <input type="text" name="ref_patterns" autocomplete="off" placeholder="main, release/*"></label>
+  <label class="check"><input type="checkbox" name="allow_unprotected" value="1"> Also accept unprotected refs <span class="id-why">Off by default: only protected branches and tags can publish.</span></label>
+  <p class="id-why">The bot joins one team per project in the Forgejo organisation, named ci-&lt;access&gt;-&lt;project&gt;-&lt;hash&gt;, attached to the Forgejo repository of the same name as the project. Use "Preview team" to see the exact name before creating.</p>
+  <button class="btn btn-outline" type="submit" name="preview" value="1">Preview team</button>
+</fieldset>
 <label class="field"><span>Organisation</span>
   <select name="org" required>{% for org in allowed_orgs %}<option>{{ org }}</option>{% endfor %}</select></label>
 <label class="field"><span>Scope</span>

@@ -29,6 +29,14 @@ short-lived Keycloak tokens instead of a static credential.
   prerequisite), and the external-OIDC family `github-oidc`/`forgejo-oidc` (Forgejo trusts an
   external issuer directly, no Keycloak/cert/secret) - see that page for each strategy's current
   status, dependencies, and a side-by-side comparison.
+- [1.10 - GitHub webhook automation](1-ci-integrations/1.10-github-webhook-automation.md) -
+  feature-flagged (`githubWebhookAutomation`): GitHub POSTs a `repository` event on new-repo
+  creation, this chart auto-applies the `CIIntegration` CR for it, and the same webhook gets
+  installed in GitHub automatically on `helm upgrade`. Covers both `authMode`s, including why
+  `github-app` is the closest real answer to "secretless".
+- [1.11 - External OIDC (GitLab)](1-ci-integrations/1.11-external-oidc.md) - `authStrategy:
+  external-oidc`: a GitLab project publishes without any stored secret, using its own ID token.
+  Operator guide: allow-list, what to hand to the other party, and what is not verified yet.
 
 ## 2 - Chart resources
 
@@ -100,6 +108,9 @@ for both reconcilers, and the three implemented strategies for narrowing it.
   flyouts. Sample data, not the running portal.
 - [7.3 - Pipelines](7-ci-portal/7.3-pipelines.md) - the Pipelines page: workflows per repo, central sources, versions and ref statuses
 - [7.4 - Design parity](7-ci-portal/7.4-design-parity.md) - what the portal implements of the artboards, what is deliberately different and what is needed to close the rest.
+- [7.5 - Cluster trust](7-ci-portal/7.5-cluster-trust.md) - the opt-in Apply to cluster flow that adds the GitHub Actions OIDC issuer to the Talos kube-apiserver
+  authentication config: trust boundaries, Keycloak group, the talosconfig Secret, observe -> plan -> apply, break-glass rollback.
+- [7.9 - Open points](7-ci-portal/7.9-open-points.md) - what is not finished, not verified or waiting on a decision, per feature.
 - [ci-portal-publishing.md](ci-portal-publishing.md) - how the portal image is built and published, the branching rules,
   version and base version, and reproducible builds.
 ## Other

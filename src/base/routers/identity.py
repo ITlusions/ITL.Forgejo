@@ -21,6 +21,16 @@ def post_identity_add():
     return identity.handle_add()
 
 
+@bp.post("/manage/identity/trust/apply")
+def post_identity_trust_apply():
+    return identity.handle_trust_apply()
+
+
+@bp.post("/manage/identity/trust/cancel")
+def post_identity_trust_cancel():
+    return identity.handle_trust_cancel()
+
+
 @bp.post("/manage/identity/revoke")
 def post_identity_revoke():
     return identity.handle_revoke()

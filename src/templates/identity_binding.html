@@ -12,6 +12,8 @@
 {% endcall %}
 {{ tab_row([("properties", "Properties", "/manage/identity?binding=" ~ binding.name), ("test", "Test & use", "/manage/identity?binding=" ~ binding.name ~ "&tab=test"), ("activity", "Activity", "/manage/identity?binding=" ~ binding.name ~ "&tab=activity")], tab, label="Binding sections") }}
 {% if binding.deleting %}<div class="banner wait"><i class="bi bi-hourglass-split" aria-hidden="true"></i><div><b>Revocation requested.</b> The reconciler removes the bot from its teams and deletes this integration on its next run.</div></div>{% endif %}
+{% if binding.external and not binding.issuer_allowed %}<div class="banner bad" role="alert"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div><b>Issuer not on the allow-list.</b> {{ binding.issuer or "No issuer is set" }} is not in ciIntegrationController.externalOidc.allowedIssuers, so the reconciler fails this binding.</div></div>{% endif %}
+{% if binding.config_error %}<div class="banner bad" role="alert"><i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div><b>Incomplete spec.</b> {{ binding.config_error }}. Nothing is accepted until it is fixed.</div></div>{% endif %}
 {% if binding.wildcard %}<div class="banner wait" role="status"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><b>Wildcard subject.</b> {{ binding.wildcard_reason }} Narrow it to a single repository on the <a href="{{ integration_url }}&tab=repo">Repositories</a> tab of the integration.</div></div>{% endif %}
 
 {% if tab == "properties" %}
@@ -24,13 +26,59 @@
   <div><dt>Read audience</dt><dd>{% if binding.read_audience %}<code>{{ binding.read_audience }}</code> <span class="muted">(read:package)</span>{% elif binding.skip_read %}<span class="muted">opted out (skipReadAccess)</span>{% else %}<span class="muted">pending first reconcile</span>{% endif %}</dd></div>
   <div><dt>Target</dt><dd>{% for t in binding.targets %}<div>Forgejo team <code>{{ t.org }}/{{ t.team }}</code> ({{ t.access }}){% if t.note %} <span class="muted small">{{ t.note }}</span>{% endif %}</div>{% endfor %}</dd></div>
   <div><dt>Bot account</dt><dd><code>{{ binding.bot }}</code></dd></div>
+  {% if binding.external %}
+  <div><dt>Project</dt><dd><code>project_path = {{ binding.project or "unset" }}</code></dd></div>
+  <div><dt>Protected ref</dt><dd>{% if binding.require_protected %}Required <code>ref_protected = true</code>{% else %}Not required <span class="muted small">(requireProtectedRef is off)</span>{% endif %}</dd></div>
+  <div><dt>Delivery</dt><dd>{{ binding.delivery }} <span class="muted small">{{ binding.delivery_sentence }}</span></dd></div>
+  <div><dt>Refs</dt><dd>{% if binding.ref_patterns %}{% for p in binding.ref_patterns %}<code>{{ p }}</code> {% endfor %}{% else %}<span class="muted">any ref</span>{% endif %}</dd></div>
+  {% else %}
   <div><dt>Self-hosted only</dt><dd>Not enforced <span class="muted small">(no check exists)</span></dd></div>
   <div><dt>Fork PRs</dt><dd>Not enforced <span class="muted small">(no check exists)</span></dd></div>
+  {% endif %}
   <div><dt>State</dt><dd>{% if binding.deleting %}{{ status_pill("Deleting", "amber") }}{% else %}{{ phase_pill(binding.phase) }}{% endif %}{% if binding.wildcard %} {{ status_pill("Wildcard", "amber") }}{% endif %}</dd></div>
   <div><dt>Last reconcile</dt><dd>{{ when(binding.last_reconcile) }}</dd></div>
   {% if binding.message %}<div><dt>Message</dt><dd>{{ binding.message }}</dd></div>{% endif %}
 </dl></section>
-<p class="muted small">Self-hosted and fork-PR restrictions from the design are not offered: no rule in Forgejo or the reconciler enforces them. The integration itself is on <a href="{{ integration_url }}">its own page</a>.</p>
+{% if binding.external %}<p class="muted small">Only the project, the protected-ref flag and the ref patterns are checked. The integration itself is on <a href="{{ integration_url }}">its own page</a>.</p>
+{% else %}<p class="muted small">Self-hosted and fork-PR restrictions from the design are not offered: no rule in Forgejo or the reconciler enforces them. The integration itself is on <a href="{{ integration_url }}">its own page</a>.</p>{% endif %}
+
+{% elif tab == "test" and binding.external %}
+<div class="banner good" role="note"><i class="bi bi-shield-check" aria-hidden="true"></i><div><b>What is enforced.</b> Forgejo checks the issuer, the audience, and the claim rules above ({{ binding.subject }}). <b>{{ claims_not_enforced }}</b> This test reproduces exactly those checks; it never contacts Forgejo or GitLab. Signature, expiry and the issuer's keys are verified by Forgejo and are not reproduced here.</div></div>
+<form method="get" action="/manage/identity" class="card id-test">
+  <input type="hidden" name="binding" value="{{ binding.name }}"><input type="hidden" name="tab" value="test"><input type="hidden" name="run" value="1">
+  <h2>Sample token</h2>
+  <div class="id-fields">
+    <label class="field"><span>Issuer (iss)</span><input type="text" name="iss" value="{{ claims.iss }}"></label>
+    <label class="field"><span>Audience (aud)</span><input type="text" name="aud" value="{{ claims.aud }}"></label>
+    <label class="field"><span>project_path</span><input type="text" name="project_path" value="{{ claims.project_path }}"></label>
+    <label class="field"><span>ref_protected</span><input type="text" name="ref_protected" value="{{ claims.ref_protected }}"></label>
+    <label class="field"><span>ref</span><input type="text" name="ref" value="{{ claims.ref }}"></label>
+    {% for key in not_enforced_claims %}<label class="field"><span>{{ key }} <span class="muted">(not enforced)</span></span><input type="text" name="{{ key }}" value="{{ claims[key] }}"></label>{% endfor %}
+  </div>
+  <button class="btn" type="submit">Test token</button>
+</form>
+{% if result %}
+<section class="card id-result {{ 'ok' if result.accepted else 'no' }}"><h2>Result</h2>
+  <div class="tbl-wrap"><table class="data id-table"><thead><tr><th>Claim</th><th>Value</th><th>Result</th></tr></thead><tbody>
+  {% for c in result.checks %}<tr><td data-label="Claim"><code>{{ c.claim }}</code></td><td data-label="Value">{{ c.value or "empty" }}</td>
+    <td data-label="Result">{% if c.state == "pass" %}{{ status_pill("pass", "green") }}{% elif c.state == "fail" %}{{ status_pill("fail", "red") }}{% else %}{{ status_pill("not enforced", "neutral") }}{% endif %} <span class="muted small">{{ c.detail }}</span></td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="banner {{ 'good' if result.accepted else 'bad' }}"><i class="bi {{ 'bi-check-circle-fill' if result.accepted else 'bi-x-circle-fill' }}" aria-hidden="true"></i><div>{{ result.verdict }}</div></div>
+</section>
+{% endif %}
+{% call card("Handover sheet") %}
+<p class="muted small">What the owner of the GitLab project needs. There is no secret in it: the audience is a configuration value.</p>
+<dl class="kv-list">
+  <div><dt>Registry</dt><dd><code>{{ handover.registry }}</code></dd></div>
+  <div><dt>Audience</dt><dd><code>{{ handover.audience }}</code></dd></div>
+  <div><dt>Issuer</dt><dd><code>{{ handover.issuer }}</code></dd></div>
+  <div><dt>Required claims</dt><dd>{% for sentence in handover.claims %}<div>{{ sentence }}</div>{% endfor %}</dd></div>
+  <div><dt>Access</dt><dd>{{ handover.access }}</dd></div>
+  <div><dt>Delivery</dt><dd>{{ handover.delivery }}: {{ handover.delivery_sentence }}</dd></div>
+</dl>
+<pre class="id-pre">{{ handover.snippet }}</pre>
+<p class="muted small">{{ handover.notes }}</p>
+{% endcall %}
 
 {% elif tab == "test" %}
 <div class="banner good" role="note"><i class="bi bi-shield-check" aria-hidden="true"></i><div><b>What is enforced.</b> Forgejo checks only the issuer, the audience, and the claim rule above ({{ binding.subject_claim }}). <b>runner_environment and fork pull requests are NOT checked anywhere</b>: a token from a github-hosted runner or from a fork pull request passes if those three match. This test reproduces exactly those checks; it never contacts Forgejo.</div></div>

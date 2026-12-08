@@ -12,6 +12,9 @@ CR_NAMESPACE = os.environ.get("CR_NAMESPACE", "")
 RELEASE_NAMESPACE = os.environ.get("RELEASE_NAMESPACE", "")
 ALLOWED_ORGS = set(os.environ.get("ALLOWED_ORGS", "").split(",")) - {""}
 DEFAULT_AUTH_STRATEGY = os.environ.get("DEFAULT_AUTH_STRATEGY", "github-oidc")
+# Issuers an external-oidc binding may trust (comma separated, exact match after one trailing "/" is stripped).
+# Empty means the feature is unusable: fail closed. The reconciler reads the same variable.
+EXTERNAL_OIDC_ALLOWED_ISSUERS = tuple(i.strip() for i in os.environ.get("EXTERNAL_OIDC_ALLOWED_ISSUERS", "").split(",") if i.strip())
 DEFAULT_TEAM_NAME = os.environ.get("DEFAULT_TEAM_NAME", "ci-publishers")
 DEFAULT_SCOPE = os.environ.get("DEFAULT_SCOPE", "write:package")
 # New integrations get spec.configureGithub: the reconciler then writes the Forgejo audience back

@@ -1,0 +1,82 @@
+{{- if .Values.clusterTrust.enabled }}
+# Isolation of the applier pod, the only workload holding Talos credentials. Egress is limited to
+# DNS, the Kubernetes API and TCP 50000 (the Talos API, apid) of the configured control-plane nodes. Ingress
+# is denied entirely: nothing talks to this pod. Same shape as ci-portal/network-policy.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-cluster-trust-applier-default-deny
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cluster-trust-applier
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-cluster-trust-applier-allow-dns
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cluster-trust-applier
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+{{- if .Values.clusterTrust.nodes }}
+---
+# Port 50000 on the control-plane IPs and nothing else. The talosconfig endpoints must be these same
+# IPs (not a VIP or a name that resolves elsewhere), otherwise the connection is dropped here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-cluster-trust-applier-allow-talos-api
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cluster-trust-applier
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        {{- range .Values.clusterTrust.nodes }}
+        - ipBlock:
+            cidr: {{ printf "%s/32" . | quote }}
+        {{- end }}
+      ports:
+        - port: 50000
+          protocol: TCP
+{{- end }}
+---
+# The Kubernetes API through Cilium's own entity, as ci-portal-allow-apiserver does: kube-apiserver is a
+# hostNetwork static pod, which a plain podSelector or ipBlock rule matches unreliably.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-cluster-trust-applier-allow-apiserver
+  namespace: {{ .Release.Namespace }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: cluster-trust-applier
+  egress:
+    - toEntities:
+        - kube-apiserver
+{{- end }}

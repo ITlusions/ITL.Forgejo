@@ -17,12 +17,17 @@ kind: CronJob
 metadata:
   name: {{ .Release.Name }}-org-rbac-reconciler
   namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "itl-forgejo.provenanceLabels" $ | nindent 4 }}
 spec:
   schedule: {{ .Values.orgRbacController.schedule | quote }}
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
+    metadata:
+      labels:
+        {{- include "itl-forgejo.provenanceLabels" $ | nindent 8 }}
     spec:
       backoffLimit: 1
       template:
