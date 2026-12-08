@@ -548,6 +548,9 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.ResourceProvider.Network
+    # The reconciler keeps FORGEJO_OIDC_AUDIENCE / FORGEJO_OIDC_READ_AUDIENCE current on this repo
+    # (docs/1-ci-integrations/1.12-audience-distribution.md).
+    configureGithub: true
     # Converted to github-oidc (2026-12-05) to match itl-controlplane-sdk-ci/itl-website-ci -
     # no Keycloak client secret stored in GitHub. Old client-secret Authorized
     # Integration/Keycloak client for this clientId is left orphaned (no delete path - see
@@ -567,6 +570,9 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.ResourceProvider.Analytics
+    # The reconciler keeps FORGEJO_OIDC_AUDIENCE / FORGEJO_OIDC_READ_AUDIENCE current on this repo
+    # (docs/1-ci-integrations/1.12-audience-distribution.md).
+    configureGithub: true
     # Converted to github-oidc (2026-12-05) - see itl-network-provider-ci's comment above, same
     # caveat about the consuming repo's own workflow needing a matching update.
     authStrategy: github-oidc
@@ -591,11 +597,13 @@ ciIntegrationInstances:
     repoProvider: github
     repoOrg: ITlusions
     repoName: ITL.ControlPlane.CLI
+    # The reconciler keeps FORGEJO_OIDC_AUDIENCE / FORGEJO_OIDC_READ_AUDIENCE current on this repo
+    # (docs/1-ci-integrations/1.12-audience-distribution.md).
+    configureGithub: true
     # Converted to github-oidc (2026-12-05), replacing the manually-set
     # KEYCLOAK_CI_CLIENT_ID/_SECRET GitHub secrets (2026-11-30) - those become unused, harmless
-    # to leave in place. configureGithub left false: ciIntegrationDefaults.githubTokenSecretName
-    # is still "" (no PAT configured), so the new audience still needs manual delivery into this
-    # repo's workflow - see itl-network-provider-ci's comment above for exactly what that is.
+    # to leave in place. The audience reaches the repo as the FORGEJO_OIDC_AUDIENCE Actions variable
+    # (configureGithub, via the GitHub App), see docs/1-ci-integrations/1.12-audience-distribution.md.
     authStrategy: github-oidc
   - name: spotinfo-cli-ci
     clientId: spotinfo-cli-ci
