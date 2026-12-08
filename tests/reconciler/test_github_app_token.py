@@ -150,6 +150,7 @@ def test_the_jwt_is_a_valid_rs256_token_for_the_app(rec):
 @pytest.mark.skipif(not shutil.which("openssl"), reason="needs the openssl CLI")
 def test_the_private_key_file_is_removed_after_signing(rec, tmp_path, monkeypatch):
     import tempfile
+
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
 
