@@ -34,6 +34,9 @@ short-lived Keycloak tokens instead of a static credential.
   creation, this chart auto-applies the `CIIntegration` CR for it, and the same webhook gets
   installed in GitHub automatically on `helm upgrade`. Covers both `authMode`s, including why
   `github-app` is the closest real answer to "secretless".
+- [1.11 - External OIDC (GitLab)](1-ci-integrations/1.11-external-oidc.md) - `authStrategy:
+  external-oidc`: a GitLab project publishes without any stored secret, using its own ID token.
+  Operator guide: allow-list, what to hand to the other party, and what is not verified yet.
 
 ## 2 - Chart resources
 
