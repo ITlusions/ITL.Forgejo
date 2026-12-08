@@ -419,7 +419,15 @@ ciIntegrationDefaults:
   # with "Secrets" and "Variables" read and write on the onboarded repos. When set, repos the
   # portal onboards automatically get configureGithub: true. See
   # docs/1-ci-integrations/1.6-github-automation.md.
-  githubTokenSecretName: ci-github-automation-token
+  githubTokenSecretName: ""
+  # Alternative to the PAT above: a GitHub App. Name of a Secret in this namespace with the App's
+  # numeric id under "app_id" and its private key under "pem" (the portal's ci-github-app-credentials
+  # has both). The reconciler signs a JWT, finds the App's installation on the repo's org and uses the
+  # 1 hour installation token, so there is no long-lived PAT. Takes precedence over
+  # githubTokenSecretName. The installation needs "Variables: read and write" for the github-oidc
+  # audience round trip (plus "Secrets" for client-secret/signed-jwt integrations) and must be
+  # approved by an org owner.
+  githubAppSecretName: ci-github-app-credentials
 
 # CI integrations, path 2 of 2: a CIIntegration CRD, reconciled on a schedule instead of by
 # `helm upgrade` - same end state as path 1.

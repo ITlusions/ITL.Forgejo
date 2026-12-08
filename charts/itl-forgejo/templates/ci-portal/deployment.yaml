@@ -61,7 +61,7 @@ spec:
             # New integrations get configureGithub: true once the reconciler has a GitHub token,
             # so the audience variable round trip happens without a manual step.
             - name: DEFAULT_CONFIGURE_GITHUB
-              value: {{ if .Values.ciIntegrationDefaults.githubTokenSecretName }}"true"{{ else }}"false"{{ end }}
+              value: {{ if or .Values.ciIntegrationDefaults.githubTokenSecretName .Values.ciIntegrationDefaults.githubAppSecretName }}"true"{{ else }}"false"{{ end }}
             - name: SKIP_FORKS
               value: {{ .Values.ciWebhookReceiver.skipForks | quote }}
             - name: SKIP_ARCHIVED

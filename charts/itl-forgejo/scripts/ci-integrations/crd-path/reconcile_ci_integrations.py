@@ -54,6 +54,13 @@ ADMIN_SECRET_NAME = os.environ["ADMIN_SECRET_NAME"]
 # (github-oidc audience variables) on the target repos. Never required just to reconcile CRs
 # that don't opt into this.
 GITHUB_TOKEN_SECRET_NAME = os.environ.get("GITHUB_TOKEN_SECRET_NAME", "")
+# Alternative to the PAT: authenticate as a GitHub App. The Secret (FORGEJO_NAMESPACE) holds the App's
+# numeric id under "app_id" and its private key under "pem"; every pass signs a short JWT, looks up
+# the App's installation on the repo's org, and uses the resulting 1 hour installation token as
+# GH_TOKEN. When set it takes precedence over GITHUB_TOKEN_SECRET_NAME. The App needs the permissions
+# of whatever configureGithub writes (Actions variables for github-oidc).
+GITHUB_APP_SECRET_NAME = os.environ.get("GITHUB_APP_SECRET_NAME", "")
+GITHUB_API = "https://api.github.com"
 # github-oidc + configureGithub: the Forgejo-generated audiences are written to these GitHub
 # Actions variables, so a workflow can read `vars.FORGEJO_OIDC_AUDIENCE` instead of a pasted value.
 AUDIENCE_VARIABLE = "FORGEJO_OIDC_AUDIENCE"
@@ -634,18 +641,84 @@ def ensure_gh():
     os.environ["PATH"] = GH_DIR + os.pathsep + os.environ.get("PATH", "")
 
 
+def _b64url(data):
+    import base64
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _github_app_jwt(app_id, private_key_pem):
+    """A 9 minute RS256 JWT for the App, signed with the openssl CLI (already in the image for the
+    keypair generation above), the private key only ever in a 0600 temp file that is removed again."""
+    import tempfile
+    now = int(time.time())
+    signing_input = ".".join([
+        _b64url(json.dumps({"alg": "RS256", "typ": "JWT"}).encode()),
+        _b64url(json.dumps({"iat": now - 60, "exp": now + 540, "iss": str(app_id)}).encode()),
+    ])
+    fd, key_path = tempfile.mkstemp(prefix="ghapp-", suffix=".pem")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(private_key_pem)
+        result = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key_path],
+                                input=signing_input.encode(), capture_output=True)
+    finally:
+        os.remove(key_path)
+    if result.returncode != 0:
+        raise RuntimeError(f"signing the GitHub App JWT failed: {result.stderr.decode().strip()}")
+    return f"{signing_input}.{_b64url(result.stdout)}"
+
+
+def _github_api(method, path, bearer):
+    request = urllib.request.Request(
+        f"{GITHUB_API}{path}", method=method, data=b"" if method == "POST" else None,
+        headers={"Authorization": f"Bearer {bearer}", "Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode(errors="replace")[:200]
+        raise RuntimeError(f"GitHub {method} {path} -> HTTP {error.code}: {detail}") from error
+
+
+_APP_TOKENS = {}
+
+
+def github_app_token(org):
+    """A GitHub App installation token for `org`, cached for the rest of this run."""
+    if org in _APP_TOKENS:
+        return _APP_TOKENS[org]
+    app_id = read_secret_key(GITHUB_APP_SECRET_NAME, FORGEJO_NAMESPACE, "app_id").strip()
+    pem = read_secret_key(GITHUB_APP_SECRET_NAME, FORGEJO_NAMESPACE, "pem")
+    jwt = _github_app_jwt(app_id, pem)
+    installation = _github_api("GET", f"/orgs/{org}/installation", jwt)
+    token = _github_api("POST", f"/app/installations/{installation['id']}/access_tokens", jwt)["token"]
+    _APP_TOKENS[org] = token
+    return token
+
+
+def github_token(org):
+    """The token gh runs with: the GitHub App's installation token when GITHUB_APP_SECRET_NAME is set,
+    otherwise the PAT in GITHUB_TOKEN_SECRET_NAME. Raises with the settings to fill in when neither is."""
+    if GITHUB_APP_SECRET_NAME:
+        if not org:
+            raise RuntimeError("a GitHub org is needed to look up the GitHub App installation")
+        return github_app_token(org)
+    if not GITHUB_TOKEN_SECRET_NAME:
+        raise RuntimeError(
+            "spec.configureGithub is true but GITHUB_TOKEN_SECRET_NAME is not set - see "
+            "ciIntegrationDefaults.githubTokenSecretName (or githubAppSecretName) in values.yaml"
+        )
+    return read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")
+
+
 def _gh_secrets_set(repo_org, repo_name, name_value_pairs):
     # Shared by every configureGithub path (client-secret's KEYCLOAK_CI_CLIENT_ID/SECRET and
     # signed-jwt's KEYCLOAK_CI_SIGNING_KEY below) - one tested gh CLI code path, not duplicated
     # per auth strategy. Uses the gh CLI itself (not a hand-rolled REST call) specifically so
     # GitHub's required client-side libsodium sealing of secret values is handled by gh, not
     # reimplemented here.
-    if not GITHUB_TOKEN_SECRET_NAME:
-        raise RuntimeError(
-            "spec.configureGithub is true but GITHUB_TOKEN_SECRET_NAME is not set - see "
-            "ciIntegrationDefaults.githubTokenSecretName in values.yaml"
-        )
-    gh_token = read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")
+    gh_token = github_token(repo_org)
     ensure_gh()
     repo = f"{repo_org}/{repo_name}"
     env = {**os.environ, "GH_TOKEN": gh_token}
@@ -770,13 +843,8 @@ def ensure_github_signing_key(repo_org, repo_name, private_key_pem):
     return f"set KEYCLOAK_CI_SIGNING_KEY on {repo} via gh"
 
 
-def _gh_env():
-    if not GITHUB_TOKEN_SECRET_NAME:
-        raise RuntimeError(
-            "spec.configureGithub is true but GITHUB_TOKEN_SECRET_NAME is not set - see "
-            "ciIntegrationDefaults.githubTokenSecretName in values.yaml"
-        )
-    token = read_secret_key(GITHUB_TOKEN_SECRET_NAME, FORGEJO_NAMESPACE, "token")
+def _gh_env(org=""):
+    token = github_token(org)
     ensure_gh()
     return {**os.environ, "GH_TOKEN": token}
 
@@ -788,7 +856,8 @@ def _gh_variable_get(repo, name, env):
                             capture_output=True, text=True, env=env)
     if result.returncode == 0:
         return result.stdout.strip()
-    if "HTTP 404" in result.stderr or "Not Found" in result.stderr:
+    # gh says "variable NAME was not found" for a missing variable; the raw API says "HTTP 404 / Not Found".
+    if "HTTP 404" in result.stderr or "not found" in result.stderr.lower():
         return None
     raise RuntimeError(f"gh variable get {name} --repo {repo} failed: {result.stderr.strip()}")
 
@@ -822,7 +891,7 @@ def ensure_github_audience_variables(spec, audience, read_audience):
     pairs = [(AUDIENCE_VARIABLE, audience)]
     if read_audience:
         pairs.append((READ_AUDIENCE_VARIABLE, read_audience))
-    env = _gh_env()
+    env = _gh_env(spec.repo_org)
     parts = []
     for repo_name in repo_names:
         changed = _gh_variables_set(spec.repo_org, repo_name, pairs, env)
