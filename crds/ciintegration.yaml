@@ -305,6 +305,10 @@ spec:
                       properties:
                         value: {type: string}
                         claimHash: {type: string, description: "Hash of the claim rules the integration was created for; empty when an older reconciler did not record it."}
+                        inputs:
+                          type: object
+                          description: "Everything the Authorized Integration was created from (username, integration, scope, issuer, claimRules). Any difference with the spec rotates the audience."
+                          x-kubernetes-preserve-unknown-fields: true
                         since: {type: string}
                         source: {type: string}
                     read:
@@ -312,6 +316,9 @@ spec:
                       properties:
                         value: {type: string}
                         claimHash: {type: string}
+                        inputs:
+                          type: object
+                          x-kubernetes-preserve-unknown-fields: true
                         since: {type: string}
                         source: {type: string}
                     previous:
