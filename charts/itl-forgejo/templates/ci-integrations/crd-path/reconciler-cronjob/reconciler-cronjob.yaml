@@ -64,6 +64,8 @@ spec:
                   value: {{ .Values.ciIntegrationDefaults.adminSecretName | quote }}
                 - name: GITHUB_TOKEN_SECRET_NAME
                   value: {{ .Values.ciIntegrationDefaults.githubTokenSecretName | default "" | quote }}
+                - name: GITHUB_APP_SECRET_NAME
+                  value: {{ .Values.ciIntegrationDefaults.githubAppSecretName | default "" | quote }}
                 {{- $allowedIssuers := ((.Values.ciIntegrationController.externalOidc | default dict).allowedIssuers | default list) }}
                 {{- range $allowedIssuers }}
                 {{- if or (not (hasPrefix "https://" .)) (contains "," .) }}
