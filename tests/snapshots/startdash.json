@@ -7,8 +7,8 @@
  "tests/startdash/test_overview.py::test_overview_page_digests#4": "sha256:dca596f404f577c93815 len:64050",
  "tests/startdash/test_start_pages.py::test_landing_digests#1": "sha256:cb6aba0402d200852d2b len:51514",
  "tests/startdash/test_start_pages.py::test_landing_digests#2": "sha256:c6eeb9b13eb79071bbc8 len:51820",
- "tests/startdash/test_start_pages.py::test_setup_digests#1": "sha256:1eef2fcaa1df464cea0e len:62854",
- "tests/startdash/test_start_pages.py::test_setup_digests#2": "sha256:c298167ac9ffc89ac78d len:68449",
+ "tests/startdash/test_start_pages.py::test_setup_digests#1": "sha256:25d14e6352f37f62fe2a len:63055",
+ "tests/startdash/test_start_pages.py::test_setup_digests#2": "sha256:e90bea3930f71caca78a len:69085",
  "tests/startdash/test_start_pages.py::test_sign_in_digests#1": "sha256:43741236c202a493de3f len:49149",
  "tests/startdash/test_start_pages.py::test_sign_in_digests#2": "sha256:721250301f53a5b10917 len:49036"
 }

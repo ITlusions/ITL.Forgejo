@@ -9,7 +9,9 @@
 every new repository.</li>
 <li>A webhook to this receiver. It creates a <code>CIIntegration</code> custom resource per new repository, and the
 reconciler turns that into OIDC trusted publishing plus per-repo registry access: no static tokens, no manual onboarding.</li>
-<li>No write access on GitHub. The App only reads; provisioning happens through this cluster's own RBAC.</li>
+<li>Read access on GitHub, plus one write permission: repository <code>Variables</code>, so the reconciler can keep the
+<code>FORGEJO_OIDC_AUDIENCE</code> variables current. No secrets, workflows or code; provisioning happens through this
+cluster's own RBAC.</li>
 </ul>
 <h3>Permissions requested</h3>
 <p class="chips">{% for key, value in permissions %}<span class="perm">{{ key }}: {{ value }}</span>{% endfor %}</p>

@@ -1,5 +1,5 @@
 {
  "tests/newpages/test_service_pages.py::test_diagnose_page_rows_actions_and_run_all_checks#1": "sha256:1bb21e950fa6ae19b88d len:58097",
  "tests/newpages/test_service_pages.py::test_forgejo_page_before_testing_makes_no_calls#1": "sha256:610b39bd5301b417af77 len:56495",
- "tests/newpages/test_service_pages.py::test_github_app_page_clean_when_permissions_match#1": "sha256:1503b501cd3415b6d9d4 len:61401"
+ "tests/newpages/test_service_pages.py::test_github_app_page_clean_when_permissions_match#1": "sha256:960d2a76a6d50edc015e len:61529"
 }
