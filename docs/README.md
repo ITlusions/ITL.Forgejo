@@ -39,6 +39,9 @@ short-lived Keycloak tokens instead of a static credential.
   Operator guide: allow-list, what to hand to the other party, and what is not verified yet.
 - [1.12 - Audience distribution](1-ci-integrations/1.12-audience-distribution.md) - how a new audience reaches the
   workflows: push (the reconciler writes GitHub variables, live) and pull (the runner asks at run time, design only).
+- [1.13 - Reconciler improvements](1-ci-integrations/1.13-reconciler-improvements.md) - what runs today and what was
+  already tightened, then proposals: act only on change (fingerprints and a drift interval), scope the work per step,
+  and one controller instead of several CronJobs, with the trade-offs and a suggested order.
 
 ## 2 - Chart resources
 
