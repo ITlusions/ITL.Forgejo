@@ -365,45 +365,11 @@ githubMirrors:
     - name: "webull-openapi-cli"
       private: true
 
-# CI integrations, path 1 of 2: a values.yaml list, driven by Helm hooks in the same
-# `helm upgrade` (bot account -> Keycloak client -> org/team membership -> Authorized
-# Integration -> audience mapper). Each entry is independent - Forgejo's Authorized Integration
-# scope/claim rules grant access, not any Keycloak serviceAccountRole. Full docs: docs/1-ci-integrations/.
-ciIntegrations:
-  - clientId: spotinfo-ci
-    forgejoUsername: spotinfo-ci-bot
-    org: SPOTinfo
-    teamName: ci-publishers
-    scope: write:package
-    # authStrategy defaults to "client-secret" when omitted - this entry is unchanged.
-# - clientId: another-project-ci
-#   forgejoUsername: another-project-ci-bot
-#   org: AnotherOrg
-#   teamName: ci-publishers
-#   scope: write:package
-#   # "client-secret" (default) | "signed-jwt" | "github-oidc" | "forgejo-oidc" - the latter
-#   # two are CIIntegration-CRD-only so far (this values.yaml list path fails fast with a clear
-#   # error if set here), and github-oidc/forgejo-oidc have no Keycloak client/secret/keypair
-#   # at all - Forgejo trusts the CI platform's own ambient OIDC token directly. signed-jwt: CI
-#   # signs its own token request with a private key that never leaves it - no stored secret.
-#   # mTLS would have the same property but isn't offered: confirmed (2026-11-30) that the
-#   # Traefik ingress for sts.itlusions.com terminates/re-encrypts TLS, so Keycloak never sees a
-#   # client's original certificate - a real ingress-level TLSOption + CA-bundle change (out of
-#   # scope here) would be needed before mtls could ever work, not a Keycloak-side gap. See
-#   # docs/1-ci-integrations/1.9-signed-jwt-auth.md for all four strategies' exact status -
-#   # both github-oidc and forgejo-oidc are live-tested (incl. a real GitHub Actions run for
-#   # github-oidc) and currently BLOCKED, each for a different, specific confirmed reason.
-#   authStrategy: signed-jwt
-#   signedJwt:
-#     # Pre-existing Secret the CI side provides (its own certificate only, never its private
-#     # key) - a kubernetes.io/tls Secret or anything with a tls.crt-equivalent key works.
-#     certSecretName: another-project-ci-signed-jwt-cert
-#     certSecretKey: tls.crt   # optional, defaults to tls.crt
-#   # This chart sets up the Keycloak client's auth.method for signed-jwt, but does NOT install
-#   # the certificate itself - give this SAME entry to the sibling itl-forgejo-signed-jwt
-#   # chart's values.yaml too, which does that part. See that chart's README.md.
+# CI integrations are defined with `ciIntegrationInstances` (below) or as CIIntegration custom resources, and
+# reconciled on a schedule (docs/1-ci-integrations/1.4-onboarding-crd.md). The older `ciIntegrations` values list
+# (one Helm hook Job per step on every `helm upgrade`) has been removed.
 
-# Shared across every ciIntegrations/ciIntegrationInstances entry.
+# Shared across every ciIntegrationInstances entry and CIIntegration custom resource.
 ciIntegrationDefaults:
   keycloakCRName: itl-keycloak
   keycloakNamespace: itl-keycloak
@@ -429,8 +395,7 @@ ciIntegrationDefaults:
   # approved by an org owner.
   githubAppSecretName: ci-github-app-credentials
 
-# CI integrations, path 2 of 2: a CIIntegration CRD, reconciled on a schedule instead of by
-# `helm upgrade` - same end state as path 1.
+# CI integrations: a CIIntegration CRD, reconciled on a schedule instead of by `helm upgrade`.
 ciIntegrationController:
   enabled: true
   schedule: "*/5 * * * *"
@@ -934,16 +899,6 @@ packageReadAccess:
   scopeName: forgejo-packages-read
   claimName: forgejo_scope
   claimValue: read:package
-  # Secretless alternative path to this exact same scope/bot account, for GitHub Actions CI -
-  # no Keycloak client needed at all. See package-read-access-github-oidc.yaml.
-  githubOidc:
-    enabled: true
-    issuer: https://token.actions.githubusercontent.com
-    # Narrowed from org-wide (claim-eq repository_owner=ITlusions) to per-repo (2026-12-05) -
-    # one Authorized Integration per repo, claim-eq'd to that exact repo. No separate repo list
-    # here: it's derived directly from ciIntegrationInstances (every entry with
-    # repoProvider: github), the same source of truth the publisher side already uses - see
-    # templates/ci-integrations/shared-package-access/github-oidc/README.md.
 
 # Deliberately separate clients from packageReadAccess (not shared) - see
 # templates/ci-integrations/package-write-access.yaml's own comment for why. Covers pypi

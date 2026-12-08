@@ -6,7 +6,7 @@
 # middlewares) rather than inventing a new shape - see README.md.
 #
 # Reuses the SAME generate-or-keep-via-lookup pattern every other Keycloak client secret in
-# this chart already uses (e.g. values-list/shared/keycloak-client.yaml) - never rotates on a
+# this chart already uses (e.g. oidc/secret.yaml) - never rotates on a
 # later helm upgrade.
 {{- $d := .Values.ciIntegrationDefaults }}
 {{- $clientId := .Values.ciWebhookReceiver.setupAuth.clientId }}

@@ -54,9 +54,9 @@ spec:
               - kind: ServiceAccount
                 name: {{ .Release.Name }}-admin-account-exec
                 namespace: {{ .Release.Namespace }}
-          # Same reasoning: the legacy "path 1" Helm-hook Jobs (ciIntegrations values.yaml
-          # list) use this ServiceAccount, not either reconciler's. Confirmed live: omitting
-          # this broke forgejo-spotinfo-ci-bot-account.
+          # Same reasoning: the one-shot Helm hook Jobs of packageReadAccess, packageWriteAccess and
+          # gitPullAccess use this ServiceAccount, not either reconciler's. Confirmed live: omitting
+          # it broke the hook Jobs.
           - subjects:
               - kind: ServiceAccount
                 name: {{ .Release.Name }}-ci-integration-exec

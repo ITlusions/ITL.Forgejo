@@ -25,21 +25,6 @@
       }
     },
 
-    "ciIntegrations": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["clientId", "forgejoUsername", "org"],
-        "properties": {
-          "clientId": { "type": "string" },
-          "forgejoUsername": { "type": "string" },
-          "org": { "type": "string" },
-          "teamName": { "type": "string", "default": "ci-publishers" },
-          "scope": { "type": "string", "default": "write:package" }
-        }
-      }
-    },
-
     "ciIntegrationDefaults": {
       "type": "object",
       "required": ["keycloakCRName", "keycloakNamespace", "realm", "keycloakUrl", "adminSecretName"],

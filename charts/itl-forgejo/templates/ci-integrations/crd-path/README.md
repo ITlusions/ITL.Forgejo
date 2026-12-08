@@ -1,7 +1,6 @@
 # crd-path
 
-The `CIIntegration` custom-resource onboarding mechanism - the newer alternative to the
-`values-list/` Helm-hook path, reconciled on a schedule instead of during `helm upgrade`. See
+The `CIIntegration` custom-resource onboarding mechanism, reconciled on a schedule instead of during `helm upgrade`. See
 [docs/1-ci-integrations/1.4-onboarding-crd.md](../../../../../docs/1-ci-integrations/1.4-onboarding-crd.md)
 and [1.5-reconciler-internals.md](../../../../../docs/1-ci-integrations/1.5-reconciler-internals.md)
 for the full walkthrough and reconciler internals.
@@ -48,9 +47,8 @@ and [templates/security/README.md](../../security/README.md).
 ## `reconcile_ci_integrations.py` (in `scripts/ci-integrations/crd-path/`)
 
 Reconciles every `CIIntegration` CR in `CR_NAMESPACE` on each scheduled run (not a live watch -
-see 1.4 for why). Each CR gets the same five idempotent steps the `values-list/` path drives via
-Helm hooks, but this script is deliberately self-contained (duplicates rather than imports the
-small Keycloak Admin REST helpers from `set_audience_mapper.py`) so one file can be read top to
+see 1.4 for why). Each CR gets five idempotent steps (bot account, Keycloak client, org/team membership, Authorized Integration,
+audience mapper); this script is deliberately self-contained so one file can be read top to
 bottom to see everything one reconcile pass does. One CR's failure is caught and recorded in its
 own `.status`, never allowed to stop the rest.
 
@@ -61,11 +59,9 @@ untraced shell command.
 
 **Auth strategies**: implemented as one class per strategy behind a `CIAuthStrategy` ABC
 (`ClientSecretStrategy`, `SignedJwtStrategy`, `GithubOidcStrategy`, `ForgejoOidcStrategy`,
-`MtlsStrategy`), registered in a `STRATEGIES` dict `reconcile()` dispatches through.
-`github-oidc`/`forgejo-oidc`/`signed-jwt` auto-generation are CRD-path-only - the `values-list/`
-Helm-hook templates `fail` with a clear message if those strategies are set there. See
+`ExternalOidcStrategy`), registered in a `STRATEGIES` dict `reconcile()` dispatches through. See
 [1.9-signed-jwt-auth.md](../../../../../docs/1-ci-integrations/1.9-signed-jwt-auth.md) for the
-full comparison of all five strategies, live-test results, and known gaps (`mtls` blocked by an
+full comparison of the strategies, live-test results, and known gaps (`mtls` blocked by an
 ingress prerequisite, `forgejo-oidc` blocked by a token-issuance gap on this instance).
 
 **Repo scope (github-oidc/forgejo-oidc only)**: `spec.repoName` (single repo), `spec.repoNames`
