@@ -392,6 +392,14 @@ def test_org_wide_goes_through_with_the_confirmation(client, world):
     assert "repoName" not in spec and "repoNames" not in spec
 
 
+def test_the_iam_tab_flags_two_integrations_writing_the_same_variable(client, world):
+    with_audiences(world, "cli-ci", repos=["ITL.CLI", "shared"])
+    with_audiences(world, "multi-ci", repos=["shared", "x"])
+    _, page = get(client, "/manage/accounts?ns=forgejo&name=cli-ci&tab=iam")
+    assert "Shared repository" in page and "multi-ci" in page
+    assert "Other identities on the same repositories" in page
+
+
 def test_the_binding_exposes_previous_audiences_for_cluster_trust(world):
     with_audiences(world, "cli-ci")
     assert by_name("cli-ci")["audience_details"]["previous"] == [

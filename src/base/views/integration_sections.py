@@ -124,25 +124,30 @@ def iam_context(ns: str, name: str, spec: dict, current_repos: list, account_url
     """Role assignments: which OIDC identities cover this integration's repo(s), each removable, plus the
     existing ways to give another identity access."""
     all_cis = ciintegrations.list_ciintegrations()
-    rows = []
-    for repo in current_repos:
-        for ci in all_cis:
-            if ci["authStrategy"] not in ciintegrations.OIDC_STRATEGIES:
-                continue
-            if ci["repoName"] == repo or repo in ci["repoNames"]:
-                covered = ci["repoNames"] or ([ci["repoName"]] if ci["repoName"] else [])
-                rows.append({
-                    "repo": repo, "name": ci["name"], "ns": ci["namespace"], "auth": ci["authStrategy"],
-                    "is_self": (ci["namespace"], ci["name"]) == (ns, name),
-                    "level": ci.get("accessLevel", "write"),
-                    "url": account_url(ci["namespace"], ci["name"], "iam"),
-                    "removable": len(covered) > 1,
-                })
+    is_oidc = spec.get("authStrategy") in ciintegrations.OIDC_STRATEGIES
+    access = spec.get("accessLevel", "write")
+    # This identity's own repositories. One access level covers all of them; the last one cannot be removed,
+    # because an identity without repositories would become org-wide.
+    own = [{"repo": repo, "level": access, "removable": is_oidc and len(current_repos) > 1} for repo in current_repos]
+    # Every OTHER identity that can act on one of those repositories, one row per identity.
+    others = []
+    for ci in sorted(all_cis, key=lambda c: c["name"]):
+        if (ci["namespace"], ci["name"]) == (ns, name) or ci["authStrategy"] not in ciintegrations.OIDC_STRATEGIES:
+            continue
+        covered = ci["repoNames"] or ([ci["repoName"]] if ci["repoName"] else [])
+        shared = [repo for repo in current_repos if repo in covered]
+        if shared:
+            others.append({
+                "name": ci["name"], "ns": ci["namespace"], "auth": ci["authStrategy"], "level": ci.get("accessLevel", "write"),
+                "url": account_url(ci["namespace"], ci["name"], "iam"), "total": len(covered), "phase": ci.get("phase", ""),
+                "repos": [{"repo": repo, "removable": len(covered) > 1} for repo in shared],
+            })
     grantable = sorted(
         (ci for ci in all_cis if (ci["namespace"], ci["name"]) != (ns, name) and ci["authStrategy"] in ciintegrations.OIDC_STRATEGIES),
         key=lambda c: c["name"],
     )
-    return {"rows": rows, "grantable": grantable, "current_repos": current_repos, "can_grant": bool(current_repos and grantable)}
+    return {"own": own, "others": others, "is_oidc": is_oidc, "access": access, "repo_org": spec.get("repoOrg", ""),
+            "grantable": grantable, "current_repos": current_repos, "can_grant": bool(current_repos and grantable)}
 
 
 # -- identity, properties, access failures ---------------------------------------------------------------

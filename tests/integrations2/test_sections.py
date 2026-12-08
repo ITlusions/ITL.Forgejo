@@ -119,14 +119,44 @@ def test_iam_lists_oidc_identities_with_remove(world, client):
     world.crs = [make_cr("a-ci", repo_names=["R1", "R2"]), make_cr("b-ci", repo_name="R1"), make_cr("c-ci", repo_name="R1", strategy="client-secret")]
     _, page = account(world, client, "a-ci", "iam")
     text = text_of(page)
-    assert "Role assignments" in text and "Only github-oidc and forgejo-oidc identities are listed" in text
+    assert "Repositories of this identity" in text and "Other identities on the same repositories" in text
+    assert "Only github-oidc and forgejo-oidc identities are listed" in text
     assert "c-ci" not in text.replace("Grant", "")  # client-secret identities are not role assignments here
-    rows = re.findall(r'<tr>.*?</tr>', page, re.DOTALL)
-    body = [r for r in rows if 'remove-access' in r]
-    assert len(body) == 3  # a-ci R1, a-ci R2, b-ci R1
+    body = re.findall(r'<form[^>]*remove-access.*?</form>', page, re.DOTALL)
+    assert len(body) == 3  # a-ci R1, a-ci R2 (own block) and b-ci R1 (other identities)
     by_identity = {re.search(r'name="target" value="forgejo\|([^"]+)"', r).group(1) + "/" + re.search(r'name="repo" value="([^"]+)"', r).group(1): r for r in body}
     assert "disabled" not in by_identity["a-ci/R1"] and "disabled" not in by_identity["a-ci/R2"]
     assert "disabled" in by_identity["b-ci/R1"]  # b-ci covers only R1: it cannot be removed, only deleted
+
+
+def test_iam_has_two_blocks_and_no_leading_slash(world, client):
+    world.crs = [make_cr("a-ci", repo_names=["R1", "R2"]), make_cr("b-ci", repo_name="R1")]
+    _, page = account(world, client, "a-ci", "iam")
+    own, other = page.index("Repositories of this identity"), page.index("Other identities on the same repositories")
+    assert own < other
+    assert page.count("ITlusions/R1") == 2 and ">/R1<" not in page      # the organization is always shown
+    block = page[other:]
+    assert "b-ci" in block and "<a href=" in block                      # the other identity is listed and linked once
+
+
+def test_iam_an_owner_identity_cannot_be_removed_from_its_own_repo(world, client):
+    # a-ci was granted access to R2, which is the only repository of b-ci
+    world.crs = [make_cr("a-ci", repo_names=["R1", "R2"], access="read"), make_cr("b-ci", repo_name="R2")]
+    _, page = account(world, client, "a-ci", "iam")
+    assert "belongs to that integration" in page
+    assert "The only repository of this identity" not in page            # a-ci has two, so its own rows are removable
+
+
+def test_iam_the_last_own_repository_is_not_removable(world, client):
+    world.crs = [make_cr("a-ci", repo_name="R1")]
+    _, page = account(world, client, "a-ci", "iam")
+    assert "The only repository of this identity" in page and "No other github-oidc" in text_of(page)
+
+
+def test_iam_org_wide_says_so(world, client):
+    world.crs = [make_cr("wide-ci")]
+    _, page = account(world, client, "wide-ci", "iam")
+    assert "Org-wide identity" in text_of(page) and "Not applicable for an org-wide identity" in text_of(page)
 
 
 def test_iam_grant_flyout_is_manager_form_with_identity_and_access(world, client):
