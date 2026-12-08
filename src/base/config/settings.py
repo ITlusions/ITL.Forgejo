@@ -20,6 +20,10 @@ DEFAULT_SCOPE = os.environ.get("DEFAULT_SCOPE", "write:package")
 # New integrations get spec.configureGithub: the reconciler then writes the Forgejo audience back
 # to the repo as GitHub Actions variables. Only on when the reconciler has a GitHub token.
 DEFAULT_CONFIGURE_GITHUB = os.environ.get("DEFAULT_CONFIGURE_GITHUB", "false").lower() == "true"
+# The reconciler's audience handling, read from the same chart values so the Configuration page can show it.
+AUTO_ROTATE_AUDIENCE = os.environ.get("AUTO_ROTATE_AUDIENCE", "true").lower() == "true"
+AUDIENCE_GRACE_HOURS = os.environ.get("AUDIENCE_GRACE_HOURS", "168")
+GITHUB_ACCESS = os.environ.get("GITHUB_ACCESS", "none")  # app, token or none: how the reconciler writes variables
 SKIP_FORKS = os.environ.get("SKIP_FORKS", "true").lower() == "true"
 SKIP_ARCHIVED = os.environ.get("SKIP_ARCHIVED", "true").lower() == "true"
 

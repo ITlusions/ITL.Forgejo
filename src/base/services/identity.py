@@ -245,6 +245,53 @@ def _external_problem(config: dict, repo_org: str, repo_name: str) -> str:
     return ""
 
 
+def _audience_details(status: dict) -> dict:
+    """What the reconciler recorded in status.audiences, for display: per slot the value, when and why it was minted,
+    the integration inputs it was minted for, and the audiences still accepted until retireAfter."""
+    audiences = status.get("audiences") or {}
+    slots = []
+    for key, label in (("write", "Write"), ("read", "Read")):
+        slot = audiences.get(key) or {}
+        if not slot.get("value"):
+            continue
+        slots.append({"key": key, "label": label, "value": slot["value"], "since": slot.get("since", ""),
+                      "source": slot.get("source", ""), "inputs": slot.get("inputs") or {}})
+    previous = []
+    for key in ("write", "read"):
+        old = (audiences.get("previous") or {}).get(key) or {}
+        if old.get("value"):
+            previous.append({"key": key, "value": old["value"], "retire_after": old.get("retireAfter", "")})
+    delivery = status.get("delivery") or {}
+    return {"recorded": bool(slots), "slots": slots, "previous": previous,
+            "delivery_checked": delivery.get("checkedAt", ""),
+            "delivery_repos": [{"repo": r.get("repo", ""), "state": r.get("state", ""), "changed": r.get("changed") or []}
+                               for r in delivery.get("repos") or []]}
+
+
+def _repo_keys(spec: dict) -> set:
+    names = spec.get("repoNames") or ([spec["repoName"]] if spec.get("repoName") else [])
+    return {f"{spec.get('repoOrg', '')}/{n}".lower() for n in names}
+
+
+def repo_conflicts(binding: dict) -> list[dict]:
+    """Other integrations that write the SAME GitHub Actions variables to a repository this one writes to. A repo has
+    one FORGEJO_OIDC_AUDIENCE variable, so two integrations with configureGithub on the same repo overwrite each other."""
+    items, _error = _read_items()
+    mine = next((cr for cr in items if (cr.get("metadata") or {}).get("name") == binding["name"]), None)
+    if not mine or not (mine.get("spec") or {}).get("configureGithub"):
+        return []
+    mine_repos = _repo_keys(mine.get("spec") or {})
+    found = []
+    for cr in items:
+        spec, name = cr.get("spec") or {}, (cr.get("metadata") or {}).get("name", "")
+        if name == binding["name"] or not spec.get("configureGithub") or spec.get("authStrategy") != "github-oidc":
+            continue
+        shared = sorted(mine_repos & _repo_keys(spec))
+        if shared:
+            found.append({"name": name, "repos": shared})
+    return found
+
+
 def _binding(cr: dict) -> dict | None:
     spec, status, meta = cr.get("spec") or {}, cr.get("status") or {}, cr.get("metadata") or {}
     strategy = spec.get("authStrategy", "")
@@ -304,6 +351,7 @@ def _binding(cr: dict) -> dict | None:
         "require_protected": config.get("require_protected", False), "ref_patterns": config.get("ref_patterns", []),
         "issuer_allowed": issuer_allowed(info["issuer"]) if external else True, "config_error": problem,
         "audience": status.get("audience", ""), "read_audience": "" if spec.get("skipReadAccess") else status.get("readAudience", ""),
+        "audience_details": _audience_details(status), "configure_github": bool(spec.get("configureGithub")),
         "scope": spec.get("scope") or DEFAULT_SCOPE, "skip_read": bool(spec.get("skipReadAccess")),
         "target_kind": "Forgejo", "targets": targets, "target": target_label,
         "bot": spec.get("forgejoUsername", ""), "access_level": spec.get("accessLevel") or "write",

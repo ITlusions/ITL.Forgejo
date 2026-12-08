@@ -4,8 +4,9 @@
 {% call command_bar("Page actions") %}
   <button class="cbtn" type="button" id="cfgToggle" aria-pressed="false" hidden><i class="bi bi-eye" aria-hidden="true"></i><span>Show values</span></button>
 {% endcall %}
-<p class="muted small cfg-note">Read-only: these come from <code>ciWebhookReceiver.*</code> in values.yaml and only
+<p class="muted small cfg-note">Read-only: the defaults come from <code>ciWebhookReceiver.*</code> in values.yaml and only
 apply when a CR is created. Change them there and redeploy - existing integrations are unaffected. Edit individual integrations to override.
+The audience settings (<code>ciIntegrationController.*</code>) apply to every integration at once.
 The reconcile interval is the schedule of the reconciler CronJob, read from the cluster.</p>
 <div class="tbl-wrap">
 <table class="data cfg-table" id="cfgTable">

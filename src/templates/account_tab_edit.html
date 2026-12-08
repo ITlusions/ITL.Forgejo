@@ -20,5 +20,11 @@ Save and Discard are in the toolbar above.</p>
     <label class="check"><input type="checkbox" name="configureForgejo"{{ " checked" if spec.get("configureForgejo") else "" }}> configureForgejo</label>{% endif %}
     {% if is_oidc %}<label class="check"><input type="checkbox" name="skipReadAccess"{{ " checked" if spec.get("skipReadAccess") else "" }}> skipReadAccess</label>{% endif %}
   </div>
+  {% if is_oidc and spec.get("authStrategy") != "external-oidc" %}
+  <p class="muted small acc-lead">Changing the scope, the authStrategy or the repositories makes the reconciler mint a new audience; the old one stays valid for the grace period.
+    {% if spec.get("configureGithub") %}With configureGithub the new audience is written to the repository's <code>FORGEJO_OIDC_AUDIENCE</code> variable by the reconciler, so there is nothing to copy.
+    {% else %}configureGithub is off, so you have to copy a new audience into the repository yourself.{% endif %}
+    Current audiences and their GitHub variables are on the <a href="{{ tab_url('identity') }}">Identity</a> tab.</p>
+  {% endif %}
 </form>
 {% endcall %}

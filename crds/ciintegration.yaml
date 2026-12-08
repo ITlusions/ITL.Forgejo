@@ -331,6 +331,24 @@ spec:
                           properties:
                             value: {type: string}
                             retireAfter: {type: string}
+                delivery:
+                  type: object
+                  description: >-
+                    github-oidc with configureGithub only: what the last pass did with the GitHub Actions
+                    variables FORGEJO_OIDC_AUDIENCE / FORGEJO_OIDC_READ_AUDIENCE, per repository. `in sync` means
+                    the variables already held the current audiences, `updated` that they were written.
+                  properties:
+                    checkedAt: {type: string}
+                    repos:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          repo: {type: string}
+                          state: {type: string}
+                          changed:
+                            type: array
+                            items: {type: string}
                 message:
                   type: string
                 lastReconcileTime:

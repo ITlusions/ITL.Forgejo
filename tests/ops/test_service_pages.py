@@ -135,6 +135,7 @@ def test_configuration_rows_and_schedule(world, client):
     _, page = get_page(world, client, "/manage/configuration", schedule=schedule)
     names = [r[0] for r in rows_of(page)]
     assert names == ["allowedOrgs", "defaultAuthStrategy", "defaultTeamName", "defaultScope", "skipForks", "skipArchived",
+                     "defaultConfigureGithub", "githubAccess", "autoRotateAudience", "audienceGraceHours",
                      "reconcileInterval"]
     row = {r[0]: r for r in rows_of(page)}
     assert row["reconcileInterval"][1] == "*/5 * * * * every 5 minutes"

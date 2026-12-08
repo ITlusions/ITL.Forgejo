@@ -161,10 +161,11 @@ def test_the_status_is_the_only_store_no_configmap_is_read_or_written(world):
 
 def test_a_steady_state_pass_changes_nothing(world):
     world.pass_()
-    created, patches = list(world.created), len(world.status_patches)
+    created = list(world.created)
+    audience_patches = [p for p in world.status_patches if "audiences" in p]
     world.pass_()
     assert world.created == created
-    assert len(world.status_patches) == patches
+    assert [p for p in world.status_patches if "audiences" in p] == audience_patches   # only the delivery check is recorded
 
 
 def test_a_recreated_cr_without_status_gets_a_new_integration_even_if_an_old_configmap_exists(world):
@@ -296,6 +297,37 @@ def test_each_pass_recomputes_the_scope_from_the_spec(world):
     assert len(world.created) == 6                     # 2 initial + 2 grow + 2 shrink
 
 
+# --- what the portal shows: status.delivery -----------------------------------------------------
+
+def test_the_delivery_per_repo_is_recorded_in_the_status(world):
+    world.pass_(("ITL.Website", "ITL.Accelerator"))
+    delivery = world.status["delivery"]
+    assert {r["repo"]: r["state"] for r in delivery["repos"]} == {
+        "ITlusions/ITL.Website": "updated", "ITlusions/ITL.Accelerator": "updated"}
+    assert delivery["checkedAt"]
+
+
+def test_an_unchanged_pass_records_in_sync(world):
+    world.pass_(("ITL.Website",))
+    world.pass_(("ITL.Website",))
+    assert [r["state"] for r in world.status["delivery"]["repos"]] == ["in sync"]
+
+
+def test_a_repo_that_left_the_scope_leaves_the_delivery_list(world):
+    world.pass_(("ITL.Website", "ITL.Accelerator"))
+    world.pass_(("ITL.Website",))
+    assert [r["repo"] for r in world.status["delivery"]["repos"]] == ["ITlusions/ITL.Website"]
+
+
+def test_the_preflight_before_a_rotation_does_not_write_the_delivery(world):
+    rotate_setup(world)
+    patches_before = len(world.status_patches)
+    world.fail_all_sets = "HTTP 403: Resource not accessible by integration"
+    with pytest.raises(RuntimeError):
+        world.pass_(("ITL.Website", "ITL.Accelerator"))      # the preflight fails, nothing is recorded
+    assert len(world.status_patches) == patches_before
+
+
 # --- when the automatic path does not apply -----------------------------------------------------
 
 def test_without_configure_github_the_old_configmap_flow_is_unchanged(world):
@@ -313,7 +345,7 @@ def test_an_org_wide_integration_keeps_the_old_flow(world):
 def test_switching_it_off_keeps_the_old_flow(world, rec):
     rec.AUTO_ROTATE_AUDIENCE = False
     world.pass_(("ITL.Website",))
-    assert world.status == {}
+    assert "audiences" not in world.status                     # the old, ConfigMap based flow
     with pytest.raises(RuntimeError, match="repo scope changed"):
         world.pass_(("ITL.Website", "Other"))
 

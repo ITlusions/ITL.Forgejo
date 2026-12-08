@@ -994,7 +994,7 @@ def _gh_variables_set(repo_org, repo_name, name_value_pairs, env):
     return changed
 
 
-def ensure_github_audience_variables(spec, audience, read_audience):
+def ensure_github_audience_variables(spec, audience, read_audience, record=True):
     """Round trip for github-oidc: the audience Forgejo just generated goes back into the
     repo(s) it belongs to as Actions variables. Audiences are not secrets, hence variables."""
     if spec.repo_name:
@@ -1008,11 +1008,22 @@ def ensure_github_audience_variables(spec, audience, read_audience):
     if read_audience:
         pairs.append((READ_AUDIENCE_VARIABLE, read_audience))
     env = _gh_env(spec.repo_org)
-    parts = []
+    parts, delivered = [], []
     for repo_name in repo_names:
         changed = _gh_variables_set(spec.repo_org, repo_name, pairs, env)
         parts.append(f"{spec.repo_org}/{repo_name}: " + (", ".join(changed) if changed else "up to date"))
+        delivered.append({"repo": f"{spec.repo_org}/{repo_name}", "state": "updated" if changed else "in sync",
+                          "changed": changed})
+    if record and spec.cr_name:
+        _patch_delivery_status(spec.cr_name, delivered)
     return "GitHub variables " + "; ".join(parts)
+
+
+def _patch_delivery_status(cr_name, repos):
+    """What the last delivery did per repo, for the portal. A list, not a map: a merge patch replaces a list as a
+    whole, so a repo that left the scope does not linger."""
+    kubectl("patch", "ciintegration", cr_name, "-n", CR_NAMESPACE, "--type=merge", "--subresource=status",
+            "-p", json.dumps({"status": {"delivery": {"checkedAt": _now_iso(), "repos": repos}}}))
 
 
 def _exists(kind, name, namespace):
@@ -1358,7 +1369,7 @@ class _OidcStrategy(CIAuthStrategy):
         recorded = spec.status_audiences or {}
         write = (recorded.get("write") or {}).get("value")
         if write:
-            ensure_github_audience_variables(spec, write, (recorded.get("read") or {}).get("value"))
+            ensure_github_audience_variables(spec, write, (recorded.get("read") or {}).get("value"), record=False)
 
     def cleanup(self, spec):
         _no_authorized_integration_cleanup(self.name)
