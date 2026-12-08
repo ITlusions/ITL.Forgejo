@@ -17,6 +17,8 @@
 {% if binding.wildcard %}<div class="banner wait" role="status"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><b>Wildcard subject.</b> {{ binding.wildcard_reason }} Narrow it to a single repository on the <a href="{{ integration_url }}&tab=repo">Repositories</a> tab of the integration.</div></div>{% endif %}
 
 {% if tab == "properties" %}
+{% for c in conflicts %}<div class="banner wait" role="status"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><b>Shared repository.</b> <code>{{ c.name }}</code> also writes <code>FORGEJO_OIDC_AUDIENCE</code> to {% for r in c.repos %}<code>{{ r }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. A repository has one such variable, so the two integrations overwrite each other. Turn off configureGithub on one of them.</div></div>{% endfor %}
+{% if binding.configure_github and binding.audience_details.delivery_repos and binding.phase != "Ready" %}<div class="banner wait" role="status"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><b>Not Ready.</b> The variables below were last checked {{ when(binding.audience_details.delivery_checked) }}, and may be behind the current audience.</div></div>{% endif %}
 <section class="card"><dl class="kv-list">
   <div><dt>Mode</dt><dd>Job identity</dd></div>
   <div><dt>Issuer</dt><dd><code>{{ binding.issuer }}</code> <span class="muted">({{ binding.issuer_label }})</span></dd></div>
@@ -39,6 +41,25 @@
   <div><dt>Last reconcile</dt><dd>{{ when(binding.last_reconcile) }}</dd></div>
   {% if binding.message %}<div><dt>Message</dt><dd>{{ binding.message }}</dd></div>{% endif %}
 </dl></section>
+{% set ad = binding.audience_details %}
+{% if ad.recorded %}
+<section class="card"><h2 class="card-title"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Audiences</h2>
+  <p class="muted small">Stored in the integration's status. A change of the repositories, scope, issuer or claim rules mints a new audience; the previous one stays valid until the date below.</p>
+  <div class="tbl-wrap"><table class="data"><thead><tr><th>Slot</th><th>Audience</th><th>Minted</th><th>Why</th><th>For</th></tr></thead><tbody>
+  {% for s in ad.slots %}<tr><td>{{ s.label }}</td><td><code>{{ s.value }}</code></td><td>{{ when(s.since) }}</td><td>{{ s.source or "-" }}</td>
+    <td class="small">{% if s.inputs %}{{ s.inputs.scope or "" }}{% if s.inputs.claimRules %} · <code>{{ s.inputs.claimRules }}</code>{% endif %}{% else %}<span class="muted">not recorded</span>{% endif %}</td></tr>{% endfor %}
+  {% for p in ad.previous %}<tr class="muted"><td>{{ p.key|capitalize }} (previous)</td><td><code>{{ p.value }}</code></td><td colspan="2">still accepted until {{ when(p.retire_after) }}</td><td></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if binding.configure_github %}
+  <h3 class="small">GitHub Actions variables</h3>
+  {% if ad.delivery_repos %}<div class="tbl-wrap"><table class="data"><thead><tr><th>Repository</th><th>State</th><th>Last change</th></tr></thead><tbody>
+    {% for r in ad.delivery_repos %}<tr><td><code>{{ r.repo }}</code></td><td>{{ status_pill("In sync" if r.state == "in sync" else "Updated", "green" if r.state == "in sync" else "amber") }}</td><td class="small">{% if r.changed %}{{ r.changed|join(", ") }}{% else %}-{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted small">Checked {{ when(ad.delivery_checked) }}. <code>FORGEJO_OIDC_AUDIENCE</code> and <code>FORGEJO_OIDC_READ_AUDIENCE</code> are written by the reconciler; nothing is copied by hand.</p>
+  {% else %}<p class="muted small">Not checked yet: the reconciler records this on its next pass.</p>{% endif %}
+  {% else %}<p class="muted small">configureGithub is off: the audience is not written to GitHub, so a rotation has to be copied into the repository by hand.</p>{% endif %}
+</section>
+{% endif %}
 {% if binding.external %}<p class="muted small">Only the project, the protected-ref flag and the ref patterns are checked. The integration itself is on <a href="{{ integration_url }}">its own page</a>.</p>
 {% else %}<p class="muted small">Self-hosted and fork-PR restrictions from the design are not offered: no rule in Forgejo or the reconciler enforces them. The integration itself is on <a href="{{ integration_url }}">its own page</a>.</p>{% endif %}
 

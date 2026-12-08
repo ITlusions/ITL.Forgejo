@@ -4,7 +4,11 @@ from flask import render_template
 
 from base.config.settings import (
     ALLOWED_ORGS,
+    AUDIENCE_GRACE_HOURS,
+    AUTO_ROTATE_AUDIENCE,
     DEFAULT_AUTH_STRATEGY,
+    DEFAULT_CONFIGURE_GITHUB,
+    GITHUB_ACCESS,
     DEFAULT_SCOPE,
     DEFAULT_TEAM_NAME,
     SKIP_ARCHIVED,
@@ -34,6 +38,17 @@ def settings_rows() -> list:
         ("defaultScope", DEFAULT_SCOPE, VALUES_SOURCE, ""),
         ("skipForks", str(SKIP_FORKS).lower(), VALUES_SOURCE, ""),
         ("skipArchived", str(SKIP_ARCHIVED).lower(), VALUES_SOURCE, ""),
+        ("defaultConfigureGithub", str(DEFAULT_CONFIGURE_GITHUB).lower(), "values.yaml (ciIntegrationDefaults)",
+         "New integrations write their audience to the repository as Actions variables."),
+        ("githubAccess", GITHUB_ACCESS, "values.yaml (ciIntegrationDefaults)",
+         {"app": "The reconciler uses the GitHub App's installation token.",
+          "token": "The reconciler uses a personal access token.",
+          "none": "No GitHub credential: configureGithub cannot write variables."}.get(GITHUB_ACCESS, "")),
+        ("autoRotateAudience", str(AUTO_ROTATE_AUDIENCE).lower(), "values.yaml (ciIntegrationController)",
+         "Any change of repositories, scope, issuer or claim rules mints a new audience." if AUTO_ROTATE_AUDIENCE
+         else "Off: a changed repository scope fails until the audience is rotated by hand."),
+        ("audienceGraceHours", AUDIENCE_GRACE_HOURS, "values.yaml (ciIntegrationController)",
+         "How long a replaced audience stays accepted before it is forgotten."),
         ("reconcileInterval", interval[0], SCHEDULE_SOURCE, interval[1]),
     ]
 

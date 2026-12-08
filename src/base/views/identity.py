@@ -66,7 +66,7 @@ def _render_detail(bindings: list, name: str, query: dict, common: dict) -> str:
     if binding is None:
         return render("identity_binding.html", binding=None, missing=name, tab=tab, tabs=DETAIL_TABS, active="bindings",
                       **common)
-    context = {}
+    context = {"conflicts": identity_service.repo_conflicts(binding) if tab == "properties" else []}
     if tab == "test":
         claims = identity_service.claims_from_query(binding, query)
         context = {"claims": claims, "ran": bool(query.get("run")),

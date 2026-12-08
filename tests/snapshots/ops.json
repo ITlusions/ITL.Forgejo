@@ -1,14 +1,14 @@
 {
- "tests/ops/test_activity.py::test_activity_all_and_filters#1": "sha256:10aeea1c2a4fe318fdef len:61944",
- "tests/ops/test_activity.py::test_activity_all_and_filters#2": "sha256:2e9c0ba6c529f0152c70 len:60909",
- "tests/ops/test_activity.py::test_activity_all_and_filters#3": "sha256:0fa179c62b0686a18978 len:60648",
- "tests/ops/test_activity.py::test_activity_all_and_filters#4": "sha256:d594340c9fcf63ae1139 len:60481",
- "tests/ops/test_activity.py::test_activity_all_and_filters#5": "sha256:0be69755fa3bade644ac len:59748",
- "tests/ops/test_activity.py::test_activity_empty#1": "sha256:14ebc973758e5bd9ebfc len:59563",
- "tests/ops/test_activity.py::test_activity_run_detail#1": "sha256:5cb732b62f226151bc05 len:58801",
- "tests/ops/test_activity.py::test_activity_run_detail#2": "sha256:305718335a56d984a9e8 len:58346",
- "tests/ops/test_activity.py::test_activity_run_missing#1": "sha256:1548ee9601d15cfb3b64 len:57517",
- "tests/ops/test_activity.py::test_clear_skips_running#1": "sha256:5d263136067f1d8280d1 len:62027",
+ "tests/ops/test_activity.py::test_activity_all_and_filters#1": "sha256:4f1bafa7180ab84c9f7a len:58056",
+ "tests/ops/test_activity.py::test_activity_all_and_filters#2": "sha256:ab8013ec43fc42aa7af6 len:57021",
+ "tests/ops/test_activity.py::test_activity_all_and_filters#3": "sha256:fd44d710596f4b509d8a len:56760",
+ "tests/ops/test_activity.py::test_activity_all_and_filters#4": "sha256:8a7a4343217d8cac4d06 len:56593",
+ "tests/ops/test_activity.py::test_activity_all_and_filters#5": "sha256:a3b2c2a65397d3fdcc41 len:55860",
+ "tests/ops/test_activity.py::test_activity_empty#1": "sha256:db3e0760a6d95c870eb1 len:55675",
+ "tests/ops/test_activity.py::test_activity_run_detail#1": "sha256:f535e7f254de49aa25ce len:54913",
+ "tests/ops/test_activity.py::test_activity_run_detail#2": "sha256:3471412ca4065deaafb9 len:54458",
+ "tests/ops/test_activity.py::test_activity_run_missing#1": "sha256:aa791363c3e704277917 len:53629",
+ "tests/ops/test_activity.py::test_clear_skips_running#1": "sha256:550c2f61089d19122c22 len:58139",
  "tests/ops/test_activity.py::test_clear_skips_running#2": [
   [
    "delete_runs",
@@ -25,14 +25,14 @@
    "ci-integration-reconciler-2, ci-integration-reconciler-1, ci-integration-reconciler-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
   ]
  ],
- "tests/ops/test_activity.py::test_delete_nothing_selected#1": "sha256:fd647258be4d15864fc3 len:62028",
+ "tests/ops/test_activity.py::test_delete_nothing_selected#1": "sha256:bd8dca081cc1fb420953 len:58140",
  "tests/ops/test_activity.py::test_delete_nothing_selected#2": [
   [
    "delete_runs",
    []
   ]
  ],
- "tests/ops/test_activity.py::test_delete_selected#1": "sha256:caad1799cee8b66685e8 len:62027",
+ "tests/ops/test_activity.py::test_delete_selected#1": "sha256:b90754db16085c882bb6 len:58139",
  "tests/ops/test_activity.py::test_delete_selected#2": [
   [
    "delete_runs",
@@ -48,7 +48,7 @@
    "ci-integration-reconciler-2, ci-integration-reconciler-1"
   ]
  ],
- "tests/ops/test_activity.py::test_delete_single_and_skipped#1": "sha256:725e6c8c254600256452 len:62095",
+ "tests/ops/test_activity.py::test_delete_single_and_skipped#1": "sha256:317022c024c6a38b6f40 len:58207",
  "tests/ops/test_activity.py::test_delete_single_and_skipped#2": [
   [
    "delete_runs",
@@ -57,7 +57,7 @@
    ]
   ]
  ],
- "tests/ops/test_activity.py::test_delete_single_and_skipped#3": "sha256:962bc0c075cb7146d2ba len:62093",
+ "tests/ops/test_activity.py::test_delete_single_and_skipped#3": "sha256:07c8a754d3eb6bb7bab0 len:58205",
  "tests/ops/test_activity.py::test_delete_single_and_skipped#4": [
   [
    "delete_runs",
@@ -73,12 +73,12 @@
    "a"
   ]
  ],
- "tests/ops/test_activity.py::test_not_a_manager_is_rejected_with_the_reference_page#1": "sha256:5095c0b786456fc1073a len:48921",
+ "tests/ops/test_activity.py::test_not_a_manager_is_rejected_with_the_reference_page#1": "sha256:6f7a07c1e2b93881f6d7 len:45033",
  "tests/ops/test_audit_config_feeds.py::test_audit_csv_matches_reference#1": "when,who,action,target\r\n2026-12-06T11:58:00+00:00,manager@example.test,Added manager,a@b.test\r\n2026-12-05T11:58:00+00:00,system,Removed <b>x</b>,\"target, with comma & \"\"quote\"\"\"\r\n,entry-without-timestamp,,\r\n",
- "tests/ops/test_audit_config_feeds.py::test_audit_empty_and_filled#1": "sha256:72355c94344e2bcede3a len:56599",
- "tests/ops/test_audit_config_feeds.py::test_audit_empty_and_filled#2": "sha256:28872f69a382ccdcad64 len:57129",
- "tests/ops/test_audit_config_feeds.py::test_audit_empty_and_filled#3": "sha256:e3d611d5de4b2cedd32f len:96018",
- "tests/ops/test_audit_config_feeds.py::test_configuration#1": "sha256:500b9b94c82876776855 len:58629",
+ "tests/ops/test_audit_config_feeds.py::test_audit_empty_and_filled#1": "sha256:e00bb4287e6ea35cc7bf len:52711",
+ "tests/ops/test_audit_config_feeds.py::test_audit_empty_and_filled#2": "sha256:bb0250db08c577665c27 len:53241",
+ "tests/ops/test_audit_config_feeds.py::test_audit_empty_and_filled#3": "sha256:646792700abf62e05e5a len:92130",
+ "tests/ops/test_audit_config_feeds.py::test_configuration#1": "sha256:3c769b10a244531e4d1f len:55856",
  "tests/ops/test_audit_config_feeds.py::test_feeds_require_identity#1": "No identity forwarded by the auth gateway - this endpoint must be reached through the SSO-gated Ingress (oauth2-proxy's forwardAuth), not directly.",
  "tests/ops/test_audit_config_feeds.py::test_json_feeds_match_reference#1": [
   {
@@ -525,13 +525,13 @@
    "value": "ITlusions/platform"
   }
  ],
- "tests/ops/test_managers.py::test_add_rejections#1": "sha256:52b28fb1ccb3c8f402fe len:63348",
+ "tests/ops/test_managers.py::test_add_rejections#1": "sha256:84db52c7b74ceb79338c len:59460",
  "tests/ops/test_managers.py::test_add_rejections#2": [],
- "tests/ops/test_managers.py::test_add_rejections#3": "sha256:fe2e8508472e5030fe04 len:63384",
+ "tests/ops/test_managers.py::test_add_rejections#3": "sha256:985e884a25814bf96139 len:59496",
  "tests/ops/test_managers.py::test_add_rejections#4": [],
- "tests/ops/test_managers.py::test_add_rejections#5": "sha256:26f1648c40156af864d9 len:63379",
+ "tests/ops/test_managers.py::test_add_rejections#5": "sha256:868387bc3a1ce9d20f0d len:59491",
  "tests/ops/test_managers.py::test_add_rejections#6": [],
- "tests/ops/test_managers.py::test_add_team#1": "sha256:7f8a2f799d35a9bb2844 len:63363",
+ "tests/ops/test_managers.py::test_add_team#1": "sha256:eacfff40d1589d9ece00 len:59475",
  "tests/ops/test_managers.py::test_add_team#2": [
   [
    "write_managers",
@@ -550,7 +550,7 @@
    "team:ITlusions/devs"
   ]
  ],
- "tests/ops/test_managers.py::test_add_team_prefix_typed_as_user_is_lowercased#1": "sha256:45d13d178feef14593cc len:63367",
+ "tests/ops/test_managers.py::test_add_team_prefix_typed_as_user_is_lowercased#1": "sha256:83cc7a6169a88f4463c8 len:59479",
  "tests/ops/test_managers.py::test_add_team_prefix_typed_as_user_is_lowercased#2": [
   [
    "write_managers",
@@ -569,7 +569,7 @@
    "team:itlusions/platform"
   ]
  ],
- "tests/ops/test_managers.py::test_add_user_lowercases#1": "sha256:ebe6a97a7f42ed154453 len:63367",
+ "tests/ops/test_managers.py::test_add_user_lowercases#1": "sha256:fe9c1c880ea97e6c8f8a len:59479",
  "tests/ops/test_managers.py::test_add_user_lowercases#2": [
   [
    "write_managers",
@@ -588,10 +588,10 @@
    "new.person@example.test"
   ]
  ],
- "tests/ops/test_managers.py::test_managers_page#1": "sha256:a1de6b0ac671ade36eb3 len:62049",
- "tests/ops/test_managers.py::test_managers_page#2": "sha256:02104df32e45b073d79f len:63243",
- "tests/ops/test_managers.py::test_managers_page#3": "sha256:4e270d7fc9d0a568bf4b len:62439",
- "tests/ops/test_managers.py::test_remove#1": "sha256:f1f101a3202987a8b9ed len:63364",
+ "tests/ops/test_managers.py::test_managers_page#1": "sha256:81bab50911ebb9d7762d len:58161",
+ "tests/ops/test_managers.py::test_managers_page#2": "sha256:eea01d0fa090c8037e77 len:59355",
+ "tests/ops/test_managers.py::test_managers_page#3": "sha256:8a571809191537499b22 len:58551",
+ "tests/ops/test_managers.py::test_remove#1": "sha256:64f3f4920de90173cb88 len:59476",
  "tests/ops/test_managers.py::test_remove#2": [
   [
    "write_managers",
@@ -608,7 +608,7 @@
    "OTHER@example.test"
   ]
  ],
- "tests/ops/test_managers.py::test_remove#3": "sha256:180a991728bcdd6ce3db len:63369",
+ "tests/ops/test_managers.py::test_remove#3": "sha256:51bc845e759402294728 len:59481",
  "tests/ops/test_managers.py::test_remove#4": [
   [
    "write_managers",
@@ -625,11 +625,11 @@
    "team:itlusions/PLATFORM"
   ]
  ],
- "tests/ops/test_managers.py::test_remove_rejections#1": "sha256:9604c9db38c9365c4810 len:63363",
+ "tests/ops/test_managers.py::test_remove_rejections#1": "sha256:df302b90091b0963bd99 len:59475",
  "tests/ops/test_managers.py::test_remove_rejections#2": [],
- "tests/ops/test_managers.py::test_remove_rejections#3": "sha256:652d20837abb8d7dcc03 len:62166",
+ "tests/ops/test_managers.py::test_remove_rejections#3": "sha256:0fe91f2fe761eaa5528b len:58278",
  "tests/ops/test_managers.py::test_remove_rejections#4": [],
- "tests/ops/test_managers.py::test_sync_owners#1": "sha256:0ef421876240baaebcf9 len:63353",
+ "tests/ops/test_managers.py::test_sync_owners#1": "sha256:d26ba9041b23e0eecb8d len:59465",
  "tests/ops/test_managers.py::test_sync_owners#2": [
   [
    "write_managers",
@@ -648,7 +648,7 @@
    "1 manager(s) added"
   ]
  ],
- "tests/ops/test_managers.py::test_sync_owners#3": "sha256:8b44579e4a2cd834e465 len:63465",
+ "tests/ops/test_managers.py::test_sync_owners#3": "sha256:d734fa553ed9b5d7e17c len:59577",
  "tests/ops/test_managers.py::test_sync_owners#4": [
   [
    "write_managers",
@@ -666,21 +666,21 @@
    "0 manager(s) added"
   ]
  ],
- "tests/ops/test_webhooks.py::test_redeliver_failure_renders_flash#1": "sha256:2783b6a25aae17afddd8 len:62250",
+ "tests/ops/test_webhooks.py::test_redeliver_failure_renders_flash#1": "sha256:7f28b98b748f11118f8c len:58362",
  "tests/ops/test_webhooks.py::test_redeliver_failure_renders_flash#2": [
   [
    "redeliver",
    "10"
   ]
  ],
- "tests/ops/test_webhooks.py::test_redeliver_failure_renders_flash#3": "sha256:1558b9073ba40053fec3 len:62241",
+ "tests/ops/test_webhooks.py::test_redeliver_failure_renders_flash#3": "sha256:a6791bc47296d3a0b9fd len:58353",
  "tests/ops/test_webhooks.py::test_redeliver_failure_renders_flash#4": [
   [
    "redeliver",
    ""
   ]
  ],
- "tests/ops/test_webhooks.py::test_redeliver_ok#1": "sha256:68678294ba8d543cd04a len:62311",
+ "tests/ops/test_webhooks.py::test_redeliver_ok#1": "sha256:e5ea10187b79722d30ac len:58423",
  "tests/ops/test_webhooks.py::test_redeliver_ok#2": [
   [
    "redeliver",
@@ -693,8 +693,8 @@
    "delivery 10"
   ]
  ],
- "tests/ops/test_webhooks.py::test_webhooks_all_result_kinds#1": "sha256:bf1899a693500d9a6c4b len:62345",
- "tests/ops/test_webhooks.py::test_webhooks_empty_and_unavailable#1": "sha256:8bff7911d0de68fca77d len:56792",
- "tests/ops/test_webhooks.py::test_webhooks_empty_and_unavailable#2": "sha256:c4bcc99e6fae3cdc6d14 len:56820",
- "tests/ops/test_webhooks.py::test_webhooks_empty_and_unavailable#3": "sha256:0d73854bb4b06c425830 len:57023"
+ "tests/ops/test_webhooks.py::test_webhooks_all_result_kinds#1": "sha256:c4d5856b4d7a4d529480 len:58457",
+ "tests/ops/test_webhooks.py::test_webhooks_empty_and_unavailable#1": "sha256:d0a39f63ad21bcc2fec0 len:52904",
+ "tests/ops/test_webhooks.py::test_webhooks_empty_and_unavailable#2": "sha256:62f8259bc7da02be34f6 len:52932",
+ "tests/ops/test_webhooks.py::test_webhooks_empty_and_unavailable#3": "sha256:6414b9356d89717e60db len:53135"
 }

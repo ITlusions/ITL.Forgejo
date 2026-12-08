@@ -176,7 +176,12 @@ def desired_fields(bindings: list) -> dict:
     authenticator takes one list of audiences and the contract one list of repositories; an org-wide binding would
     need a repository_owner rule, which the contract cannot carry, so it blocks instead of silently widening."""
     members = github_bindings(bindings)
-    audiences = sorted({a for b in members for a in (b["audience"], b["read_audience"]) if a})
+    # The audiences still accepted after a rotation (previous, until retireAfter) stay trusted too: a workflow that
+    # still holds the old variable keeps working until the grace period ends, exactly as in Forgejo.
+    audiences = sorted({a for b in members
+                        for a in (b["audience"], b["read_audience"],
+                                  *(p["value"] for p in b.get("audience_details", {}).get("previous", [])))
+                        if a})
     repositories = sorted({f"{b['repo_org']}/{r}" for b in members for r in b["repos"]})
     problems = []
     org_wide = sorted(b["name"] for b in members if b["org_wide"])
