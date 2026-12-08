@@ -25,6 +25,25 @@ APPLY = "/manage/identity/trust/apply"
 CANCEL = "/manage/identity/trust/cancel"
 
 
+# -- audiences after a rotation ------------------------------------------------------------------------------------
+
+
+def _member(audience, read, previous=()):
+    return {"issuer": ct.GITHUB_ISSUER, "deleting": False, "audience": audience, "read_audience": read,
+            "repo_org": "ITlusions", "repos": ["a"], "org_wide": False,
+            "audience_details": {"previous": [{"key": "write", "value": p, "retire_after": ""} for p in previous]}}
+
+
+def test_a_previous_audience_stays_trusted_until_it_retires():
+    fields = ct.desired_fields([_member("u:1:new", "u:1:read", previous=["u:1:old"])])
+    assert fields["audiences"] == ["u:1:new", "u:1:old", "u:1:read"]
+
+
+def test_a_binding_without_audience_details_still_works():
+    plain = {k: v for k, v in _member("u:1:a", "u:1:b").items() if k != "audience_details"}
+    assert ct.desired_fields([plain])["audiences"] == ["u:1:a", "u:1:b"]
+
+
 # -- gate matrix ---------------------------------------------------------------------------------------------------
 
 

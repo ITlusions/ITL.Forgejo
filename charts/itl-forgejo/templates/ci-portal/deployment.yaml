@@ -62,6 +62,12 @@ spec:
             # so the audience variable round trip happens without a manual step.
             - name: DEFAULT_CONFIGURE_GITHUB
               value: {{ if or .Values.ciIntegrationDefaults.githubTokenSecretName .Values.ciIntegrationDefaults.githubAppSecretName }}"true"{{ else }}"false"{{ end }}
+            - name: AUTO_ROTATE_AUDIENCE
+              value: {{ .Values.ciIntegrationController.autoRotateAudience | toString | quote }}
+            - name: AUDIENCE_GRACE_HOURS
+              value: {{ .Values.ciIntegrationController.audienceGraceHours | toString | quote }}
+            - name: GITHUB_ACCESS
+              value: {{ if .Values.ciIntegrationDefaults.githubAppSecretName }}"app"{{ else if .Values.ciIntegrationDefaults.githubTokenSecretName }}"token"{{ else }}"none"{{ end }}
             - name: SKIP_FORKS
               value: {{ .Values.ciWebhookReceiver.skipForks | quote }}
             - name: SKIP_ARCHIVED

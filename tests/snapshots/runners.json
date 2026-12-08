@@ -1,8 +1,8 @@
 {
- "tests/runners/test_runners.py::test_fleet_page_lists_runners_and_badge#1": "sha256:b40a5f63f94ec82b6655 len:63995",
- "tests/runners/test_runners.py::test_tabs_render[groups]#1": "sha256:e9f9e4d582a1cf2f0d18 len:59260",
- "tests/runners/test_runners.py::test_tabs_render[pools]#1": "sha256:692331da751bef87589f len:60375",
- "tests/runners/test_runners.py::test_tabs_render[queue]#1": "sha256:679d4eab1548fe6dcc55 len:58918",
- "tests/runners/test_runners.py::test_tabs_render[registration]#1": "sha256:e394d02815488e947151 len:59612",
- "tests/runners/test_runners.py::test_wizard_steps_validate_and_review#1": "sha256:7d85a76cd4cd07e1abfe len:62533"
+ "tests/runners/test_runners.py::test_fleet_page_lists_runners_and_badge#1": "sha256:d0f21655982c4981a179 len:60107",
+ "tests/runners/test_runners.py::test_tabs_render[groups]#1": "sha256:e3f0ee7ffc9934373c6f len:55372",
+ "tests/runners/test_runners.py::test_tabs_render[pools]#1": "sha256:eeeee545ed9721e5ed98 len:56487",
+ "tests/runners/test_runners.py::test_tabs_render[queue]#1": "sha256:18ee5b59746105ed3f2c len:55030",
+ "tests/runners/test_runners.py::test_tabs_render[registration]#1": "sha256:d499db59a21756cf1cae len:55724",
+ "tests/runners/test_runners.py::test_wizard_steps_validate_and_review#1": "sha256:3fb3be015b8f9aa4e5f6 len:58645"
 }

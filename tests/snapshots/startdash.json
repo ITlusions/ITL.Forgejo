@@ -1,14 +1,14 @@
 {
- "tests/startdash/test_dashboard.py::test_dashboard_page_digests#1": "sha256:6e95fab5879a08f62a0a len:61408",
- "tests/startdash/test_dashboard.py::test_dashboard_page_digests#2": "sha256:ea59180cccf1101ef059 len:59787",
- "tests/startdash/test_overview.py::test_overview_page_digests#1": "sha256:e72783b8f2a17885e582 len:64804",
- "tests/startdash/test_overview.py::test_overview_page_digests#2": "sha256:ae4ac55f5477abb2a416 len:64587",
- "tests/startdash/test_overview.py::test_overview_page_digests#3": "sha256:fe1d29a37bfe0ed4a00d len:63478",
- "tests/startdash/test_overview.py::test_overview_page_digests#4": "sha256:dca596f404f577c93815 len:64050",
- "tests/startdash/test_start_pages.py::test_landing_digests#1": "sha256:cb6aba0402d200852d2b len:51514",
- "tests/startdash/test_start_pages.py::test_landing_digests#2": "sha256:c6eeb9b13eb79071bbc8 len:51820",
- "tests/startdash/test_start_pages.py::test_setup_digests#1": "sha256:25d14e6352f37f62fe2a len:63055",
- "tests/startdash/test_start_pages.py::test_setup_digests#2": "sha256:e90bea3930f71caca78a len:69085",
- "tests/startdash/test_start_pages.py::test_sign_in_digests#1": "sha256:43741236c202a493de3f len:49149",
- "tests/startdash/test_start_pages.py::test_sign_in_digests#2": "sha256:721250301f53a5b10917 len:49036"
+ "tests/startdash/test_dashboard.py::test_dashboard_page_digests#1": "sha256:e47a70a285d6c9878f8b len:57520",
+ "tests/startdash/test_dashboard.py::test_dashboard_page_digests#2": "sha256:b4a0f2655a3bae66c2fc len:55899",
+ "tests/startdash/test_overview.py::test_overview_page_digests#1": "sha256:83d6b8590b2eb73d8870 len:60916",
+ "tests/startdash/test_overview.py::test_overview_page_digests#2": "sha256:5572e8fe138f5ba12465 len:60699",
+ "tests/startdash/test_overview.py::test_overview_page_digests#3": "sha256:82952b48d72d7f3e4d56 len:59590",
+ "tests/startdash/test_overview.py::test_overview_page_digests#4": "sha256:e72585af33bfcb2ffd70 len:60162",
+ "tests/startdash/test_start_pages.py::test_landing_digests#1": "sha256:69b18a0a1dd3510b88ca len:47626",
+ "tests/startdash/test_start_pages.py::test_landing_digests#2": "sha256:897662fdd79ac7c0f70f len:47932",
+ "tests/startdash/test_start_pages.py::test_setup_digests#1": "sha256:286fa2d36de6db5f3754 len:59167",
+ "tests/startdash/test_start_pages.py::test_setup_digests#2": "sha256:38cd0531f73ecb315cac len:65197",
+ "tests/startdash/test_start_pages.py::test_sign_in_digests#1": "sha256:e00ae1a253676fd78b38 len:45261",
+ "tests/startdash/test_start_pages.py::test_sign_in_digests#2": "sha256:ad31ed9c2ea24960c64d len:45148"
 }

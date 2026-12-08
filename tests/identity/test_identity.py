@@ -288,6 +288,69 @@ def test_detail_tabs(client):
     snap.check(page, html=True)
 
 
+def with_audiences(world, name, *, github=True, repos=None, delivery=None):
+    """Give one fixture CR the status the reconciler writes: recorded audiences, a previous one, the delivery."""
+    item = next(c for c in world.crs if c["metadata"]["name"] == name)
+    item["spec"]["configureGithub"] = github
+    if repos:
+        item["spec"].pop("repoName", None)
+        item["spec"]["repoNames"] = repos
+    item["status"]["audiences"] = {
+        "write": {"value": "u:1:abc", "since": "2026-12-06T01:00:00Z", "source": "repo scope changed",
+                  "inputs": {"scope": "write:package", "claimRules": "--claim-in repository=ITlusions/a,ITlusions/b"}},
+        "read": {"value": "u:1:def", "since": "2026-12-06T01:00:00Z", "source": "created"},
+        "previous": {"write": {"value": "u:1:old", "retireAfter": "2026-12-13T01:00:00Z"}}}
+    if delivery:
+        item["status"]["delivery"] = delivery
+
+
+def test_the_audience_card_shows_what_was_recorded(client, world):
+    with_audiences(world, "cli-ci", delivery={"checkedAt": "2026-12-06T03:30:00Z", "repos": [
+        {"repo": "ITlusions/ITL.CLI", "state": "updated", "changed": ["FORGEJO_OIDC_AUDIENCE"]}]})
+    _, page = get(client, "/manage/identity?binding=cli-ci")
+    assert "u:1:old" in page and "still accepted until" in page          # the previous audience and its end date
+    assert "repo scope changed" in page and "--claim-in repository=ITlusions/a,ITlusions/b" in page
+    assert "GitHub Actions variables" in page and "FORGEJO_OIDC_AUDIENCE" in page and "Updated" in page
+
+
+def test_the_card_says_when_the_variables_were_not_checked_yet(client, world):
+    with_audiences(world, "cli-ci")
+    _, page = get(client, "/manage/identity?binding=cli-ci")
+    assert "Not checked yet" in page
+
+
+def test_without_configure_github_the_card_says_to_copy_by_hand(client, world):
+    with_audiences(world, "cli-ci", github=False)
+    _, page = get(client, "/manage/identity?binding=cli-ci")
+    assert "copied into the repository by hand" in page and "GitHub Actions variables" not in page
+
+
+def test_a_cr_without_recorded_audiences_has_no_card(client):
+    _, page = get(client, "/manage/identity?binding=cli-ci")
+    assert "still accepted until" not in page and "Audiences</h2>" not in page
+
+
+def test_two_integrations_on_one_repo_with_configure_github_are_flagged(client, world):
+    with_audiences(world, "cli-ci", repos=["ITL.CLI", "shared"])
+    with_audiences(world, "multi-ci", repos=["shared", "x"])
+    _, page = get(client, "/manage/identity?binding=cli-ci")
+    assert "Shared repository" in page and "multi-ci" in page and "ITlusions/shared" in page
+    assert svc.repo_conflicts(by_name("cli-ci")) == [{"name": "multi-ci", "repos": ["itlusions/shared"]}]
+
+
+def test_no_conflict_when_one_side_does_not_write_variables(client, world):
+    with_audiences(world, "cli-ci", repos=["shared"])
+    with_audiences(world, "multi-ci", github=False, repos=["shared"])
+    _, page = get(client, "/manage/identity?binding=cli-ci")
+    assert "Shared repository" not in page
+
+
+def test_the_binding_exposes_previous_audiences_for_cluster_trust(world):
+    with_audiences(world, "cli-ci")
+    assert by_name("cli-ci")["audience_details"]["previous"] == [
+        {"key": "write", "value": "u:1:old", "retire_after": "2026-12-13T01:00:00Z"}]
+
+
 def test_test_tab_runs_the_evaluation(client):
     _, form = get(client, "/manage/identity?binding=cli-ci&tab=test")
     assert "NOT checked anywhere" in form and "Result" not in form.split("Workflow snippet")[0].split("Sample token")[1]

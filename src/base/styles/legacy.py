@@ -7,7 +7,6 @@ from .registry import register_base
 
 CSS = """
     .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-    .eyebrow { font-size: .78rem; color: var(--muted); margin-bottom: 2px; }
     .back { font-size: .82rem; }
 
     /* Dashboard widgets. Run-bar colours: green ok, red failed, yellow running, orange slow, blue stalled. */
@@ -42,18 +41,9 @@ CSS = """
     .ess > div { padding: 8px 0; border-bottom: 1px solid var(--line-soft); min-width: 0; }
     .ess dt { font-size: .69rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
     .ess dd { margin: 2px 0 0; color: var(--ink); overflow-wrap: anywhere; }
-    .band { border-bottom: 1px solid var(--line); margin: 0 calc(-1 * var(--gutter)) 16px; padding: 0 var(--gutter) 14px; }
 
     /* Re-provision picker */
     .picker { border: 1px solid var(--line); border-radius: var(--radius); max-width: 560px; background: var(--surface); }
-    .picker-head { padding: 10px 14px; border-bottom: 1px solid var(--line); font-weight: 600; color: var(--ink);
-      display: flex; justify-content: space-between; align-items: center; }
-    .picker-body { max-height: 420px; overflow-y: auto; padding: 6px 0; }
-    .picker-group { font-size: .69rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
-      margin: 8px 14px 4px; padding-left: 8px; border-left: 3px solid var(--accent); }
-    .picker-row { display: flex; align-items: center; gap: 9px; padding: 5px 14px 5px 24px; cursor: pointer; }
-    .picker-row:hover { background: #fffaf0; }
-    .picker-row input { accent-color: var(--ink); }
     .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 12px; background: var(--surface); }
     .segmented label { padding: 6px 12px; font-size: .82rem; cursor: pointer; }
     .segmented input { position: absolute; opacity: 0; width: 0; height: 0; }
@@ -62,46 +52,12 @@ CSS = """
     .preview-list { max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
     .preview-list div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); font-size: .84rem; }
 
-    /* Integration detail: header + horizontal tabs (tab row itself lives in components) */
-    .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap;
-      border-bottom: 1px solid var(--line); margin: 0 calc(-1 * var(--gutter)); padding: 6px var(--gutter) 0; background: var(--surface); }
-    .detail-head h1 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 1.45rem; margin-top: 4px; }
-    .detail-sub { font-size: .8rem; color: var(--muted); margin: 2px 0 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-    /* Integration detail (legacy list / detail-menu / content) */
+    /* Integration detail */
     .detail { display: flex; flex: 1; min-width: 0; }
-    .d-list { width: 188px; flex-shrink: 0; border-right: 1px solid var(--line); background: var(--surface);
-      position: sticky; top: var(--topbar-h); height: calc(100vh - var(--topbar-h)); overflow-y: auto; }
-    .d-list-head { padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
-    .d-list-head h3 { font-size: .88rem; margin-top: 4px; }
-    .d-item { display: flex; align-items: center; gap: 8px; padding: 7px 14px; color: var(--text); font-size: .84rem; border-bottom: 1px solid var(--line-soft); }
-    .d-item:hover { background: var(--hover); text-decoration: none; }
-    .d-item.active { background: var(--active-bg); color: var(--active-text); font-weight: 600; }
-    .d-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .d-menu { width: 150px; flex-shrink: 0; border-right: 1px solid var(--line); background: var(--surface);
-      position: sticky; top: var(--topbar-h); height: calc(100vh - var(--topbar-h)); }
-    .d-menu-head { padding: 12px 12px 8px; border-bottom: 1px solid var(--line); }
-    .d-menu-head b { display: block; color: var(--ink); font-size: .86rem; overflow-wrap: anywhere; }
-    .d-tab { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: .84rem; color: var(--text); border-left: 3px solid transparent; }
-    .d-tab i { color: #777; }
-    .d-tab:hover { background: var(--hover); text-decoration: none; }
-    .d-tab.active { background: var(--active-bg); color: var(--active-text); border-left-color: var(--active-bar); font-weight: 600; }
-    .d-tab.active i { color: var(--active-text); }
-    .d-content { flex: 1; min-width: 0; }
-    .d-title { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-    .crumb { font-size: .78rem; color: var(--muted); }
-    .d-title h1 { display: flex; align-items: center; gap: 10px; font-size: 1.35rem; flex-wrap: wrap; }
-    .d-body { padding: 16px 20px 40px; }
-    .d-body h2 { margin-bottom: 8px; }
-    .d-section { margin-top: 20px; }
     .checks .check-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
     .checks .check-row i { font-size: 1rem; }
     .checks .check-row .c-label { flex: 1; color: var(--ink); }
     .checks .check-row .c-value { color: var(--muted); font-size: .82rem; text-align: right; overflow-wrap: anywhere; }
-    .codebox { position: relative; background: #f6f6f6; border: 1px solid var(--line); border-radius: var(--radius); }
-    .codebox textarea { width: 100%; border: 0; background: transparent; font-family: var(--mono); font-size: .76rem; padding: 12px 14px; resize: vertical; color: #333; }
-    .codebox .btn { position: absolute; top: 8px; right: 8px; }
-
     /* Setup / public shell */
     .setup-main { max-width: 600px; margin: 0 auto; padding: calc(var(--topbar-h) + 32px) 16px 48px; }
     .setup-main h1 { margin: 6px 0 14px; }
@@ -158,11 +114,8 @@ CSS = """
     @media (max-width: 1000px) {
       .grid-2, .hero-grid, .steps { grid-template-columns: minmax(0, 1fr); }
       .ess { --cols: 2 !important; }
-      .d-list { width: 150px; }
-      .d-menu { width: 128px; }
     }
     @media (max-width: 720px) {
-      .d-list { display: none; }
       .ess { --cols: 1 !important; }
       .hero h1 { font-size: 2.1rem; }
       .hero-grid { padding: 32px 0 40px; gap: 28px; }
