@@ -73,6 +73,20 @@ spec:
             spec:
               type: object
               required: ["clientId", "forgejoUsername", "org", "repoProvider", "repoOrg"]
+              # external-oidc rules. Every rule is a no-op for the other strategies, so existing
+              # integrations validate exactly as before. repoOrg has no schema pattern (it may
+              # hold slashes for nested GitLab groups), so the stricter shape is enforced here.
+              x-kubernetes-validations:
+                - rule: "!(has(self.authStrategy) && self.authStrategy == 'external-oidc') || self.repoProvider == 'gitlab'"
+                  message: "authStrategy external-oidc requires repoProvider gitlab"
+                - rule: "has(self.oidc) == (has(self.authStrategy) && self.authStrategy == 'external-oidc')"
+                  message: "spec.oidc is required for, and only allowed with, authStrategy external-oidc"
+                - rule: "!(has(self.authStrategy) && self.authStrategy == 'external-oidc') || (has(self.repoName) && !has(self.repoNames))"
+                  message: "external-oidc covers exactly one project: set repoName, not repoNames"
+                - rule: "!(has(self.authStrategy) && self.authStrategy == 'external-oidc') || (self.repoOrg.matches('^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') && has(self.repoName) && self.repoName.matches('^[A-Za-z0-9._-]+$'))"
+                  message: "external-oidc: repoOrg is a group path (slashes allowed), repoName a project name, both [A-Za-z0-9._-]"
+                - rule: "!(has(self.authStrategy) && self.authStrategy == 'external-oidc') || ((!has(self.configureGithub) || !self.configureGithub) && (!has(self.configureForgejo) || !self.configureForgejo))"
+                  message: "configureGithub and configureForgejo must be absent or false for external-oidc"
               properties:
                 clientId:
                   type: string
@@ -163,9 +177,12 @@ spec:
                     the target is this same instance rather than an external one.
                 authStrategy:
                   type: string
-                  enum: ["client-secret", "signed-jwt", "github-oidc", "forgejo-oidc"]
+                  enum: ["client-secret", "signed-jwt", "github-oidc", "forgejo-oidc", "external-oidc"]
                   default: "client-secret"
                   description: >-
+                    "external-oidc" (repoProvider: gitlab only, needs spec.oidc, one project,
+                    issuer must be on ciIntegrationController.externalOidc.allowedIssuers) -
+                    see docs/1-ci-integrations/1.11-external-oidc.md. The others:
                     "client-secret" (default, unchanged behavior), "signed-jwt" (RFC 7523 - CI
                     signs its own token request with a private key that never leaves it, no
                     stored secret), "github-oidc" (repoProvider: github only - Forgejo trusts
@@ -202,6 +219,50 @@ spec:
                     certSecretKey:
                       type: string
                       default: "tls.crt"
+                oidc:
+                  type: object
+                  description: >-
+                    authStrategy external-oidc only (CEL-enforced below). Names the external
+                    issuer and tunes the platform preset's claim rules. The claim names
+                    themselves live in the reconciler's preset table, not here.
+                  required: ["issuer"]
+                  properties:
+                    issuer:
+                      type: string
+                      maxLength: 256
+                      pattern: '^https://[^/?#@\s]+(/[^?#@\s]*)?$'
+                      description: >-
+                        Issuer URL (https only, no query, fragment or userinfo). Must be on the
+                        operator's allow-list, otherwise the reconciler sets phase Failed with
+                        "issuer not on the allow-list".
+                    preset:
+                      type: string
+                      enum: ["gitlab"]
+                      default: gitlab
+                    requireProtectedRef:
+                      type: boolean
+                      default: true
+                      description: Adds the preset's protected-ref claim rule (GitLab ref_protected = "true").
+                    delivery:
+                      type: string
+                      enum: ["manual"]
+                      default: manual
+                      description: >-
+                        How the Forgejo-generated audience reaches the external party. "manual"
+                        (the only mode today): the reconciler only records it in status and the
+                        audience ConfigMap; a person hands it over (portal/CLI handover sheet)
+                        and calls no external API. Automated modes (for example setting CI
+                        variables through the platform's API) will be added as further values.
+                    refPatterns:
+                      type: array
+                      maxItems: 10
+                      description: >-
+                        Glob patterns (only * is a wildcard) for the ref claim (branch or tag
+                        name). Empty means any ref the other rules allow.
+                      items:
+                        type: string
+                        maxLength: 128
+                        pattern: '^[A-Za-z0-9._/*-]+$'
                 skipReadAccess:
                   type: boolean
                   default: false

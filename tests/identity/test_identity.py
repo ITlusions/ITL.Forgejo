@@ -365,3 +365,213 @@ def test_revoke_refuses_non_binding_and_anonymous(client, world):
     response = client.post("/manage/identity/revoke", data=b"name=cli-ci&confirm=cli-ci",
                            content_type="application/x-www-form-urlencoded")
     assert response.status_code == 403 and not world.replaced
+
+
+# -- external-oidc (GitLab preset) ----------------------------------------------------------------------------------
+
+GITLAB = "https://gitlab.example.test"
+
+
+def ext_cr(name="pay-ci", *, project=("acme", "payments-lib"), oidc=None, **kw):
+    item = cr(name, strategy="external-oidc", **kw)
+    item["spec"].update(repoProvider="gitlab", repoOrg=project[0], repoName=project[1], org="ITlusions",
+                        oidc={"issuer": GITLAB, "preset": "gitlab", **(oidc or {})})
+    return item
+
+
+@pytest.fixture
+def ext(monkeypatch, world):
+    monkeypatch.setattr(svc, "EXTERNAL_OIDC_ALLOWED_ISSUERS", (GITLAB + "/",))
+    world.crs.append(ext_cr())
+    return world
+
+
+def test_external_rules_follow_the_preset_table(ext):
+    b = by_name("pay-ci")
+    assert [(r["flag"], r["claim"], r["values"]) for r in b["rules"]] == [
+        ("--claim-eq", "project_path", ["acme/payments-lib"]), ("--claim-eq", "ref_protected", ["true"])]
+    assert b["subject"] == "project_path = acme/payments-lib; ref_protected = true"
+    assert b["external"] and not b["wildcard"] and not b["org_wide"] and b["issuer"] == GITLAB
+    assert b["delivery"] == "manual" and "audience still has to be handed" in b["delivery_sentence"]
+    assert b["targets"][0]["org"] == "ITlusions"  # repoOrg is the GitLab group, never a Forgejo org
+
+
+def test_external_ref_patterns_and_protected_opt_out():
+    one = svc.external_rules("gitlab", "a/b", True, ["main"])
+    assert one[-1] == {"flag": "--claim-glob", "kind": "glob", "claim": "ref", "values": ["main"]}
+    two = svc.external_rules("gitlab", "a/b", False, ["main", "release/*"])
+    assert [r["claim"] for r in two] == ["project_path", "ref"] and two[-1]["flag"] == "--claim-glob-in"
+
+
+def test_external_nested_group_project():
+    assert svc.claim_rules("external-oidc", "acme/team", "lib", [], svc.external_config(
+        {"oidc": {"issuer": GITLAB}}))[0]["values"] == ["acme/team/lib"]
+
+
+def test_external_evaluate_each_rule_can_reject(ext):
+    b = by_name("pay-ci")
+    good = svc.sample_claims(b)
+    assert svc.evaluate(b, good)["accepted"]
+    for key, bad in (("iss", "https://evil.example"), ("aud", "other"), ("project_path", "acme/other"),
+                     ("ref_protected", "false")):
+        result = svc.evaluate(b, {**good, key: bad})
+        assert not result["accepted"] and key in result["verdict"], key
+    states = {c["claim"]: c["state"] for c in svc.evaluate(b, good)["checks"]}
+    assert states["pipeline_source"] == states["user_login"] == "not-enforced" and states["ref"] == "not-enforced"
+    # a not-enforced claim never changes the verdict
+    assert svc.evaluate(b, {**good, "pipeline_source": "merge_request_event", "user_login": ""})["accepted"]
+
+
+def test_external_ref_patterns_are_enforced_and_protected_off_is_reported(monkeypatch, ext):
+    ext.crs.append(ext_cr("rel-ci", oidc={"refPatterns": ["main", "release/*"], "requireProtectedRef": False}))
+    b = by_name("rel-ci")
+    good = {**svc.sample_claims(b), "ref_protected": "false"}
+    assert svc.evaluate(b, {**good, "ref": "release/1.2"})["accepted"]
+    assert not svc.evaluate(b, {**good, "ref": "feature/x"})["accepted"]
+    states = {c["claim"]: c["state"] for c in svc.evaluate(b, good)["checks"]}
+    assert states["ref_protected"] == "not-enforced"
+
+
+def test_external_incomplete_spec_accepts_nothing(ext):
+    ext.crs.append(ext_cr("bad-ci", oidc={"delivery": "magic"}))
+    b = by_name("bad-ci")
+    assert b["config_error"] and not svc.evaluate(b, svc.sample_claims(b))["accepted"]
+
+
+def test_allow_list_normalises_one_trailing_slash(ext):
+    assert svc.issuer_allowed(GITLAB) and svc.issuer_allowed(GITLAB + "/") and not svc.issuer_allowed(GITLAB + "//")
+    assert not svc.issuer_allowed("https://other.example") and not svc.issuer_allowed("")
+
+
+def test_handover_sheet_has_the_facts_and_no_secret(ext, monkeypatch):
+    monkeypatch.setattr(svc, "HOMEPAGE_URL", "https://forgejo.example.test")
+    sheet = svc.handover(by_name("pay-ci"))
+    assert sheet["registry"] == "forgejo.example.test" and sheet["audience"] == "u:1:abc" and sheet["issuer"] == GITLAB
+    assert "project_path must be exactly acme/payments-lib" in sheet["claims"][0]
+    assert "ref_protected must be true" in sheet["claims"][1] and "any ref" in sheet["claims"][2]
+    snippet = sheet["snippet"]
+    assert "aud: u:1:abc" in snippet and "FORGEJO_ID_TOKEN" in snippet and "NOT yet tested against a GitLab runner" in snippet
+    assert "login.py" in snippet and 'registry = "forgejo.example.test"' in snippet
+    assert "password" not in snippet.lower() and "secret" not in snippet.lower()
+    compile(snippet.split("<<'PY'\n")[1].split("\n      PY")[0].replace("\n      ", "\n").strip(), "exchange", "exec")
+    assert "handed to the external party" in sheet["delivery_sentence"]
+
+
+def test_external_detail_and_test_tab(client, ext):
+    _, props = get(client, "/manage/identity?binding=pay-ci")
+    assert "project_path = acme/payments-lib" in props and "Delivery" in props and "Issuer not on the allow-list" not in props
+    assert "Self-hosted only" not in props
+    _, tab = get(client, "/manage/identity?binding=pay-ci&tab=test")
+    assert "Handover sheet" in tab and "id_tokens" in tab and "u:1:abc" in tab and "Ready means the identity exists" in tab
+    _, run = get(client, "/manage/identity?binding=pay-ci&tab=test&run=1&iss=" + GITLAB + "&aud=u:1:abc"
+                         "&project_path=acme/payments-lib&ref_protected=true&ref=main")
+    assert "Accepted: Forgejo would issue a write:package token" in run
+    _, bad = get(client, "/manage/identity?binding=pay-ci&tab=test&run=1&iss=" + GITLAB + "&aud=u:1:abc"
+                         "&project_path=acme/payments-lib&ref_protected=false&ref=main")
+    assert "Rejected: ref_protected" in bad
+
+
+def test_external_issuer_off_list_is_flagged(client, ext, monkeypatch):
+    monkeypatch.setattr(svc, "EXTERNAL_OIDC_ALLOWED_ISSUERS", ("https://another.example",))
+    _, page = get(client, "/manage/identity?binding=pay-ci")
+    assert "Issuer not on the allow-list" in page
+
+
+def test_trust_preview_uses_project_path_for_gitlab(ext):
+    text = svc.authentication_configuration(svc.list_bindings()[0])
+    assert f'url: "{GITLAB}"' in text and "claims.project_path in ['acme/payments-lib']" in text
+
+
+def test_flyout_gates_external_on_the_allow_list(client, world, monkeypatch):
+    _, off = get(client, "/manage/identity")
+    assert 'value="external-oidc" disabled' in off and "allowedIssuers is empty" in off
+    monkeypatch.setattr(svc, "EXTERNAL_OIDC_ALLOWED_ISSUERS", (GITLAB,))
+    _, on = get(client, "/manage/identity")
+    assert 'value="external-oidc" disabled' not in on and "External CI (GitLab)" in on and f"<option>{GITLAB}</option>" in on
+    assert "round trip" not in on.lower()
+
+
+def ext_form(**kw):
+    values = {"strategy": "external-oidc", "org": "ITlusions", "issuer": GITLAB, "project": "acme/team/payments-lib"}
+    values.update(kw)
+    return "&".join(f"{k}={v}" for k, v in values.items()).encode()
+
+
+def test_add_external_creates_one_manifest(client, world, monkeypatch):
+    monkeypatch.setattr(svc, "EXTERNAL_OIDC_ALLOWED_ISSUERS", (GITLAB,))
+    _, page = post(client, "/manage/identity/add", ext_form(ref_patterns="main,release/*"))
+    assert "created binding" in page
+    name, body = world.applied[0]
+    spec = body["spec"]
+    assert name == "payments-lib-ci" and spec["authStrategy"] == "external-oidc" and spec["repoProvider"] == "gitlab"
+    assert spec["repoOrg"] == "acme/team" and spec["repoName"] == "payments-lib" and spec["org"] == "ITlusions"
+    assert spec["oidc"] == {"issuer": GITLAB, "preset": "gitlab", "delivery": "manual", "requireProtectedRef": True,
+                            "refPatterns": ["main", "release/*"]} and "repoNames" not in spec
+    _, _ = post(client, "/manage/identity/add", ext_form(name="open", allow_unprotected="1"))
+    assert world.applied[1][1]["spec"]["oidc"]["requireProtectedRef"] is False
+
+
+@pytest.mark.parametrize("override,message", [
+    ({"issuer": "https://other.example"}, "issuer not on the allow-list"), ({"issuer": "http://gitlab.example.test"}, "https URL"),
+    ({"issuer": "https://u:p@gitlab.example.test"}, "https URL"), ({"project": "solo"}, "GitLab path"),
+    ({"project": "a/../b"}, "GitLab path"), ({"ref_patterns": "a b/c$"}, "ref patterns"),
+    ({"ref_patterns": ",".join(f"r{i}" for i in range(11))}, "at most 10"), ({"org": "Evil"}, "allowedOrgs")])
+def test_add_external_rejects_bad_input(client, world, monkeypatch, override, message):
+    monkeypatch.setattr(svc, "EXTERNAL_OIDC_ALLOWED_ISSUERS", (GITLAB,))
+    _, page = post(client, "/manage/identity/add", ext_form(**override))
+    assert message in page and not world.applied
+
+
+def test_add_external_is_refused_when_the_allow_list_is_empty(client, world):
+    _, page = post(client, "/manage/identity/add", ext_form())
+    assert "issuer not on the allow-list" in page and not world.applied
+
+
+def test_external_revoke_uses_the_existing_flow(client, ext):
+    post(client, "/manage/identity/revoke", b"name=pay-ci&confirm=pay-ci")
+    name, body = ext.replaced[0]
+    assert name == "pay-ci" and body["metadata"]["annotations"][ciintegrations.DELETE_ANNOTATION] == "true"
+
+
+def test_account_edit_locks_external_and_hides_write_back_flags(client, ext, monkeypatch):
+    from base.views import accounts
+    monkeypatch.setattr(ciintegrations, "CR_NAMESPACE", "forgejo")
+    assert accounts._edit_context(ext.crs[-1]["spec"])["strategies"] == ["external-oidc"]
+    assert "external-oidc" not in accounts.EDITABLE_STRATEGIES
+    body = b"ns=forgejo&name=pay-ci&authStrategy=client-secret&scope=write:package&accessLevel=write"
+    _, page = post(client, "/manage/accounts/edit", body)
+    assert "cannot be switched" in page and not ext.replaced
+    _, edit = get(client, "/manage/accounts?ns=forgejo&name=pay-ci&tab=edit")
+    assert "do not apply to external-oidc" in edit and 'name="configureGithub"' not in edit
+    body = b"ns=forgejo&name=pay-ci&authStrategy=external-oidc&scope=write:package&accessLevel=write"
+    post(client, "/manage/accounts/edit", body)
+    spec = ext.replaced[0][1]["spec"]
+    assert "configureGithub" not in spec and "configureForgejo" not in spec and spec["oidc"]["issuer"] == GITLAB
+
+def test_external_team_name_matches_the_reconciler_rule():
+    names = [svc.external_team_name("write", g, "api") for g in ("acme", "other", "acme/team")]
+    assert len(set(names)) == 3 and all(len(n) <= 30 and n.startswith("ci-write-api-") for n in names)
+    assert svc.external_team_name("write", "a", "b-c") != svc.external_team_name("write", "a-b", "c")
+    long = svc.external_team_name("write", "acme/team", "A.Very_Long.Project-Name-That-Overflows")
+    assert len(long) <= 30 and long == long.lower() and not long.endswith("-")
+    import hashlib
+    assert svc.external_team_name("read", "acme", "api") == "ci-read-api-" + hashlib.sha256(b"acme/api").hexdigest()[:6]
+
+
+def test_external_target_and_matrix_are_per_project(ext):
+    b = by_name("pay-ci")
+    team = svc.external_team_name("write", "acme", "payments-lib")
+    assert b["targets"] == [{"org": "ITlusions", "team": team, "access": "write", "repo": "payments-lib", "note": ""}]
+    assert b["target"] == f"Forgejo \u00b7 ITlusions/{team}"
+    row = {r["repo"]: r for r in svc.access_matrix(svc.list_bindings()[0])["rows"]}["ITlusions/payments-lib"]
+    assert not row["wildcard"] and row["cells"][f"ITlusions/{team}"] == [{"access": "write", "binding": "pay-ci"}]
+    assert team in svc.handover(b)["access"]
+
+
+def test_add_external_preview_shows_the_team_and_creates_nothing(client, world, monkeypatch):
+    monkeypatch.setattr(svc, "EXTERNAL_OIDC_ALLOWED_ISSUERS", (GITLAB,))
+    _, page = post(client, "/manage/identity/add", ext_form(project="acme/api", preview="1"))
+    team = svc.external_team_name("write", "acme", "api")
+    assert f"ITlusions/{team}" in page and "nothing created" in page and not world.applied
+    _, page = post(client, "/manage/identity/add", ext_form(project="acme/api"))
+    assert world.applied and team in world.audit[-1][2]

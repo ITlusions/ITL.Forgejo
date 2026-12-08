@@ -83,6 +83,14 @@ spec:
                   value: {{ .Values.ciIntegrationDefaults.adminSecretName | quote }}
                 - name: GITHUB_TOKEN_SECRET_NAME
                   value: {{ .Values.ciIntegrationDefaults.githubTokenSecretName | default "" | quote }}
+                {{- $allowedIssuers := ((.Values.ciIntegrationController.externalOidc | default dict).allowedIssuers | default list) }}
+                {{- range $allowedIssuers }}
+                {{- if or (not (hasPrefix "https://" .)) (contains "," .) }}
+                {{- fail (printf "ciIntegrationController.externalOidc.allowedIssuers entry %q must start with https:// and contain no comma" .) }}
+                {{- end }}
+                {{- end }}
+                - name: EXTERNAL_OIDC_ALLOWED_ISSUERS
+                  value: {{ join "," $allowedIssuers | quote }}
                 - name: EXEC_STRATEGY
                   value: {{ if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}"shim"{{ else }}"exec"{{ end }}
                 {{- if and .Values.execHardening.enabled (eq .Values.execHardening.strategy "shim") }}

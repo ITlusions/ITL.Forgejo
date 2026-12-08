@@ -111,6 +111,9 @@ spec:
               value: {{ .Values.ciIntegrationDefaults.keycloakUrl | quote }}
             - name: KEYCLOAK_REALM
               value: {{ .Values.ciIntegrationDefaults.realm | quote }}
+            # Same value as the reconciler gets: the only source of external-oidc issuers the shim accepts.
+            - name: EXTERNAL_OIDC_ALLOWED_ISSUERS
+              value: {{ join "," ((.Values.ciIntegrationController.externalOidc | default dict).allowedIssuers | default list) | quote }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

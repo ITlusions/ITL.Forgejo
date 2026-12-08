@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
@@ -61,6 +61,10 @@ READ_AUDIENCE_VARIABLE = "FORGEJO_OIDC_READ_AUDIENCE"
 EXEC_STRATEGY = os.environ.get("EXEC_STRATEGY", "exec")
 EXEC_SHIM_URL = os.environ.get("EXEC_SHIM_URL", "")
 EXEC_SHIM_TOKEN = read_secret_file("/var/run/secrets/exec-shim/token", default="")
+# external-oidc only: comma separated issuer URLs a CIIntegration may trust. Empty (the default)
+# means the strategy is unusable, so a CR cannot point Forgejo's trust at an arbitrary issuer.
+# Not a secret, hence a plain env var (set from ciIntegrationController.externalOidc.allowedIssuers).
+EXTERNAL_OIDC_ALLOWED_ISSUERS = os.environ.get("EXTERNAL_OIDC_ALLOWED_ISSUERS", "")
 
 FORGEJO_BASE = f"http://{FORGEJO_RELEASE_NAME}-http.{FORGEJO_NAMESPACE}.svc.cluster.local:3000"
 MAPPER_NAME = "forgejo-audience"
@@ -351,7 +355,19 @@ def _slugify(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
-def ensure_repo_team_membership(org, repo, access_level, username):
+def external_team_name(access_level, group_path, project):
+    """Team name for external-oidc, unique per FULL project path (the plain name only has the
+    project, so acme/api and other/api would share one team). Rule:
+    ci-<level>-<slug(project) cut to fit>-<first 6 hex of sha256("<group_path>/<project>")>,
+    at most 30 chars (Forgejo's team-name limit), charset [a-z0-9-]. Deterministic."""
+    import hashlib
+    digest = hashlib.sha256(f"{group_path}/{project}".encode()).hexdigest()[:6]
+    prefix = f"ci-{access_level}-"
+    room = 30 - len(prefix) - len(digest) - 1
+    return f"{prefix}{_slugify(project)[:room].strip('-')}-{digest}"
+
+
+def ensure_repo_team_membership(org, repo, access_level, username, team_name=None):
     """Real per-repo access, replacing the old org-wide ci-publishers team for any integration
     scoped to specific repos (spec.repoName/repoNames set): a dedicated team per (repo,
     access_level) pair, includes_all_repositories: False, with just that one repo explicitly
@@ -359,7 +375,7 @@ def ensure_repo_team_membership(org, repo, access_level, username):
     the old shared org-wide team every identity used to join regardless of its own repoName.
     Multiple identities can share this same team (and therefore the same access level on the
     same repo) without conflict - find-or-create, same as ensure_team_membership."""
-    team = f"ci-{access_level}-{_slugify(repo)}"
+    team = team_name or f"ci-{access_level}-{_slugify(repo)}"
     team_id = _find_or_create_team(org, team, {
         "name": team, "permission": access_level, "includes_all_repositories": False,
         "units_map": {"repo.packages": access_level},
@@ -399,7 +415,8 @@ def ensure_repo_access(spec, username):
     repos = spec.repo_names or ([spec.repo_name] if spec.repo_name else None)
     if not repos:
         return [ensure_team_membership(spec.org, spec.team, username)]
-    return [ensure_repo_team_membership(spec.repo_org, r, spec.access_level, username) for r in repos]
+    extra = {"team_name": spec.access_team_name} if spec.access_team_name else {}
+    return [ensure_repo_team_membership(spec.repo_org, r, spec.access_level, username, **extra) for r in repos]
 
 
 def ensure_authorized_integration(client_id, username, scope):
@@ -437,14 +454,19 @@ def ensure_authorized_integration(client_id, username, scope):
     return audience, f"created Authorized Integration, audience={audience}"
 
 
-def _claim_rules_signature(claim_rules) -> str:
+def _claim_rules_signature(claim_rules, issuer=None) -> str:
     """Canonical, order-independent string for the ConfigMap drift check below - same shape
     regardless of issuer (github-oidc/forgejo-oidc share this exact process and requirements,
-    not just similar ones), so one signature format covers both."""
-    return json.dumps(sorted(claim_rules), sort_keys=True)
+    not just similar ones), so one signature format covers both. issuer is only passed for
+    external-oidc, whose issuer is per CR (the other strategies have a fixed one) - leaving it
+    out keeps every existing stored signature valid."""
+    rules = sorted(claim_rules)
+    if issuer is not None:
+        rules = [("--issuer", issuer), *rules]
+    return json.dumps(rules, sort_keys=True)
 
 
-def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim_rules):
+def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim_rules, bind_issuer=False):
     # github-oidc/forgejo-oidc: no Keycloak client at all - Forgejo validates the external
     # issuer's own JWT directly (live.well-known/openid-configuration + jwks_uri discovery per
     # issuer, confirmed live against this instance's docs/source this session - see
@@ -453,7 +475,7 @@ def ensure_oidc_authorized_integration(client_id, username, scope, issuer, claim
     # github-oidc or [("--claim-glob", "sub=repo:org/repo:*")] for forgejo-oidc - the caller
     # picks the right claim shape for the issuer, this function is issuer-agnostic.
     cm_name = f"ciintegration-{client_id}-oidc-audience"
-    signature = _claim_rules_signature(claim_rules)
+    signature = _claim_rules_signature(claim_rules, issuer if bind_issuer else None)
     if _exists("configmap", cm_name, KEYCLOAK_NAMESPACE):
         data = kubectl("get", "configmap", cm_name, "-n", KEYCLOAK_NAMESPACE, "-o", "json")
         stored = json.loads(data).get("data", {})
@@ -812,6 +834,14 @@ class IntegrationSpec:
     configure_forgejo: bool
     signed_jwt_cert_secret_name: Optional[str]
     signed_jwt_cert_secret_key: str
+    # external-oidc only (spec.oidc); defaults keep every other strategy's construction unchanged.
+    oidc_issuer: Optional[str] = None
+    oidc_preset: str = "gitlab"
+    oidc_require_protected_ref: bool = True
+    oidc_ref_patterns: Optional[List[str]] = None
+    oidc_delivery: str = "manual"
+    # Set only by ExternalOidcStrategy._access_spec; None keeps the github/forgejo team names.
+    access_team_name: Optional[str] = None
 
     @property
     def repo_scope_label(self) -> str:
@@ -1023,6 +1053,14 @@ class _OidcStrategy(CIAuthStrategy):
 
     # Only github-oidc can hand the audience back: it writes GitHub Actions variables.
     writes_audience_variables = False
+    # True when the issuer is per CR rather than fixed per strategy (external-oidc), so a changed
+    # issuer must trip the same "audience would change" protection as a changed claim rule.
+    bind_issuer = False
+
+    def _access_spec(self, spec: IntegrationSpec) -> IntegrationSpec:
+        """The spec ensure_repo_access sees. github-oidc/forgejo-oidc use repoOrg as the Forgejo
+        org (their repos are mirrored under the same name); external-oidc overrides this."""
+        return spec
 
     def provision(self, spec):
         if spec.configure_forgejo or (spec.configure_github and not self.writes_audience_variables):
@@ -1036,10 +1074,12 @@ class _OidcStrategy(CIAuthStrategy):
             raise RuntimeError(f"authStrategy {self.name!r} requires repoProvider: {self.expected_repo_provider}")
 
         steps = [ensure_bot_account(spec.username)]
-        steps.extend(ensure_repo_access(spec, spec.username))
+        steps.extend(ensure_repo_access(self._access_spec(spec), spec.username))
         issuer, claim_rules = self._issuer_and_claims(spec)
+        # Only passed when needed, so the call shape for github-oidc/forgejo-oidc is unchanged.
+        extra = {"bind_issuer": True} if self.bind_issuer else {}
         audience, step = ensure_oidc_authorized_integration(
-            spec.client_id, spec.username, spec.scope, issuer, claim_rules
+            spec.client_id, spec.username, spec.scope, issuer, claim_rules, **extra
         )
         steps.append(step)
 
@@ -1053,7 +1093,7 @@ class _OidcStrategy(CIAuthStrategy):
             # the write one reused. spec.skip_read_access: true opts a CR out entirely (e.g. a
             # repo that genuinely never installs anything from Forgejo).
             read_audience, read_step = ensure_oidc_authorized_integration(
-                f"{spec.client_id}-read", spec.username, "read:package", issuer, claim_rules
+                f"{spec.client_id}-read", spec.username, "read:package", issuer, claim_rules, **extra
             )
             steps.append(read_step)
 
@@ -1100,6 +1140,140 @@ class ForgejoOidcStrategy(_OidcStrategy):
         return [("--claim-glob", f"sub=repo:{spec.repo_org}/*:*")]
 
 
+# external-oidc platform presets. ONE table per platform so a wrong claim name is a one-line fix.
+# GitLab values are taken from GitLab's ID token documentation and are UNVERIFIED against the
+# GitLab version actually in use (see docs/1-ci-integrations/1.10-external-oidc.md).
+@dataclass(frozen=True)
+class OidcPreset:
+    project_claim: str  # exact match against "<repoOrg>/<repoName>"
+    protected_ref_claim: str  # string claim that must equal protected_ref_value
+    protected_ref_value: str
+    ref_claim: str  # branch or tag name, glob-matched against spec.oidc.refPatterns
+
+
+OIDC_PRESETS = {
+    "gitlab": OidcPreset(
+        project_claim="project_path",
+        protected_ref_claim="ref_protected",
+        protected_ref_value="true",
+        ref_claim="ref",
+    ),
+}
+
+def _deliver_manually(spec: "IntegrationSpec", audience: str, read_audience: Optional[str]) -> str:
+    # Deliberately does nothing outside Forgejo: the audience stays in the audience ConfigMap and
+    # status only, and no external platform API is called. Ready must not be read as "consumer
+    # configured", so the message says what is still open.
+    return (
+        "identity is Ready but the audience still has to be handed to the external party "
+        "(handover sheet); nothing was configured on the external platform"
+    )
+
+
+# One entry per spec.oidc.delivery value. A future automated mode (e.g. setting a CI variable
+# through the platform's API) adds an implementation here and an enum value in the CRD; it needs
+# platform credentials held by the reconciler, which the manual mode deliberately does not have.
+AUDIENCE_DELIVERY = {"manual": _deliver_manually}
+
+
+def deliver_audience(spec: "IntegrationSpec", audience: str, read_audience: Optional[str]) -> str:
+    """The single place an external-oidc audience leaves the reconciler's own state. Same call
+    shape as ensure_github_audience_variables (spec, audience, read_audience) -> status message,
+    raising RuntimeError on failure so reconcile() reports phase Failed."""
+    try:
+        implementation = AUDIENCE_DELIVERY[spec.oidc_delivery]
+    except KeyError:
+        raise RuntimeError(
+            f"unknown spec.oidc.delivery {spec.oidc_delivery!r}. Choices: {', '.join(AUDIENCE_DELIVERY)}"
+        ) from None
+    return implementation(spec, audience, read_audience)
+
+
+_ISSUER_RE = re.compile(r"https://[^/?#@\s]+(/[^?#@\s]*)?")
+_PROJECT_PART_RE = re.compile(r"[A-Za-z0-9._-]+")
+_REF_PATTERN_RE = re.compile(r"[A-Za-z0-9._/*-]{1,128}")
+_MAX_REF_PATTERNS = 10
+
+
+def _normalize_issuer(issuer: str) -> str:
+    """Strip exactly one trailing slash, the comparison form used for the allow-list."""
+    return issuer[:-1] if issuer.endswith("/") else issuer
+
+
+def _external_oidc_allowed_issuers() -> List[str]:
+    return [_normalize_issuer(i.strip()) for i in EXTERNAL_OIDC_ALLOWED_ISSUERS.split(",") if i.strip()]
+
+
+class ExternalOidcStrategy(_OidcStrategy):
+    """external-oidc: Forgejo trusts an issuer named in spec.oidc.issuer (GitLab first) directly,
+    like github-oidc, but the issuer is per CR and must be on the operator's allow-list (fails
+    closed when the list is empty). Always exactly one project; never repoNames, never org-wide.
+    Claim rules come from OIDC_PRESETS, not from the CR, so a CR cannot widen them."""
+
+    name = "external-oidc"
+    expected_repo_provider = "gitlab"
+    bind_issuer = True
+
+    def _access_spec(self, spec):
+        # A GitLab group path (possibly nested, "a/b") is not a Forgejo org name, so the
+        # package access team is created in spec.org, the Forgejo org that receives the packages.
+        # The claim rules, not this team's repo, are what pin the integration to one project.
+        # The team name is derived from the full GitLab path: acme/api and other/api must not share.
+        return replace(spec, repo_org=spec.org,
+                       access_team_name=external_team_name(spec.access_level, spec.repo_org, spec.repo_name))
+
+    def _validate(self, spec: IntegrationSpec) -> None:
+        if not spec.oidc_issuer:
+            raise RuntimeError("authStrategy 'external-oidc' requires spec.oidc.issuer")
+        if _normalize_issuer(spec.oidc_issuer) not in _external_oidc_allowed_issuers():
+            raise RuntimeError("issuer not on the allow-list")
+        if not _ISSUER_RE.fullmatch(spec.oidc_issuer) or len(spec.oidc_issuer) > 256:
+            raise RuntimeError("spec.oidc.issuer must be an https:// URL without query, fragment or userinfo")
+        if spec.oidc_preset not in OIDC_PRESETS:
+            raise RuntimeError(f"unknown spec.oidc.preset {spec.oidc_preset!r}. Choices: {', '.join(OIDC_PRESETS)}")
+        if spec.repo_names or not spec.repo_name:
+            raise RuntimeError(
+                "authStrategy 'external-oidc' needs exactly one project: set spec.repoOrg + "
+                "spec.repoName, not spec.repoNames or org-wide"
+            )
+        parts = [*spec.repo_org.split("/"), spec.repo_name]
+        if not all(_PROJECT_PART_RE.fullmatch(p) for p in parts):
+            raise RuntimeError("spec.repoOrg/spec.repoName may only contain [A-Za-z0-9._-] (repoOrg: / between groups)")
+        if spec.oidc_delivery not in AUDIENCE_DELIVERY:
+            raise RuntimeError(
+                f"unknown spec.oidc.delivery {spec.oidc_delivery!r}. Choices: {', '.join(AUDIENCE_DELIVERY)}"
+            )
+        patterns = spec.oidc_ref_patterns or []
+        if len(patterns) > _MAX_REF_PATTERNS or not all(_REF_PATTERN_RE.fullmatch(p) for p in patterns):
+            raise RuntimeError(
+                f"spec.oidc.refPatterns: at most {_MAX_REF_PATTERNS} entries of [A-Za-z0-9._/*-], 1-128 chars"
+            )
+
+    def _issuer_and_claims(self, spec: IntegrationSpec):
+        preset = OIDC_PRESETS[spec.oidc_preset]
+        claims = [("--claim-eq", f"{preset.project_claim}={spec.repo_org}/{spec.repo_name}")]
+        if spec.oidc_require_protected_ref:
+            claims.append(("--claim-eq", f"{preset.protected_ref_claim}={preset.protected_ref_value}"))
+        # Forgejo has no repeatable OR for a glob on one claim, but --claim-glob-in takes a
+        # comma list (the same flag forgejo-oidc uses for several repos). Patterns never contain
+        # a comma (validated above). Several patterns are therefore ONE rule that matches any of
+        # them; one pattern uses the plain --claim-glob. Sorted and de-duplicated so that a
+        # reordered list is not reported as a rule change.
+        patterns = sorted(dict.fromkeys(spec.oidc_ref_patterns or []))
+        if len(patterns) == 1:
+            claims.append(("--claim-glob", f"{preset.ref_claim}={patterns[0]}"))
+        elif patterns:
+            claims.append(("--claim-glob-in", f"{preset.ref_claim}={','.join(patterns)}"))
+        return _normalize_issuer(spec.oidc_issuer), claims
+
+    def provision(self, spec):
+        # Before the bot account or anything else is touched: a refused issuer changes nothing.
+        self._validate(spec)
+        steps, audience, read_audience = super().provision(spec)
+        steps.append(deliver_audience(spec, audience, read_audience))
+        return steps, audience, read_audience
+
+
 class MtlsStrategy(CIAuthStrategy):
     """Documented-blocked, not absent: `authStrategy: mtls` isn't in the CRD schema's enum (so
     a CR can't actually select this today), but the class exists so "this strategy exists and
@@ -1128,7 +1302,7 @@ class MtlsStrategy(CIAuthStrategy):
 
 STRATEGIES = {
     cls.name: cls()
-    for cls in (ClientSecretStrategy, SignedJwtStrategy, GithubOidcStrategy, ForgejoOidcStrategy, MtlsStrategy)
+    for cls in (ClientSecretStrategy, SignedJwtStrategy, GithubOidcStrategy, ForgejoOidcStrategy, ExternalOidcStrategy, MtlsStrategy)
 }
 
 
@@ -1195,6 +1369,7 @@ def reconcile(cr):
         )
 
     signed_jwt = raw_spec.get("signedJwt", {})
+    oidc = raw_spec.get("oidc") or {}
     spec = IntegrationSpec(
         client_id=raw_spec["clientId"],
         username=raw_spec["forgejoUsername"],
@@ -1211,6 +1386,11 @@ def reconcile(cr):
         configure_forgejo=raw_spec.get("configureForgejo", False),
         signed_jwt_cert_secret_name=signed_jwt.get("certSecretName"),
         signed_jwt_cert_secret_key=signed_jwt.get("certSecretKey", "tls.crt"),
+        oidc_issuer=oidc.get("issuer"),
+        oidc_preset=oidc.get("preset", "gitlab"),
+        oidc_require_protected_ref=oidc.get("requireProtectedRef", True),
+        oidc_ref_patterns=oidc.get("refPatterns"),
+        oidc_delivery=oidc.get("delivery", "manual"),
     )
 
     strategy = STRATEGIES[auth_strategy_name]

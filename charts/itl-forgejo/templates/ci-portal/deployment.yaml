@@ -50,6 +50,8 @@ spec:
               value: {{ .Release.Namespace | quote }}
             - name: ALLOWED_ORGS
               value: {{ .Values.ciWebhookReceiver.allowedOrgs | join "," | quote }}
+            - name: EXTERNAL_OIDC_ALLOWED_ISSUERS
+              value: {{ .Values.ciIntegrationController.externalOidc.allowedIssuers | default list | join "," | quote }}
             - name: DEFAULT_AUTH_STRATEGY
               value: {{ .Values.ciWebhookReceiver.defaultAuthStrategy | quote }}
             - name: DEFAULT_TEAM_NAME

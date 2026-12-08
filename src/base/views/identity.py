@@ -33,7 +33,9 @@ MODES = (("all", "Mode: All"), ("job", "Mode: Job"), ("pod", "Mode: Pod"))
 def _common(bindings: list, error: str) -> dict:
     return {"views": VIEWS, "error": error, "total": len(bindings), "unavailable": UNAVAILABLE,
             "allowed_orgs": sorted(identity_service.ALLOWED_ORGS), "strategies": identity_service.STRATEGIES,
-            "default_access": "write"}
+            "default_access": "write", "external_enabled": identity_service.external_enabled(),
+            "external_issuers": identity_service.allowed_issuers(),
+            "external_disabled_reason": identity_service.EXTERNAL_DISABLED_REASON}
 
 
 @page("identity", "Identity")
@@ -69,7 +71,12 @@ def _render_detail(bindings: list, name: str, query: dict, common: dict) -> str:
         claims = identity_service.claims_from_query(binding, query)
         context = {"claims": claims, "ran": bool(query.get("run")),
                    "result": identity_service.evaluate(binding, claims) if query.get("run") else None,
-                   "snippet": identity_service.workflow_snippet(binding)}
+                   "snippet": "" if binding["external"] else identity_service.workflow_snippet(binding),
+                   "handover": identity_service.handover(binding) if binding["external"] else None}
+        if binding["external"]:
+            not_enforced = identity_service.PRESETS.get(binding["preset"], {}).get("not_enforced", ())
+            context["not_enforced_claims"] = not_enforced
+            context["claims_not_enforced"] = ", ".join(not_enforced) + " are NOT checked anywhere."
     elif tab == "activity":
         context = {"entries": identity_service.binding_audit(name)}
     return render("identity_binding.html", binding=binding, missing="", tab=tab, tabs=DETAIL_TABS, active="bindings",
@@ -82,9 +89,15 @@ def handle_add():
     who = require_manager()
     if isinstance(who, Response):
         return who
-    values, error = identity_service.validate_new(read_form())
+    form = read_form()
+    values, error = identity_service.validate_new(form)
     if error:
         return show("identity", flash=f"{error} Nothing created.", query={})
+    if form.get("preview") == "1" and values["strategy"] == identity_service.EXTERNAL:
+        return show("identity", flash=(
+            f"preview, nothing created: {values['name']!r} would put {values['name']}-bot in the Forgejo team "
+            f"{values['org']}/{values['forgejo_team']} ({values['access']}), attached to the repository "
+            f"{values['org']}/{values['repos'][0]} (it must exist on Forgejo)."), query={})
     try:
         flash = identity_service.create_binding(values, who)
     except Exception as e:  # noqa: BLE001 - admin page, must still render
