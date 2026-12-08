@@ -8,6 +8,12 @@ CSS = """
     .acc-lead { margin: 0 0 12px; }
     .acc-note { margin-top: 12px; }
     .acc-checks { margin: 14px 0; }
+    .cfg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
+    .cfg-grid .wide { grid-column: 1 / -1; }
+    .cfg-grid input[type=text], .cfg-grid select, .cfg-grid textarea { width: 100%; }
+    .cfg-help { font-weight: 400; color: var(--muted); font-size: .76rem; }
+    .cfg-fixed { opacity: .85; }
+    @media (max-width: 720px) { .cfg-grid { grid-template-columns: minmax(0, 1fr); } }
     .acc-msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .acc-ess { margin: 0; }
     .acc-repos { margin-bottom: 16px; }

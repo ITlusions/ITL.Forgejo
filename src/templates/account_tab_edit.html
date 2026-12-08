@@ -1,30 +1,81 @@
-{% from "_ui_macros.html" import card %}
+{% from "_ui_macros.html" import card, status_pill %}
 {% from "_macros_manage.html" import hidden_ci %}
-{% call card("Configuration", icon="bi-sliders") %}
-<p class="muted small acc-lead">Patches this CR's spec only. The <code>ci-integration-reconciler</code> CronJob applies it on its next run.
-Save and Discard are in the toolbar above.</p>
+{% from "_audience_card.html" import audience_card, conflict_banners with context %}
+{% set oidc_family = spec.get("authStrategy") in ("github-oidc", "forgejo-oidc") %}
+{{ conflict_banners(conflicts) }}
+{% if binding %}{{ audience_card(binding) }}{% endif %}
+
 <form method="post" action="/manage/accounts/edit" id="editForm">
   {{ hidden_ci(ns, name) }}
-  <div class="form-grid-4">
-    <label class="field">authStrategy<select name="authStrategy">{% for s in strategies %}<option value="{{ s }}"{{ " selected" if spec.get("authStrategy") == s else "" }}>{{ s }}</option>{% endfor %}</select></label>
+
+  {% call card("Authentication", icon="bi-key") %}
+  <p class="muted small acc-lead">Saved to this CR's spec; the <code>ci-integration-reconciler</code> CronJob applies it on its next pass. Save and Discard are in the toolbar above.</p>
+  <div class="cfg-grid">
+    <label class="field">authStrategy<select name="authStrategy">{% for s in strategies %}<option value="{{ s }}"{{ " selected" if spec.get("authStrategy") == s else "" }}>{{ s }}</option>{% endfor %}</select>
+      <span class="cfg-help">How a workflow proves who it is. github-oidc and forgejo-oidc need no stored secret; client-secret and signed-jwt use a Keycloak client.{% if is_external %} external-oidc cannot be switched here.{% endif %}</span></label>
     <label class="field">accessLevel<select name="accessLevel">
       <option value="write"{{ " selected" if access == "write" else "" }}>write</option>
-      <option value="read"{{ " selected" if access == "read" else "" }}>read</option></select></label>
-    <label class="field" title="Only used by org-wide integrations">teamName
-      <input type="text" name="teamName" value="{{ spec.get('teamName', '') }}"></label>
-    <label class="field">scope<input type="text" name="scope" value="{{ spec.get('scope', '') }}"></label>
+      <option value="read"{{ " selected" if access == "read" else "" }}>read</option></select>
+      <span class="cfg-help">The package permission the bot gets on each repository. Changing it edits the team, not the audience.</span></label>
+    <label class="field">scope<input type="text" name="scope" value="{{ spec.get('scope', '') }}" placeholder="write:package">
+      <span class="cfg-help">What the issued Forgejo token may do. Empty means the default (write:package).{% if oidc_family %} A change mints a new audience.{% endif %}</span></label>
+    <label class="field" title="Only used by org-wide integrations">teamName<input type="text" name="teamName" value="{{ spec.get('teamName', '') }}" placeholder="ci-publishers">
+      <span class="cfg-help">Only for an org-wide integration. With repositories listed, one team per repository is used instead.</span></label>
+    {% if spec.get("authStrategy") == "signed-jwt" %}
+    <label class="field">certSecretName<input type="text" name="certSecretName" value="{{ cert_secret }}" placeholder="example-ci-signed-jwt-cert">
+      <span class="cfg-help">An existing Secret in this namespace holding the CI side's certificate (never its private key).</span></label>
+    <label class="field">certSecretKey<input type="text" name="certSecretKey" value="{{ cert_key }}">
+      <span class="cfg-help">The key inside that Secret. Default tls.crt.</span></label>
+    {% endif %}
   </div>
-  <div class="inline-form acc-checks">
-    {% if spec.get("authStrategy") == "external-oidc" %}<span class="muted small">configureGithub / configureForgejo do not apply to external-oidc: nothing is ever written to the external platform (delivery is manual).</span>
-    {% else %}<label class="check"><input type="checkbox" name="configureGithub"{{ " checked" if spec.get("configureGithub") else "" }}> configureGithub</label>
-    <label class="check"><input type="checkbox" name="configureForgejo"{{ " checked" if spec.get("configureForgejo") else "" }}> configureForgejo</label>{% endif %}
-    {% if is_oidc %}<label class="check"><input type="checkbox" name="skipReadAccess"{{ " checked" if spec.get("skipReadAccess") else "" }}> skipReadAccess</label>{% endif %}
+  {% if is_oidc and not is_external %}<div class="acc-checks"><label class="check"><input type="checkbox" name="skipReadAccess"{{ " checked" if spec.get("skipReadAccess") else "" }}> skipReadAccess</label>
+    <span class="cfg-help">&nbsp;No companion read audience (read:package). Leave off unless the identity must never read packages.</span></div>
+  {% elif is_external %}<div class="acc-checks"><label class="check"><input type="checkbox" name="skipReadAccess"{{ " checked" if spec.get("skipReadAccess") else "" }}> skipReadAccess</label></div>{% endif %}
+  {% endcall %}
+
+  {% if is_external %}
+  {% call card("External project", icon="bi-gitlab") %}
+  <p class="muted small acc-lead">The project, issuer and refs of an external-oidc binding are edited on its <a href="/manage/identity?binding={{ name }}">Identity page</a>.</p>
+  <dl class="kv-list">
+    <div><dt>Issuer</dt><dd><code>{{ oidc_block.get("issuer", "") }}</code></dd></div>
+    <div><dt>Protected ref</dt><dd>{{ "required" if oidc_block.get("requireProtectedRef", True) is not false else "not required" }}</dd></div>
+    <div><dt>Refs</dt><dd>{% if oidc_block.get("refPatterns") %}{% for p in oidc_block.refPatterns %}<code>{{ p }}</code> {% endfor %}{% else %}any ref{% endif %}</dd></div>
+  </dl>
+  {% endcall %}
+  {% else %}
+  {% call card("Repositories", icon="bi-git") %}
+  <p class="muted small acc-lead">Which repositories can use this identity. {% if oidc_family %}One repository gives a <code>--claim-eq</code> rule, several a <code>--claim-in</code> list; the order does not matter.{% else %}This strategy covers one repository.{% endif %}</p>
+  <div class="cfg-grid">
+    <label class="field">repoProvider<select name="repoProvider">{% for p in providers %}<option value="{{ p }}"{{ " selected" if spec.get("repoProvider", "github") == p else "" }}>{{ p }}</option>{% endfor %}</select>
+      <span class="cfg-help">Where the CI pipeline runs. github-oidc needs github, forgejo-oidc needs forgejo.</span></label>
+    <label class="field">repoOrg<input type="text" name="repoOrg" value="{{ spec.get('repoOrg', '') }}" required>
+      <span class="cfg-help">The organization or group on that platform. Changing it changes the claim rule.</span></label>
+    <label class="field wide">Repositories<textarea name="repos" rows="{{ [3, repos_text.count('\n') + 2]|max }}" placeholder="one repository name per line">{{ repos_text }}</textarea>
+      <span class="cfg-help">Names only, without the organization. Empty makes the identity org-wide.{% if oidc_family %} A change mints a new audience, valid next to the old one for {{ grace_hours }} hours.{% endif %}</span></label>
   </div>
-  {% if is_oidc and spec.get("authStrategy") != "external-oidc" %}
-  <p class="muted small acc-lead">Changing the scope, the authStrategy or the repositories makes the reconciler mint a new audience; the old one stays valid for the grace period.
-    {% if spec.get("configureGithub") %}With configureGithub the new audience is written to the repository's <code>FORGEJO_OIDC_AUDIENCE</code> variable by the reconciler, so there is nothing to copy.
-    {% else %}configureGithub is off, so you have to copy a new audience into the repository yourself.{% endif %}
-    Current audiences and their GitHub variables are on the <a href="{{ tab_url('identity') }}">Identity</a> tab.</p>
+  <div class="acc-checks"><label class="check"><input type="checkbox" name="confirmOrgWide"> Allow an empty list: every repository of the organization, including future ones</label></div>
+  {% endcall %}
   {% endif %}
+
+  {% call card("Automation", icon="bi-lightning") %}
+  {% if is_external %}<p class="muted small">configureGithub and configureForgejo do not apply to external-oidc: nothing is ever written to the external platform (delivery is manual).</p>
+  {% else %}
+  <div class="acc-checks">
+    <div><label class="check"><input type="checkbox" name="configureGithub"{{ " checked" if spec.get("configureGithub") else "" }}> configureGithub</label>
+      <div class="cfg-help">The reconciler writes the audience to each repository's <code>FORGEJO_OIDC_AUDIENCE</code> variable, so a rotation needs no manual step. A repository has one such variable: do not enable it on two integrations covering the same repository.</div></div>
+    <div style="margin-top:10px"><label class="check"><input type="checkbox" name="configureForgejo"{{ " checked" if spec.get("configureForgejo") else "" }}> configureForgejo</label>
+      <div class="cfg-help">The same for Forgejo-hosted repositories (repoProvider forgejo).</div></div>
+  </div>
+  {% endif %}
+  {% endcall %}
+
+  {% call card("Fixed by the integration", icon="bi-lock") %}
+  <p class="muted small acc-lead">Changing these would create a different integration, with a new bot account and Keycloak resources. Create a new one instead.</p>
+  <dl class="kv-list cfg-fixed">
+    <div><dt>Name</dt><dd><code>{{ name }}</code></dd></div>
+    <div><dt>clientId</dt><dd><code>{{ spec.get("clientId", "") }}</code></dd></div>
+    <div><dt>forgejoUsername</dt><dd><code>{{ spec.get("forgejoUsername", "") }}</code></dd></div>
+    <div><dt>org</dt><dd><code>{{ spec.get("org", "") }}</code> <span class="muted small">(the Forgejo organization packages go to)</span></dd></div>
+  </dl>
+  {% endcall %}
 </form>
-{% endcall %}
