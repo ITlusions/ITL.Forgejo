@@ -217,7 +217,9 @@ def _tab_context(tab, ns, name, cr, current_repos) -> dict:
     if tab == "repo":
         return sections.repositories_context(spec, current_repos)
     if tab == "iam":
-        return sections.iam_context(ns, name, spec, current_repos, HELPERS["account_url"])
+        bindings = identity_service.bindings_for_integration(name)
+        return {**sections.iam_context(ns, name, spec, current_repos, HELPERS["account_url"]),
+                "conflicts": identity_service.repo_conflicts(bindings[0]) if bindings else []}
     if tab == "identity":
         return sections.identity_context(name)
     if tab == "properties":
