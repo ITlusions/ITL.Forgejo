@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -98,13 +99,37 @@ def forgejo_exec(*args):
     return kubectl("exec", "-n", FORGEJO_NAMESPACE, f"deploy/{FORGEJO_RELEASE_NAME}", "--", *args)
 
 
+DNS_ATTEMPTS = 4
+
+
+def _urlopen(request, timeout=None, attempts=None):
+    """urllib's urlopen, but a failed DNS lookup is tried again (1, 2 and 4 seconds apart), and when it keeps failing the
+    error names the request. A lookup that fails sends nothing, so a retry is safe for POST as well. Every other error
+    (an HTTP status, a refused connection, a timeout) passes through untouched: those may have reached the server."""
+    attempts = attempts or DNS_ATTEMPTS
+    delay = 1
+    for attempt in range(1, attempts + 1):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout) if timeout else urllib.request.urlopen(request)
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError as error:
+            if not isinstance(error.reason, socket.gaierror):
+                raise
+            if attempt == attempts:
+                raise RuntimeError(f"{request.get_method()} {request.full_url}: the DNS lookup failed {attempts} times "
+                                   f"({error.reason})") from None
+            time.sleep(delay)
+            delay *= 2
+
+
 def exec_shim_call(path, body):
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {EXEC_SHIM_TOKEN}"}
     req = urllib.request.Request(
         f"{EXEC_SHIM_URL}{path}", data=json.dumps(body).encode(), headers=headers, method="POST"
     )
     try:
-        with urllib.request.urlopen(req) as resp:
+        with _urlopen(req) as resp:
             return json.loads(resp.read())
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"exec-shim {path} -> HTTP {e.code}: {e.read().decode(errors='replace')}") from None
@@ -126,7 +151,7 @@ def http(method, url, token=None, body=None, form=False, auth=None):
         import base64
         req.add_header("Authorization", "Basic " + base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode())
     try:
-        with urllib.request.urlopen(req) as resp:
+        with _urlopen(req) as resp:
             raw = resp.read()
             return resp.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as e:
@@ -330,7 +355,7 @@ def ensure_signed_jwt_cert(client_id, cert_secret_name, cert_secret_key="tls.crt
         headers={"Authorization": f"Bearer {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
         method="POST",
     )
-    with urllib.request.urlopen(req):
+    with _urlopen(req):
         pass
     return f"Installed signed-JWT certificate on {client_id}"
 
@@ -816,7 +841,7 @@ def _github_api(method, path, bearer):
         headers={"Authorization": f"Bearer {bearer}", "Accept": "application/vnd.github+json",
                  "X-GitHub-Api-Version": "2022-11-28"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with _urlopen(request, timeout=30) as response:
             return json.loads(response.read() or b"{}")
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")[:200]
