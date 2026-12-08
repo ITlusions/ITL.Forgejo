@@ -856,7 +856,8 @@ def _gh_variable_get(repo, name, env):
                             capture_output=True, text=True, env=env)
     if result.returncode == 0:
         return result.stdout.strip()
-    if "HTTP 404" in result.stderr or "Not Found" in result.stderr:
+    # gh says "variable NAME was not found" for a missing variable; the raw API says "HTTP 404 / Not Found".
+    if "HTTP 404" in result.stderr or "not found" in result.stderr.lower():
         return None
     raise RuntimeError(f"gh variable get {name} --repo {repo} failed: {result.stderr.strip()}")
 

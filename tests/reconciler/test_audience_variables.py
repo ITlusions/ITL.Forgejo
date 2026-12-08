@@ -143,6 +143,32 @@ def test_a_bad_token_is_an_error_not_a_missing_variable(rec, monkeypatch):
     assert fake.sets() == []
 
 
+@pytest.mark.parametrize("stderr", [
+    "variable FORGEJO_OIDC_AUDIENCE was not found",  # what the gh CLI really prints
+    "HTTP 404: Not Found (https://api.github.com/repos/o/r/actions/variables/X)",
+])
+def test_a_missing_variable_means_not_set_yet_in_either_gh_wording(rec, monkeypatch, stderr):
+    created = []
+
+    def run(command, **kwargs):
+        if command[2] == "get":
+            return subprocess.CompletedProcess(command, 1, "", stderr)
+        created.append(command[3])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(rec.subprocess, "run", run)
+    rec.ensure_github_audience_variables(make_spec(rec), WRITE_AUDIENCE, None)
+    assert created == ["FORGEJO_OIDC_AUDIENCE"]
+
+
+@pytest.mark.parametrize("stderr", ["HTTP 403: Resource not accessible by integration", "HTTP 401: Bad credentials"])
+def test_other_get_failures_are_not_mistaken_for_missing(rec, monkeypatch, stderr):
+    monkeypatch.setattr(rec.subprocess, "run",
+                        lambda command, **kwargs: subprocess.CompletedProcess(command, 1, "", stderr))
+    with pytest.raises(RuntimeError, match="failed"):
+        rec.ensure_github_audience_variables(make_spec(rec), WRITE_AUDIENCE, None)
+
+
 def test_failing_set_is_reported(rec, monkeypatch):
     def run(command, **kwargs):
         if command[2] == "get":
