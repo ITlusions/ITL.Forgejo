@@ -627,6 +627,22 @@ ciIntegrationInstances:
     # No configureGithub on purpose: the GitHub App is not installed on SPOTinfo, so the reconciler cannot write
     # the Actions variables there. Set them by hand, see docs/1-ci-integrations/1.12-audience-distribution.md.
     authStrategy: github-oidc
+  - name: spotinfo-helm-charts-ci
+    clientId: spotinfo-helm-charts-ci
+    forgejoUsername: spotinfo-helm-charts-ci-bot
+    org: SPOTinfo
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: SPOTinfo
+    repoName: helm-charts
+    # Publishes the Helm charts of SPOTinfo/helm-charts to the Helm package registry of the SPOTinfo organization, and reads the
+    # tools (spot-cli, spot-cli-helm) from the PyPI registry, both with the OIDC token of GitHub Actions, no secret.
+    # It gives one write and one read audience, in .status.audience and .status.readAudience.
+    # No configureGithub on purpose: the GitHub App is not installed on SPOTinfo, so the reconciler cannot write the Actions
+    # variables there. Set REGISTRY_OIDC_AUDIENCE and REGISTRY_READ_OIDC_AUDIENCE by hand in SPOTinfo/helm-charts, see
+    # docs/1-ci-integrations/1.12-audience-distribution.md.
+    authStrategy: github-oidc
 # - name: another-project-ci
 #   clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
