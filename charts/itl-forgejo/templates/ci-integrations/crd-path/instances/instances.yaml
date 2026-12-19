@@ -13,6 +13,9 @@ spec:
   forgejoUsername: {{ .forgejoUsername }}
   org: {{ .org }}
   teamName: {{ .teamName | default "ci-publishers" }}
+  {{- if .accessLevel }}
+  accessLevel: {{ .accessLevel }}
+  {{- end }}
   scope: {{ .scope | default "write:package" }}
   repoProvider: {{ .repoProvider }}
   repoOrg: {{ .repoOrg }}
