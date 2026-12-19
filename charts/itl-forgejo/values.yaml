@@ -375,10 +375,9 @@ ciIntegrationDefaults:
   keycloakNamespace: itl-keycloak
   realm: itlusions
   keycloakUrl: "https://sts.itlusions.com"
-  # NOT itl-keycloak-admin (its tokens carry no scope the Admin REST API accepts). A Secret
-  # (client-id/client-secret) from `kc.sh bootstrap-admin service`, run once by hand - see
-  # docs/1-ci-integrations/1.2-security.md.
-  adminSecretName: ci-bootstrap-admin-secret
+  # Service account credentials (client-id/client-secret) of the itl-keycloak-admin-service
+  # client, written by the Keycloak config job. No human admin password is involved.
+  adminSecretName: itl-keycloak-admin
   # Only needed if some entry sets configureGithub: true - a GitHub PAT (key "token") that can
   # write repo secrets (client-secret, signed-jwt) and Actions variables (github-oidc: the
   # FORGEJO_OIDC_AUDIENCE / FORGEJO_OIDC_READ_AUDIENCE round trip), e.g. a fine-grained token
@@ -643,6 +642,22 @@ ciIntegrationInstances:
     # variables there. Set REGISTRY_OIDC_AUDIENCE and REGISTRY_READ_OIDC_AUDIENCE by hand in SPOTinfo/helm-charts, see
     # docs/1-ci-integrations/1.12-audience-distribution.md.
     authStrategy: github-oidc
+  - name: spotinfo-iac-pulumi
+    clientId: spotinfo-iac-pulumi-ci
+    forgejoUsername: spotinfo-iac-pulumi-bot
+    org: SPOTinfo
+    accessLevel: read
+    scope: read:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: spotinfo-iac
+    # Read-only access to SPOTinfo's Helm package registry for the Pulumi process in
+    # ITlusions/spotinfo-iac, which reads the charts spotinfo-helm-charts publishes to deploy
+    # them (spotinfo-apps/Pulumi.yaml, spotinfo-core). Runs locally against sts.itlusions.com,
+    # not in a CI pipeline, so client-secret (not github-oidc) - .status.audience plus the
+    # Keycloak client-id/secret are configured by hand in the local Pulumi environment.
+    # configureGithub stays false: no GitHub Actions workflow to write variables to.
+    authStrategy: client-secret
 # - name: another-project-ci
 #   clientId: another-project-ci
 #   forgejoUsername: another-project-ci-bot
