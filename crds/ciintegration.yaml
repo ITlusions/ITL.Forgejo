@@ -176,7 +176,7 @@ spec:
                     the target is this same instance rather than an external one.
                 authStrategy:
                   type: string
-                  enum: ["client-secret", "signed-jwt", "github-oidc", "forgejo-oidc", "external-oidc"]
+                  enum: ["client-secret", "signed-jwt", "static", "github-oidc", "forgejo-oidc", "external-oidc"]
                   default: "client-secret"
                   description: >-
                     "external-oidc" (repoProvider: gitlab only, needs spec.oidc, one project,
@@ -218,6 +218,28 @@ spec:
                     certSecretKey:
                       type: string
                       default: "tls.crt"
+                staticCredential:
+                  type: object
+                  description: >-
+                    authStrategy static only. The reconciler creates a non-expiring Forgejo access token
+                    for the bot account and writes it to this Secret as an Argo CD repository credential
+                    (username and password). The token scope follows accessLevel: read gives read:package,
+                    write gives write:package, and spec.scope must match. The token is created once; an
+                    existing Secret is left as it is.
+                  required: ["secretName", "repoURL"]
+                  properties:
+                    secretNamespace:
+                      type: string
+                      default: "argocd"
+                      description: Namespace of the Argo CD repository Secret.
+                    secretName:
+                      type: string
+                      description: Name of the Argo CD repository Secret the reconciler owns.
+                    repoURL:
+                      type: string
+                      description: >-
+                        Repository URL Argo CD uses for this credential, for example
+                        oci://git.itlusions.com/itlusions/charts. The oci:// prefix is removed in the Secret.
                 oidc:
                   type: object
                   description: >-

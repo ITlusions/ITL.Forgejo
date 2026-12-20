@@ -678,6 +678,20 @@ ciIntegrationInstances:
 #   repoProvider: github
 #   repoOrg: AnotherOrg
 #   authStrategy: github-oidc
+  - name: itl-policy-builder-ci
+    clientId: itl-policy-builder-ci
+    forgejoUsername: itl-policy-builder-ci-bot
+    org: ITlusions
+    teamName: ci-publishers
+    scope: write:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: ITL.ControlPlane.PolicyBuilder
+    # Publishes itl-policy-builder to this Forgejo registry from GitHub Actions with its own OIDC
+    # token (no static package credential). The reconciler writes FORGEJO_OIDC_AUDIENCE as an
+    # Actions variable on the repo (configureGithub). Same pattern as itl-controlplane-sdk-ci.
+    configureGithub: true
+    authStrategy: github-oidc
 
 # Standard per-org RBAC (admins/contributors/viewers), reconciled on a schedule. Every tier's
 # Forgejo team has includes_all_repositories: true, so only a brand new org needs an entry here.

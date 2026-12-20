@@ -1135,6 +1135,10 @@ class IntegrationSpec:
     # audiences stay in the ConfigMap exactly as before (see _OidcStrategy.can_rotate_audiences).
     cr_name: Optional[str] = None
     status_audiences: Optional[dict] = None
+    # static only (see StaticTokenStrategy): the Argo CD repository Secret and the repo URL it serves.
+    static_secret_namespace: Optional[str] = None
+    static_secret_name: Optional[str] = None
+    static_repo_url: Optional[str] = None
 
     @property
     def repo_scope_label(self) -> str:
@@ -1238,6 +1242,86 @@ class ClientSecretStrategy(CIAuthStrategy):
             steps.append(ensure_forgejo_secrets(spec.client_id, spec.repo_org, repo_name))
 
         return steps, audience, None
+
+    def cleanup(self, spec):
+        _no_authorized_integration_cleanup(self.name)
+
+
+# authStrategy "static": a long-lived Forgejo access token for the bot account, written to a Secret
+# as an Argo CD repository credential. Argo CD's OCI repositories take only a username and password,
+# and the OIDC and client-credentials tokens expire within minutes, so a static token is the only
+# form that works there. The token value is never printed or logged.
+STATIC_TOKEN_SCOPE_BY_ACCESS = {"read": "read:package", "write": "write:package"}
+
+
+def static_token_scope(access_level, scope):
+    """accessLevel decides what the bot may do; the token scope must match it, so the two cannot
+    drift apart (a read token with write scope, or the reverse, is rejected before any call)."""
+    expected = STATIC_TOKEN_SCOPE_BY_ACCESS.get(access_level)
+    if expected is None:
+        raise RuntimeError(f"static credential: accessLevel must be read or write, got {access_level!r}")
+    if scope != expected:
+        raise RuntimeError(
+            f"static credential: accessLevel {access_level} needs spec.scope {expected}, got {scope!r}"
+        )
+    return expected
+
+
+def argocd_repo_url(repo_url):
+    """Argo CD's OCI repository URL has no oci:// prefix; enableOCI selects the protocol."""
+    return repo_url[len("oci://"):] if repo_url.startswith("oci://") else repo_url
+
+
+def ensure_static_token_secret(spec):
+    scope = static_token_scope(spec.access_level, spec.scope)
+    namespace, name = spec.static_secret_namespace, spec.static_secret_name
+    if _exists("secret", name, namespace):
+        # Forgejo shows a token only once, so an existing Secret is kept as it is. Minting a new token
+        # here would leave Argo CD on a token nobody can read back, and the old one still valid.
+        return f"static credential {namespace}/{name} exists, token kept"
+    _, created = http(
+        "POST", f"{FORGEJO_BASE}/api/v1/users/{spec.username}/tokens?sudo={spec.username}",
+        auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
+        body={"name": f"argocd-static-{spec.cr_name}", "scopes": [scope]},
+    )
+    secret = {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": name,
+            "namespace": namespace,
+            "labels": {
+                "argocd.argoproj.io/secret-type": "repository",
+                "app.kubernetes.io/managed-by": "ci-integration-reconciler",
+            },
+        },
+        "type": "Opaque",
+        "stringData": {
+            "type": "helm",
+            "name": spec.cr_name,
+            "url": argocd_repo_url(spec.static_repo_url),
+            "enableOCI": "true",
+            "username": spec.username,
+            "password": created["sha1"],
+        },
+    }
+    kubectl("apply", "-f", "-", input=json.dumps(secret))
+    return f"static credential {namespace}/{name} created for {spec.username} ({scope})"
+
+
+class StaticTokenStrategy(CIAuthStrategy):
+    name = "static"
+
+    def provision(self, spec):
+        spec.require_single_repo(self.name)
+        if not spec.static_secret_name or not spec.static_repo_url:
+            raise RuntimeError(
+                "authStrategy 'static' needs spec.staticCredential.secretName and spec.staticCredential.repoURL"
+            )
+        steps = [ensure_bot_account(spec.username)]
+        steps.extend(ensure_repo_access(spec, spec.username))
+        steps.append(ensure_static_token_secret(spec))
+        return steps, None, None
 
     def cleanup(self, spec):
         _no_authorized_integration_cleanup(self.name)
@@ -1595,7 +1679,8 @@ class ExternalOidcStrategy(_OidcStrategy):
 
 STRATEGIES = {
     cls.name: cls()
-    for cls in (ClientSecretStrategy, SignedJwtStrategy, GithubOidcStrategy, ForgejoOidcStrategy, ExternalOidcStrategy)
+    for cls in (ClientSecretStrategy, StaticTokenStrategy, SignedJwtStrategy, GithubOidcStrategy,
+                ForgejoOidcStrategy, ExternalOidcStrategy)
 }
 
 
@@ -1638,6 +1723,11 @@ def revoke_integration(cr):
         kubectl("delete", "keycloakoidcclient", client_id, "-n", KEYCLOAK_NAMESPACE, "--ignore-not-found")
         kubectl("delete", "secret", f"{client_id}-client-secret", "-n", KEYCLOAK_NAMESPACE, "--ignore-not-found")
         steps.append(f"deleted Keycloak client {client_id}")
+    if spec.get("authStrategy") == "static" and (spec.get("staticCredential") or {}).get("secretName"):
+        static = spec["staticCredential"]
+        kubectl("delete", "secret", static["secretName"], "-n", static.get("secretNamespace", "argocd"),
+                "--ignore-not-found")
+        steps.append(f"deleted Argo CD credential {static['secretName']}")
     kubectl("delete", "ciintegration", name, "-n", CR_NAMESPACE, "--ignore-not-found")
     steps.append("deleted CIIntegration")
     print(f"[{name}] REVOKED: " + " | ".join(steps))
@@ -1686,6 +1776,9 @@ def reconcile(cr):
         oidc_delivery=oidc.get("delivery", "manual"),
         cr_name=name,
         status_audiences=(cr.get("status") or {}).get("audiences"),
+        static_secret_namespace=(raw_spec.get("staticCredential") or {}).get("secretNamespace", "argocd"),
+        static_secret_name=(raw_spec.get("staticCredential") or {}).get("secretName"),
+        static_repo_url=(raw_spec.get("staticCredential") or {}).get("repoURL"),
     )
 
     strategy = STRATEGIES[auth_strategy_name]
