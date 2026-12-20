@@ -63,4 +63,31 @@ roleRef:
   kind: Role
   name: {{ .Release.Name }}-ci-integration-audience-cm
   apiGroup: rbac.authorization.k8s.io
+---
+# Cross-namespace: the static authStrategy writes the Argo CD repository Secret in argocd. Limited to the
+# Secret names named here, so the reconciler cannot read or change other Secrets there.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-ci-integration-argocd-repo
+  namespace: {{ .Values.ciIntegrationDefaults.argocdNamespace | default "argocd" }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["argocd-repo-charts"]
+    verbs: ["get", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-ci-integration-argocd-repo
+  namespace: {{ .Values.ciIntegrationDefaults.argocdNamespace | default "argocd" }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-ci-integration-reconciler
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-ci-integration-argocd-repo
+  apiGroup: rbac.authorization.k8s.io
 {{- end }}
