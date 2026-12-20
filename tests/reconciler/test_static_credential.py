@@ -100,7 +100,9 @@ def test_missing_secret_mints_token_and_writes_argocd_secret(rec, monkeypatch):
 
     message = rec.ensure_static_token_secret(make_spec(rec))
 
-    method, url, kwargs = http_calls[0]
+    assert http_calls[0][0] == "DELETE"  # any stale token with this name is revoked first
+    assert http_calls[0][1].endswith("/tokens/argocd-static-argocd-chart-read?sudo=argocd-chart-read-bot")
+    method, url, kwargs = http_calls[1]
     assert method == "POST"
     assert url.endswith("/api/v1/users/argocd-chart-read-bot/tokens?sudo=argocd-chart-read-bot")
     assert kwargs["body"] == {"name": "argocd-static-argocd-chart-read", "scopes": ["read:package"]}
