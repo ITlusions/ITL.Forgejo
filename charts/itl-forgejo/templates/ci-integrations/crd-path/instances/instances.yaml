@@ -13,7 +13,16 @@ spec:
   forgejoUsername: {{ .forgejoUsername }}
   org: {{ .org }}
   teamName: {{ .teamName | default "ci-publishers" }}
+  {{- if .accessLevel }}
+  accessLevel: {{ .accessLevel }}
+  {{- end }}
   scope: {{ .scope | default "write:package" }}
+  {{- if .staticCredential }}
+  staticCredential:
+    secretNamespace: {{ .staticCredential.secretNamespace | default "argocd" }}
+    secretName: {{ .staticCredential.secretName }}
+    repoURL: {{ .staticCredential.repoURL | quote }}
+  {{- end }}
   repoProvider: {{ .repoProvider }}
   repoOrg: {{ .repoOrg }}
   {{- /* repoName (one repo) and repoNames (explicit list) are mutually exclusive; set one of them,
