@@ -613,6 +613,38 @@ ciIntegrationInstances:
     # than an ITlusions-org-wide grant, per the standing rule that SpotINFO's own CI stays
     # self-contained and never piggybacks on a shared ITlusions trust boundary.
     authStrategy: github-oidc
+  - name: spotinfo-iac-pulumi
+    clientId: spotinfo-iac-pulumi-ci
+    forgejoUsername: spotinfo-iac-pulumi-bot
+    org: SPOTinfo
+    teamName: ci-publishers
+    # Read-only: the Pulumi process only reads charts from SPOTinfo's registry.
+    accessLevel: read
+    scope: read:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: spotinfo-iac
+    authStrategy: client-secret
+    configureGithub: false
+  # Argo CD's read credential for the itl-website chart registry (OCI). The reconciler writes the
+  # Secret argocd-repo-charts in argocd; Argo CD reads it as a repository. Read-only.
+  - name: argocd-chart-read
+    clientId: argocd-chart-read
+    forgejoUsername: argocd-chart-read-bot
+    org: ITlusions
+    teamName: ci-readers
+    accessLevel: read
+    scope: read:package
+    repoProvider: github
+    repoOrg: ITlusions
+    repoName: ITL.Website
+    authStrategy: static
+    configureGithub: false
+    configureForgejo: false
+    staticCredential:
+      secretNamespace: argocd
+      secretName: argocd-repo-charts
+      repoURL: oci://git.itlusions.com/itlusions/charts
   - name: spotinfo-monorepo-ci
     clientId: spotinfo-monorepo-ci
     forgejoUsername: spotinfo-monorepo-ci-bot
