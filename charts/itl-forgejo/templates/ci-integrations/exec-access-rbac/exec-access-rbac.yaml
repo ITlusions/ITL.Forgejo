@@ -72,10 +72,15 @@ metadata:
   name: {{ .Release.Name }}-ci-integration-argocd-repo
   namespace: {{ .Values.ciIntegrationDefaults.argocdNamespace | default "argocd" }}
 rules:
+  # get/update/patch only on the named Secret.
   - apiGroups: [""]
     resources: ["secrets"]
     resourceNames: ["argocd-repo-charts"]
-    verbs: ["get", "create", "update", "patch"]
+    verbs: ["get", "update", "patch"]
+  # create cannot be limited by name in RBAC, so it covers any Secret in this namespace.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
