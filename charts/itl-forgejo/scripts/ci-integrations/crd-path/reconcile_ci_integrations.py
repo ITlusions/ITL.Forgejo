@@ -1279,10 +1279,19 @@ def ensure_static_token_secret(spec):
         # Forgejo shows a token only once, so an existing Secret is kept as it is. Minting a new token
         # here would leave Argo CD on a token nobody can read back, and the old one still valid.
         return f"static credential {namespace}/{name} exists, token kept"
+    token_name = f"argocd-static-{spec.cr_name}"
+    # The Secret is missing, so any token with this name is one nobody holds (its value cannot be read
+    # back from Forgejo). Revoke it first, so the new token can take the name.
+    try:
+        http("DELETE", f"{FORGEJO_BASE}/api/v1/users/{spec.username}/tokens/{token_name}?sudo={spec.username}",
+             auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS))
+    except RuntimeError as e:
+        if "HTTP 404" not in str(e):
+            raise
     _, created = http(
         "POST", f"{FORGEJO_BASE}/api/v1/users/{spec.username}/tokens?sudo={spec.username}",
         auth=(FORGEJO_ADMIN_USER, FORGEJO_ADMIN_PASS),
-        body={"name": f"argocd-static-{spec.cr_name}", "scopes": [scope]},
+        body={"name": token_name, "scopes": [scope]},
     )
     secret = {
         "apiVersion": "v1",
