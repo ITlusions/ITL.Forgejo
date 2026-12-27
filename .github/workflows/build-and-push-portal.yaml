@@ -55,7 +55,7 @@ jobs:
 
   docker:
     needs: [ci, auto-tag]
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-docker-retag.yml@v0.2.45
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-docker-retag.yml@v0.2.50
     with:
       source-image: ${{ needs.ci.outputs.image-tag }}
       target-image: git.itlusions.com/itlusions/ci-portal
