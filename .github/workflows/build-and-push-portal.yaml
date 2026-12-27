@@ -65,7 +65,7 @@ jobs:
 
   release:
     needs: [docker, auto-tag]
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-release-gh.yml@v0.2.45
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-release-gh.yml@v0.2.50
     with:
       tag: ${{ needs.auto-tag.outputs.tag }}
       generate-release-notes: true
