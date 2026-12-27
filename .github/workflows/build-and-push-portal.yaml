@@ -26,7 +26,7 @@ permissions:
 
 jobs:
   detect-version:
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-detect-version.yml@v0.2.45
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-detect-version.yml@v0.2.50
     with:
       dockerfile: Dockerfile
       tag-prefix: ci-portal/v  # this repo releases more than the portal (the chart), so tags are per component
