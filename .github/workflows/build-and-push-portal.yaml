@@ -48,7 +48,7 @@ jobs:
   auto-tag:
     needs: ci
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-auto-tag.yml@v0.2.45
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-auto-tag.yml@v0.2.50
     with:
       dockerfile: Dockerfile
       tag-prefix: ci-portal/v
