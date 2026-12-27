@@ -33,7 +33,7 @@ jobs:
 
   ci:
     needs: detect-version
-    uses: ITlusions/ITL.Github/.github/workflows/_managed-ci-docker.yml@v0.2.45
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-ci-docker.yml@v0.2.50
     with:
       image-name: git.itlusions.com/itlusions/ci-portal
       ref: ${{ github.sha }}
